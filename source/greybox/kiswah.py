@@ -4,6 +4,7 @@ Jadwal (atlas_data.json): bergaris sejak awal -> putih turun 7-9 -> putih terang
 -> (denah berubah 17,5-18,3) -> hitam turun 27,3-29,2, sabuk emas abstrak dan tirai pintu menyusul.
 """
 import math
+import bmesh
 import bpy
 from lib import era, geo
 from lib.mats import M
@@ -20,6 +21,11 @@ def _shell(name, state, mat, coll, z_lo=BOTTOM, z_hi=None, gap=GAP):
     big = [(cx + (x - cx) * k, cy + (y - cy) * k) for x, y in poly]
     top = (z_hi if z_hi is not None else h + 0.03)
     ob = geo.prism(name, big, top - z_lo, z0=0.0, mat=mat, collection=coll)
+    # kain hanya menutup dinding: tanpa tutup atas dan bawah. Tutup atas yang berimpit dengan cangkang lain atau atap
+    # membuat atap tampak hitam pekat (saling menghalangi cahaya), terlihat di still tahap 3 dtk 7,5.
+    bm = bmesh.new(); bm.from_mesh(ob.data)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if abs(f.normal.z) > 0.9], context='FACES')
+    bm.to_mesh(ob.data); bm.free()
     for v in ob.data.vertices:          # asal objek di tepi atas -> turun = skala Z dari 0 ke 1
         v.co.z -= (top - z_lo)
     ob.location.z = top

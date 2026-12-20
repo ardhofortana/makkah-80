@@ -38,9 +38,9 @@ def _kelvin_rgb(k):
 
 def light(e):
     """(energi W/m², warna linear) lampu matahari pada elevasi e derajat.
-    Warna dari suhu warna yang turun di dekat cakrawala (±5.900 K siang, ±3.000 K di 5°, ±2.000 K di cakrawala);
+    Warna dari suhu warna yang turun di dekat cakrawala (±5.600 K tengah hari, ±4.200 K di 15°, ±2.900 K di 5°, ±2.000 K di cakrawala);
     energi turun dengan massa udara (Kasten-Young) dan padam sedikit di bawah cakrawala."""
-    cct = 2000.0 + 3900.0 * (1 - math.exp(-max(e, 0.0) / 9.0))
+    cct = 2000.0 + 3900.0 * (1 - math.exp(-max(e, 0.0) / 18.0))
     am = 1.0 / (math.sin(math.radians(max(e, 0.1))) + 0.50572 * (max(e, 0.1) + 6.07995) ** -1.6364)
     on = min(max((e + 1.0) / 4.0, 0.0), 1.0)
     return 4.0 * on * math.exp(-0.12 * (am - 1.0)), _kelvin_rgb(cct)

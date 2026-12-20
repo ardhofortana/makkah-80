@@ -783,14 +783,14 @@ def _mast_points(rid, step=75.0, near=50.0):
 
 def _lights(coll):
     """Lampu malam (energi dikunci 0 -> penuh, dtk 72-78): lampu area putih netral di atas mataf, lampu sorot
-    putih +-4.000 K di tiang-tiang plaza, lampu titik +-3.500 K 30 m di atas atap. Galeri menyala lewat bahan cahaya
+    putih hangat +-3.300 K di tiang-tiang plaza, lampu titik +-2.700 K 30 m di atas atap (tahap 3: foto senja keemasan). Galeri menyala lewat bahan cahaya
     lokal (materials())."""
     _light(coll, 'lampu_mataf', 'AREA', (C[0], C[1], 70.0), E_MATAF, (1.0, 0.95, 0.88),
            shape='RECTANGLE', size=140.0, size_y=175.0, spread=math.radians(50.0))
     n = 0
     for rid in ('9331006', '9331009'):
         for x, y in _mast_points(rid):
-            _light(coll, f'lampu_plaza_{n}', 'SPOT', (x, y, H_MAST), E_MAST, (1.0, 0.90, 0.80),
+            _light(coll, f'lampu_plaza_{n}', 'SPOT', (x, y, H_MAST), E_MAST, (1.0, 0.82, 0.62),
                    spot_size=math.radians(150.0), spot_blend=0.8, shadow_soft_size=3.0)
             n += 1
     # lampu tiang di atap (foto senja: atap masjid putih terang), grid jarang di atas atap galeri dan gedung utara
@@ -800,7 +800,7 @@ def _lights(coll):
     lamps += [(x, y, 42.0, 1.0) for x, y in _samples(r2, (), 55.0)]
     lamps += [(x, y, H_N3, 0.6) for x, y in _samples(r3, (), 70.0)]
     for k, (x, y, z, f) in enumerate(lamps):
-        _light(coll, f'lampu_atap_{k}', 'POINT', (x, y, z + H_ROOFLAMP), E_ROOFLAMP * f, (1.0, 0.84, 0.66),
+        _light(coll, f'lampu_atap_{k}', 'POINT', (x, y, z + H_ROOFLAMP), E_ROOFLAMP * f, (1.0, 0.70, 0.42),
                shadow_soft_size=2.0)
 
 def build(scene):

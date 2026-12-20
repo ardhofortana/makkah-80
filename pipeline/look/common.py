@@ -79,8 +79,12 @@ LOG_KEYS = ('exposure', 'dens', 'glow', 'city')      # diinterpolasi dalam log (
 
 def look(section, t, path=LOOK_JSON):
     """Parameter satu bagian look.json pada detik t. Bagian berisi daftar kunci {"t": detik, ...}; angka dan daftar
-    angka diinterpolasi linear di antara kunci (LOG_KEYS dalam log), nilai lain diambil dari kunci sebelumnya."""
-    keys = sorted(json.load(open(path))[section], key=lambda k: k['t'])
+    angka diinterpolasi linear di antara kunci (LOG_KEYS dalam log), nilai lain diambil dari kunci sebelumnya.
+    Kunci boleh hanya memuat parameter yang berubah."""
+    raw = sorted(json.load(open(path))[section], key=lambda k: k['t'])
+    keys, prev = [], {}
+    for k in raw:                                    # kunci boleh hanya memuat yang berubah; sisanya dari kunci sebelumnya
+        prev = dict(prev, **k); keys.append(prev)
     if t <= keys[0]['t']: return dict(keys[0])
     if t >= keys[-1]['t']: return dict(keys[-1])
     for a, b in zip(keys, keys[1:]):

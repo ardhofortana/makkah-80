@@ -45,4 +45,5 @@ def horizon_tint(d, sun_alt, sun_az, p):
     ke arah matahari hangat dan haze di sisi lain biru kelabu."""
     flat = d.copy(); flat[..., 2] = 0.02
     flat /= np.linalg.norm(flat, axis=-1, keepdims=True)
-    return twilight(flat, sun_alt, sun_az, p) * p.get('haze_share', 0.5)
+    warm = dict(p, blue=[0, 0, 0], anti=[0, 0, 0], upper=[0.4 * v for v in p['upper']])   # hanya cahaya hangat; dasar dari haze.sky
+    return twilight(flat, sun_alt, sun_az, warm) * p.get('haze_share', 0.5)

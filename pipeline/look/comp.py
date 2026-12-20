@@ -63,6 +63,7 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
     sky_mask = np.clip((mist - 0.6) / 0.399, 0, 1); sky_mask = sky_mask * sky_mask * (3 - 2 * sky_mask)
     P_sky, P_haze, P_grade = look('sky', t), look('haze', t), look('grade', t)
     dirs = rays(cam, w, h)
+    x = x * (1 - sky_mask[..., None] * (1 - P_sky.get('sky_gain', 1.0)))       # langit Blender terlalu terang di siang hari
     tw = skylib.twilight(dirs, cam['sun_alt'], cam['sun_az'], P_sky)
     x = x * (1 - sky_mask[..., None] * P_sky.get('replace', 0.0) * float(tw.max() > 0)) + tw * sky_mask[..., None]
     Tp = np.ones_like(dist)

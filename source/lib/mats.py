@@ -3,7 +3,7 @@ Pemakaian: from lib.mats import M;  M('plaster')"""
 import bpy
 
 PALETTE = {   # nama: (warna dasar linear-ish sRGB, kekasaran, emisi)
-    'rock':          ((0.20, 0.18, 0.15), 0.95, 0),
+    'rock':          ((0.33, 0.29, 0.24), 0.95, 0),     # diorit, dinaikkan tahap 3: di senja bukit hampir hitam
     'sand':          ((0.55, 0.46, 0.34), 0.95, 0),
     'stone_dark':    ((0.24, 0.23, 0.21), 0.9, 0),
     'stone_yellow':  ((0.58, 0.48, 0.33), 0.85, 0),
