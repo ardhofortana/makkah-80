@@ -1,5 +1,9 @@
-"""Bahan kotak abu-abu bersama. Warna mengikuti BRIEF bagian 7, dibuat polos dan redup untuk animatic.
-Pemakaian: from lib.mats import M;  M('plaster')"""
+"""Bahan bersama. Warna mengikuti BRIEF bagian 7.
+Pemakaian: from lib.mats import M;  M('plaster')
+
+MODE 'greybox' (bawaan): bahan polos untuk animatic.
+MODE 'final' (build_animatic.py --mats final): M(nama) mengambil bahan detail dari source/detail/materials.py
+(fungsi F(nama)); nama yang belum punya versi detail jatuh kembali ke bahan polos."""
 import bpy
 
 PALETTE = {   # nama: (warna dasar linear-ish sRGB, kekasaran, emisi)
@@ -31,8 +35,17 @@ PALETTE = {   # nama: (warna dasar linear-ish sRGB, kekasaran, emisi)
     'water':         ((0.10, 0.14, 0.16), 0.1, 0),
 }
 _cache = {}
+MODE = 'greybox'
 
 def M(name):
+    if MODE == 'final':
+        try:
+            from detail import materials as _final
+        except ImportError:
+            _final = None
+        m = _final.F(name) if _final and hasattr(_final, 'F') else None
+        if m is not None:
+            return m
     if name in _cache and _cache[name].name in bpy.data.materials:
         return _cache[name]
     col, rough, emit = PALETTE[name]

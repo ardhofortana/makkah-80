@@ -1,6 +1,11 @@
 """Rakit adegan animatic kotak abu-abu 80 detik.
 
     blender -b --python source/build_animatic.py -- [--modules kaaba,kiswah,...] [--out cache/animatic.blend]
+        [--detail kaaba,early,...] [--mats final] [--render final]
+
+--detail: modul yang diambil dari source/detail/<nama>.py (versi kualitas final) bila berkasnya ada; modul lain
+dari source/greybox/. Modul yang hanya ada di detail (mis. terrain_detail, physika_fx) ikut dirakit bila disebut di
+--modules. --mats final: bahan detail (lib/mats.py MODE). --render final: preset render final (lib/render.py).
 
 Urutan: kosongkan adegan -> render -> langit dan matahari -> kamera -> medan -> modul source/greybox/*.py.
 Setiap modul punya fungsi build(scene) dan menaruh objeknya di koleksi bernama sama.
@@ -19,10 +24,14 @@ ALL_MODULES = ['kaaba', 'kiswah', 'early', 'arcades', 'halaman', 'hijaz', 'saudi
 
 def args():
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    opt = {'modules': ALL_MODULES, 'out': os.path.join(ROOT, 'cache', 'animatic.blend')}
+    opt = {'modules': ALL_MODULES, 'out': os.path.join(ROOT, 'cache', 'animatic.blend'), 'detail': [], 'mats': 'greybox',
+           'render': 'animatic'}
     for i, k in enumerate(a):
         if k == '--modules': opt['modules'] = [m for m in a[i + 1].split(',') if m]
         if k == '--out': opt['out'] = a[i + 1]
+        if k == '--detail': opt['detail'] = [m for m in a[i + 1].split(',') if m]
+        if k == '--mats': opt['mats'] = a[i + 1]
+        if k == '--render': opt['render'] = a[i + 1]
     return opt
 
 def night(t):
@@ -118,23 +127,32 @@ def terrain_objs(scene):
     marble = geo.cylinder('lantai_marmer', 160, 0.06, (0, 0, -0.04), seg=48, mat=M('marble'), collection=c)
     era.span(marble, t_in=55.0, mode_in='pop')
 
+def load_module(name, detail):
+    """Modul detail bila diminta dan berkasnya ada, selain itu kotak abu-abu."""
+    if name in detail and os.path.exists(os.path.join(HERE, 'detail', name + '.py')):
+        return importlib.import_module('detail.' + name), 'detail'
+    return importlib.import_module('greybox.' + name), 'greybox'
+
 def main():
     o = args(); t0 = time.time()
+    import lib.mats
+    lib.mats.MODE = o['mats']
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.frame_start, scene.frame_end = 1, era.FRAME_END
-    render.setup(scene)
+    render.setup(scene, o['render'])
     world_and_sun(scene); camera_rig(scene); terrain_objs(scene)
     print(f'[build] dasar siap {time.time() - t0:.0f} dtk', flush=True)
     for name in o['modules']:
         t1 = time.time()
         try:
-            mod = importlib.import_module('greybox.' + name)
+            mod, kind = load_module(name, o['detail'])
         except ModuleNotFoundError as e:
             print(f'[build] modul {name} belum ada ({e})', flush=True); continue
         mod.build(scene)
-        n = len(bpy.data.collections[name].all_objects) if name in bpy.data.collections else 0
-        print(f'[build] {name}: {n} objek, {time.time() - t1:.0f} dtk', flush=True)
+        cname = getattr(mod, 'NAME', name)
+        n = len(bpy.data.collections[cname].all_objects) if cname in bpy.data.collections else 0
+        print(f'[build] {name} ({kind}): {n} objek, {time.time() - t1:.0f} dtk', flush=True)
     os.makedirs(os.path.dirname(o['out']), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=o['out'], compress=True)
     print(f'[build] tersimpan {o["out"]} dalam {time.time() - t0:.0f} dtk', flush=True)

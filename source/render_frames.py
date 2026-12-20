@@ -14,6 +14,9 @@ for i, k in enumerate(a):
         v = a[i + 1]
         opt[k[2:]] = v if k[2:] in ('out', 'stills') else float(v)
 scene = bpy.context.scene
+sys.path.insert(0, HERE)
+from lib import render as _render
+print(f'[render] perangkat: {_render.use_gpu(scene) or "CPU"}', flush=True)
 if opt['res']:
     scene.render.resolution_x = int(opt['res']); scene.render.resolution_y = int(opt['res'] * 9 / 16)
 if opt['spp']:

@@ -27,6 +27,8 @@ MOVING = ('crowd', 'pigeons')
 
 s = bpy.context.scene
 c = s.cycles
+from lib import render as _render
+print(f'[pass] perangkat: {_render.use_gpu(s) or "CPU"}', flush=True)
 
 def exr(depth='32'):
     f = s.render.image_settings
