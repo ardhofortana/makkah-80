@@ -3,25 +3,26 @@
 #   bash pipeline/animatic.sh            # semua langkah; render bisa dilanjutkan bila terputus
 #   STEP=1 bash pipeline/animatic.sh     # 24 fps penuh (bawaan: setiap 2 frame, digandakan ke 24 fps)
 #   JOBS=4 bash pipeline/animatic.sh     # jumlah proses render paralel (bawaan 1; Cycles sudah memakai semua inti)
+#   OUT=cache/animatic_v2 BLEND=cache/animatic_v2.blend bash pipeline/animatic.sh   # versi terpisah
 # Python untuk langkah data butuh numpy, scipy, Pillow (PY=... untuk memilih interpreter).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PY=${PY:-python3}; BLENDER=${BLENDER:-blender}; STEP=${STEP:-2}; JOBS=${JOBS:-1}
-OUT=cache/animatic; mkdir -p "$OUT/frames"
+OUT=${OUT:-cache/animatic}; BLEND=${BLEND:-cache/animatic.blend}; mkdir -p "$OUT/frames"
 
 [ -f cache/dem_srtm.npz ] || $PY source/data/fetch_dem.py
 [ -f cache/osm_core.xml ] || $PY source/data/fetch_osm.py
 [ -f cache/terrain_scene.npz ] || $PY source/data/make_terrain.py
 
-if [ ! -f cache/animatic.blend ] || [ -n "${REBUILD:-}" ]; then
-  $BLENDER -b --python source/build_animatic.py -- --out cache/animatic.blend 2>&1 | grep -E '^\[build\]|Error|Traceback'
+if [ ! -f "$BLEND" ] || [ -n "${REBUILD:-}" ]; then
+  $BLENDER -b --python source/build_animatic.py -- --out "$BLEND" 2>&1 | grep -E '^\[build\]|Error|Traceback'
 fi
 
 # render dibagi rata ke JOBS proses (masing-masing melewati frame yang sudah ada)
 pids=()
 for j in $(seq 0 $((JOBS-1))); do
   a=$(python3 -c "print(80*$j/$JOBS)"); b=$(python3 -c "print(80*($j+1)/$JOBS)")
-  $BLENDER -b cache/animatic.blend --python source/render_frames.py -- --step "$STEP" --from "$a" --to "$b" --spp "${SPP:-8}" --out "$OUT/frames" \
+  $BLENDER -b "$BLEND" --python source/render_frames.py -- --step "$STEP" --from "$a" --to "$b" --spp "${SPP:-8}" --out "$OUT/frames" \
     > "$OUT/render_$j.log" 2>&1 &
   pids+=($!)
 done

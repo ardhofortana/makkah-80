@@ -11,4 +11,4 @@ Film 3D 80 detik tentang perkembangan Makkah, dari sekitar 630 M sampai Makkah m
 
 Metode dari [cinematic-city-blender](https://github.com/Prithvi-Web/cinematic-city-blender) dan [physika](https://github.com/voyager-so/physika).
 
-Status: tahap 0 (server) dan tahap 1 (riset, BRIEF) selesai. Berikutnya tahap 2, animatic kotak abu-abu.
+Status: tahap 0 (server), tahap 1 (riset, BRIEF), dan tahap 2 (animatic kotak abu-abu, lihat `docs/ANIMATIC.md`) selesai. Animatic menunggu persetujuan sebelum tahap 3.

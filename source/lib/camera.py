@@ -1,4 +1,5 @@
-"""Jalur kamera kontinu 80 detik (BRIEF bagian 10), diinterpolasi Catmull-Rom.
+"""Jalur kamera kontinu 80 detik (BRIEF bagian 10), diinterpolasi Hermite dengan kecepatan
+Catmull-Rom tak seragam: kecepatan bersambung di setiap ketukan, tinggi tidak menukik di antara ketukan.
 
 Setiap ketukan: detik, bearing posisi dari Ka'bah (derajat), jarak datar (m), tinggi di atas mataf (m),
 lensa (mm, sensor 36 mm), titik bidik (x, y, z). Akhir film dari matchmove foto senja HD
@@ -28,8 +29,8 @@ BEATS = [
     (2.0,  P(64, 24, 3.0),     (0.0, 0.0, 4.0),    28),
     (4.5,  P(58, 50, 25),      (-5, -5, 4.0),      35),   # lorong di antara rumah, kawanan 1-2
     (7.5,  P(50, 70, 35),      K,                  35),   # kain putih turun, tiga perempat
-    (9.6,  P(40, 140, 80),     (0, 0, 0),          35),   # tepi halaman terbentuk, rumah runtuh
-    (10.5, P(44, 90, 45),      (0, 0, 2),          35),   # bayangan serambi Utsman
+    (9.6,  P(42, 112, 60),     (0, 0, 0),          35),   # tepi halaman terbentuk, rumah runtuh
+    (11.0, P(44, 82, 40),      (0, 0, 2),          35),   # bayangan serambi Utsman
     (13.5, P(24, 33, 7),       (-1, 1, 5.5),       35),   # batu dan ambang: dinding pintu + sisi Hijr
     (15.4, P(36, 34, 9),       (0, 0, 6.5),        40),   # kelim merah
     (19.5, P(50, 160, 90),     (0, 0, 0),          35),   # halaman terbuka
@@ -44,20 +45,14 @@ BEATS = [
     (49.5, P(40, 320, 90),     (0, 0, 0),          35),   # masjid dalam kota
     (52.5, P(35, 300, 160),    (0, 0, 0),          35),   # atap lama -> transisi
     (57.0, P(33, 300, 150),    (0, 0, 0),          35),
-    (59.5, P(38, 220, 110),    (0, 0, 0),          35),   # galeri baru terisi
+    (59.5, P(38, 175, 88),     (0, 0, 0),          35),   # galeri baru terisi
     (61.5, P(45, 85, 38),      (0, 0, 0),          35),   # mataf dari galeri atas
     (64.5, P(40, 400, 210),    (0, -60, 0),        35),   # plaza
     (67.0, P(32, 900, 500),    (-20, -150, 40),    35),   # bukit dan kota
     (69.8, P(30, 1300, 720),   (-30, -200, 80),    33),   # menara mendominasi
-    (73.0, (840, 1340, 800),   None,               29),   # mendekati pose akhir
     (77.0, FINAL_CAM,          FINAL_TGT,          FINAL_LENS),
     (80.0, (FINAL_CAM[0] - 4, FINAL_CAM[1] - 6, FINAL_CAM[2] - 1), FINAL_TGT, FINAL_LENS),
 ]
-
-def _cr(p0, p1, p2, p3, t):
-    t2, t3 = t * t, t * t * t
-    return tuple(0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3)
-                 for a, b, c, d in zip(p0, p1, p2, p3))
 
 def _ease(t):
     return t * t * (3 - 2 * t)
@@ -70,22 +65,67 @@ def _beats():
         out.append((t, pos, tgt, lens))
     return out
 
+def _tangents(T, V, monotone_axes=()):
+    """Kecepatan (satuan per detik) di tiap ketukan: Catmull-Rom tak seragam, jadi kecepatan
+    bersambung di setiap ketukan walau jarak waktunya berbeda. Sumbu di monotone_axes dijaga
+    tanpa lewat batas (Fritsch-Carlson): di ketukan yang lebih rendah atau lebih tinggi dari
+    kedua tetangganya kecepatannya nol, jadi kamera berhenti sejenak di titik balik alih-alih
+    melewatinya, dan tidak menukik di bawah ketinggian ketukan."""
+    n = len(T)
+    M = []
+    for i in range(n):
+        if i == 0 or i == n - 1:
+            M.append([0.0] * len(V[i]))          # mulai dan berhenti dengan tenang
+            continue
+        m = [(V[i + 1][k] - V[i - 1][k]) / (T[i + 1] - T[i - 1]) for k in range(len(V[i]))]
+        for k in monotone_axes:
+            d0 = (V[i][k] - V[i - 1][k]) / (T[i] - T[i - 1])
+            d1 = (V[i + 1][k] - V[i][k]) / (T[i + 1] - T[i])
+            if d0 * d1 <= 0:
+                m[k] = 0.0
+            else:
+                lim = 3 * min(abs(d0), abs(d1))
+                m[k] = max(-lim, min(lim, m[k]))
+        M.append(m)
+    return M
+
+_CACHE = {}
+
+def _spline():
+    if not _CACHE:
+        B = _beats()
+        T = [b[0] for b in B]
+        P_ = [b[1] for b in B]
+        G = [b[2] for b in B]
+        MP = _tangents(T, P_, monotone_axes=(0, 1, 2))
+        MG = _tangents(T, G, monotone_axes=(0, 1, 2))
+        # ketukan 77 -> 80: kamera hanya bergeser pelan; kecepatan di 77 = geseran itu
+        i77 = len(T) - 2
+        MP[i77] = [(P_[-1][k] - P_[i77][k]) / (T[-1] - T[i77]) for k in range(3)]
+        MG[i77] = [0.0, 0.0, 0.0]
+        _CACHE.update(B=B, T=T, P=P_, G=G, MP=MP, MG=MG)
+    return _CACHE
+
+def _hermite(p0, p1, m0, m1, h, u):
+    u2, u3 = u * u, u * u * u
+    h00, h10, h01, h11 = 2 * u3 - 3 * u2 + 1, u3 - 2 * u2 + u, -2 * u3 + 3 * u2, u3 - u2
+    return tuple(h00 * a + h10 * h * c + h01 * b + h11 * h * d for a, b, c, d in zip(p0, p1, m0, m1))
+
 def at(t):
     """(posisi, titik bidik, lensa) pada detik t."""
-    B = _beats()
-    if t <= B[0][0]:
+    S = _spline()
+    B, T = S['B'], S['T']
+    if t <= T[0]:
         return B[0][1:]
-    if t >= B[-1][0]:
+    if t >= T[-1]:
         return B[-1][1:]
-    for i in range(len(B) - 1):
-        if B[i][0] <= t <= B[i + 1][0]:
+    for i in range(len(T) - 1):
+        if T[i] <= t <= T[i + 1]:
             break
-    u = (t - B[i][0]) / (B[i + 1][0] - B[i][0])
-    i0, i3 = max(i - 1, 0), min(i + 2, len(B) - 1)
-    if t >= 73.0:        # melambat sampai hampir diam
-        u = _ease(u)
-    pos = _cr(B[i0][1], B[i][1], B[i + 1][1], B[i3][1], u)
-    tgt = _cr(B[i0][2], B[i][2], B[i + 1][2], B[i3][2], u)
+    h = T[i + 1] - T[i]
+    u = (t - T[i]) / h
+    pos = _hermite(S['P'][i], S['P'][i + 1], S['MP'][i], S['MP'][i + 1], h, u)
+    tgt = _hermite(S['G'][i], S['G'][i + 1], S['MG'][i], S['MG'][i + 1], h, u)
     lens = B[i][3] + (B[i + 1][3] - B[i][3]) * _ease(u)
     pos = (pos[0], pos[1], max(pos[2], 1.2))      # jangan masuk tanah (lantai mataf 0 m)
     return pos, tgt, lens

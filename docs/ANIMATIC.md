@@ -8,6 +8,8 @@ Tujuan animatic: mengunci gerak kamera, urutan zaman, dan waktu setiap perubahan
 bash pipeline/animatic.sh
 ```
 
+Untuk versi terpisah: `OUT=cache/animatic_v2 BLEND=cache/animatic_v2.blend bash pipeline/animatic.sh`.
+
 Langkahnya: unduh data bila belum ada → olah medan → rakit adegan (`cache/animatic.blend`, ±100 dtk) → render 960 × 540 setiap 2 frame (Cycles CPU, 8 sampel + denoise) → video 24 fps. Render bisa dilanjutkan bila terputus; frame yang sudah ada dilewati. Di container sesi ini (4 CPU) satu frame ±8–14 dtk, seluruh film ±2,5–3 jam. Di RTX 4090 jauh lebih cepat.
 
 Hasil:
@@ -33,6 +35,13 @@ Data yang diunduh (`cache/`, tidak masuk repo): DEM SRTM 2000 dari AWS Terrain T
 
 Medan: DEM dengan tapak Haram kini rata; bukit Bulbul turun 63–65 dan Jabal Omar 66–69,5. Matahari 20 Desember 08:15 → 18:00. Kamera: satu jalur kontinu (`source/lib/camera.py`), akhir dari matchmove foto senja HD.
 
+## Versi
+
+| Versi | Isi | Berkas |
+|---|---|---|
+| v1 | Render pertama. Jalur kamera Catmull-Rom seragam: kecepatan meloncat di tiap ketukan (sampai 3,6× di dtk 10,5), kamera menukik ke 1,2 m di dtk 14–15 sehingga dinding Ka'bah memenuhi bingkai, dan berbalik arah mendadak di dtk 73 | `cache/animatic/` |
+| v2 | Kamera Hermite dengan kecepatan Catmull-Rom tak seragam: kecepatan bersambung di setiap ketukan, kamera berhenti sejenak di titik balik alih-alih melewatinya, tinggi tidak turun di bawah ketukan (min. 7 m di dtk 13,5–15,4). Ketukan 9,6 dan 11,0 diperhalus, ketukan 59,5 digeser supaya turunan ke galeri merata, ketukan 73 dihapus; kamera melambat mulus sampai hampir diam di dtk 77–80. Jalur baru diuji tidak menembus bangunan | `cache/animatic_v2/` |
+
 ## Yang diperiksa kode
 
 - Jumlah jamaah persis mengikuti atlas di setiap frame; tidak ada figur tawaf yang bergerak searah jarum jam; tidak ada yang masuk Hijr (jarak minimum ke dinding Hijr 0,62 m, ke Ka'bah 1,26 m).
@@ -51,7 +60,7 @@ Medan: DEM dengan tapak Haram kini rata; bukit Bulbul turun 63–65 dan Jabal Om
 | 4 | Lantai galeri jamaah diasumsikan 10 dan 20 m, belum dicocokkan dengan lantai galeri Saudi | Gelombang 4 |
 | 5 | Celah 2–5 m antara rumah `early` (r < 110 m) dan `hijaz` (r ≥ 112 m) sebelum dtk 26 | Satukan batas, gelombang 2 |
 | 6 | Langit senja tidak punya cahaya jingga setelah matahari terbenam (model langit) | Haze froxel dan grade dari cinematic-city, tahap 3 |
-| 7 | Kamera sangat cepat di 60–70 dtk (puncak ±250 m/dtk di ketinggian ±370 m) | Diputuskan saat meninjau animatic |
+| 7 | Kamera sangat cepat di 60–70 dtk (puncak ±260 m/dtk di ketinggian ±370 m, percepatan terbesar ±125 m/dtk² saat berbalik di galeri dtk 61,5) | Diputuskan saat meninjau animatic |
 | 8 | Keadaan medan per zaman baru dua (Bulbul, Jabal Omar). Safa terpotong 1955 dan lereng Syamiyah belum | Modul terrain, gelombang 1 |
 | 9 | Rumah runtuh masih tenggelam/turun biasa. Rumah yang ditandai `physika='runtuh_debu'` siap diserahkan ke physika | Modul physika_fx, gelombang 4 |
 | 10 | Kain masih cangkang kaku, belum simulasi | Modul kiswah, gelombang 1 |
