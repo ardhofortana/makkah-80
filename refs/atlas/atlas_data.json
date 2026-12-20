@@ -1,0 +1,419 @@
+{
+ "_sumber": "Makkah: Atlas sejarah dan acuan visual 80 detik, edisi 18 Desember 2026 (Makkah V6.1). Angka disalin apa adanya dari atlas.txt.",
+ "fps": 24,
+ "durasi_dtk": 80,
+ "babak": [
+  {
+   "mulai": 0,
+   "selesai": 10,
+   "nama": "Pelataran",
+   "judul": "Pelataran tanpa pagar",
+   "zaman": "Sekitar 630 M hingga masa Umar"
+  },
+  {
+   "mulai": 10,
+   "selesai": 20,
+   "nama": "Dua pintu",
+   "judul": "Naungan pertama, dua pintu",
+   "zaman": "Utsman dan akhir abad ke-7"
+  },
+  {
+   "mulai": 20,
+   "selesai": 30,
+   "nama": "Kiswah",
+   "judul": "Ruang bertambah di tepi",
+   "zaman": "Umayyah, Abbasiyah dan lompatan ke masa berikutnya"
+  },
+  {
+   "mulai": 30,
+   "selesai": 40,
+   "nama": "Kubah",
+   "judul": "Kubah berderet di atas serambi",
+   "zaman": "Utsmani, akhir abad ke-16 hingga abad ke-17"
+  },
+  {
+   "mulai": 40,
+   "selesai": 50,
+   "nama": "Hijaz",
+   "judul": "Kota mendekat ke serambi",
+   "zaman": "Hijaz, acuan fotografi 1880-an"
+  },
+  {
+   "mulai": 50,
+   "selesai": 60,
+   "nama": "Galeri",
+   "judul": "Dari satu tingkat ke banyak tingkat",
+   "zaman": "Perluasan Saudi pertama, sejak 1955"
+  },
+  {
+   "mulai": 60,
+   "selesai": 70,
+   "nama": "Lembah",
+   "judul": "Masjid meluas, lembah terbuka",
+   "zaman": "1988 hingga awal abad ke-21"
+  },
+  {
+   "mulai": 70,
+   "selesai": 80,
+   "nama": "Senja",
+   "judul": "Cahaya terakhir di atas lembah",
+   "zaman": "Makkah modern saat senja"
+  }
+ ],
+ "kiswah": [
+  {
+   "keadaan": "bergaris",
+   "mulai": 0,
+   "catatan": "Kain Yaman merah-putih; di layar garis samar, cokelat kemerahan dalam cahaya pagi"
+  },
+  {
+   "keadaan": "putih",
+   "turun": [
+    7.0,
+    9.0
+   ],
+   "catatan": "Kain terang turun di atas kain bergaris"
+  },
+  {
+   "keadaan": "putih terangkat",
+   "sekitar": 13.0,
+   "catatan": "Pasangan batu, ketinggian ambang dan sisi Hijr terbaca"
+  },
+  {
+   "keadaan": "merah",
+   "turun": [
+    14.7,
+    16.5
+   ],
+   "catatan": "Kelim bergelombang, sudut menyusul bidang depan"
+  },
+  {
+   "keadaan": "hitam",
+   "turun": [
+    27.3,
+    29.2
+   ],
+   "catatan": "Dari tepi atap ke bawah; merah masih tampak sebentar di balik kelim. Jangan diberi tanggal perluasan al-Mahdi"
+  }
+ ],
+ "jamaah": {
+  "kolom": [
+   "detik",
+   "tawaf",
+   "pelataran",
+   "galeri",
+   "total"
+  ],
+  "baris": [
+   [
+    0,
+    261,
+    126,
+    0,
+    387
+   ],
+   [
+    10,
+    394,
+    166,
+    0,
+    560
+   ],
+   [
+    20,
+    665,
+    285,
+    0,
+    950
+   ],
+   [
+    30,
+    1340,
+    560,
+    0,
+    1900
+   ],
+   [
+    40,
+    2640,
+    1260,
+    0,
+    3900
+   ],
+   [
+    50,
+    4630,
+    2370,
+    0,
+    7000
+   ],
+   [
+    55,
+    6120,
+    3210,
+    0,
+    9330
+   ],
+   [
+    60,
+    7940,
+    4170,
+    690,
+    12800
+   ],
+   [
+    65,
+    9780,
+    5670,
+    1750,
+    17200
+   ],
+   [
+    70,
+    11020,
+    7080,
+    3700,
+    21800
+   ],
+   [
+    74,
+    11630,
+    8290,
+    6980,
+    26900
+   ],
+   [
+    77,
+    11930,
+    9260,
+    9880,
+    31070
+   ],
+   [
+    78.5,
+    12000,
+    9500,
+    10500,
+    32000
+   ],
+   [
+    80,
+    12000,
+    9500,
+    10500,
+    32000
+   ]
+  ],
+  "catatan": "Jumlah figur di seluruh adegan, termasuk yang tertutup atau di luar gambar. Bukan sensus. Antara 78,5 dan 80 jumlah tetap, gerak berlanjut"
+ },
+ "merpati": {
+  "kolom": [
+   "kelompok",
+   "mulai",
+   "selesai",
+   "ekor"
+  ],
+  "baris": [
+   [
+    "Pagi",
+    1.92,
+    4.29,
+    6
+   ],
+   [
+    "Pelataran",
+    3.12,
+    6.29,
+    8
+   ],
+   [
+    "Serambi",
+    14.62,
+    16.5,
+    6
+   ],
+   [
+    "Kubah",
+    27.88,
+    31.67,
+    11
+   ],
+   [
+    "Atap",
+    45.46,
+    48.29,
+    9
+   ],
+   [
+    "Galeri",
+    58.71,
+    60.58,
+    12
+   ],
+   [
+    "Senja",
+    77.29,
+    80.0,
+    15
+   ]
+  ],
+  "catatan": "67 ekor. Dua kelompok pertama bertumpang tindih. Tidak harus terlihat atau terdengar terus-menerus"
+ },
+ "akhir": {
+  "detik": [
+   77,
+   80
+  ],
+  "menara_jam": "kiri titik pusat",
+  "jingga": "kanan atas",
+  "kabah": "tanda gelap di dalam cahaya masjid",
+  "acuan": "img/senja_acuan_pengguna.png"
+ },
+ "cuplikan_v61": [
+  {
+   "detik": 0.75,
+   "berkas": "img/v61/t00.75.jpg",
+   "judul": "Langkah dan skala tubuh"
+  },
+  {
+   "detik": 4.5,
+   "berkas": "img/v61/t04.50.jpg",
+   "judul": "Lorong di antara rumah"
+  },
+  {
+   "detik": 7.46,
+   "berkas": "img/v61/t07.46.jpg",
+   "judul": "Kain putih mulai turun"
+  },
+  {
+   "detik": 9.63,
+   "berkas": "img/v61/t09.63.jpg",
+   "judul": "Tepi halaman terbentuk"
+  },
+  {
+   "detik": 10.5,
+   "berkas": "img/v61/t10.50.jpg",
+   "judul": "Bayang-bayang serambi"
+  },
+  {
+   "detik": 13.75,
+   "berkas": "img/v61/t13.75.jpg",
+   "judul": "Batu dan ambang pintu"
+  },
+  {
+   "detik": 15.42,
+   "berkas": "img/v61/t15.42.jpg",
+   "judul": "Kelim merah tertahan"
+  },
+  {
+   "detik": 19.5,
+   "berkas": "img/v61/t19.50.jpg",
+   "judul": "Halaman kembali terbuka"
+  },
+  {
+   "detik": 22,
+   "berkas": "img/v61/t22.00.jpg",
+   "judul": "Ruang baru di sekeliling"
+  },
+  {
+   "detik": 25.5,
+   "berkas": "img/v61/t25.50.jpg",
+   "judul": "Deret lengkung batu"
+  },
+  {
+   "detik": 28.4,
+   "berkas": "img/v61/t28.40.jpg",
+   "judul": "Dua warna bertemu"
+  },
+  {
+   "detik": 29.5,
+   "berkas": "img/v61/t29.50.jpg",
+   "judul": "Kiswah hitam menutup"
+  },
+  {
+   "detik": 31,
+   "berkas": "img/v61/t31.00.jpg",
+   "judul": "Dari halaman ke atap"
+  },
+  {
+   "detik": 34,
+   "berkas": "img/v61/t34.00.jpg",
+   "judul": "Deretan kubah terbaca"
+  },
+  {
+   "detik": 39.5,
+   "berkas": "img/v61/t39.50.jpg",
+   "judul": "Batas serambi utuh"
+  },
+  {
+   "detik": 42,
+   "berkas": "img/v61/t42.00.jpg",
+   "judul": "Permukiman merapat"
+  },
+  {
+   "detik": 45.9,
+   "berkas": "img/v61/t45.90.jpg",
+   "judul": "Kisi, atap dan menara"
+  },
+  {
+   "detik": 49.5,
+   "berkas": "img/v61/t49.50.jpg",
+   "judul": "Masjid di dalam kota"
+  },
+  {
+   "detik": 51,
+   "berkas": "img/v61/t51.00.jpg",
+   "judul": "Atap lama masih utuh"
+  },
+  {
+   "detik": 54,
+   "berkas": "img/v61/t54.00.jpg",
+   "judul": "Massa dalam transisi"
+  },
+  {
+   "detik": 59.5,
+   "berkas": "img/v61/t59.50.jpg",
+   "judul": "Lapisan galeri baru"
+  },
+  {
+   "detik": 61,
+   "berkas": "img/v61/t61.00.jpg",
+   "judul": "Mataf dilihat dari galeri"
+  },
+  {
+   "detik": 64,
+   "berkas": "img/v61/t64.00.jpg",
+   "judul": "Plaza dan massa sekitar"
+  },
+  {
+   "detik": 67,
+   "berkas": "img/v61/t67.00.jpg",
+   "judul": "Bukit dan kota"
+  },
+  {
+   "detik": 69.8,
+   "berkas": "img/v61/t69.80.jpg",
+   "judul": "Menara mulai mendominasi"
+  },
+  {
+   "detik": 71,
+   "berkas": "img/v61/t71.00.jpg",
+   "judul": "Menara di kiri"
+  },
+  {
+   "detik": 75,
+   "berkas": "img/v61/t75.00.jpg",
+   "judul": "Warna lampu terpisah"
+  },
+  {
+   "detik": 78.5,
+   "berkas": "img/v61/t78.50.jpg",
+   "judul": "Kawanan di langit senja"
+  },
+  {
+   "detik": 79.75,
+   "berkas": "img/v61/t79.75.jpg",
+   "judul": "Tawaf tetap berjalan"
+  }
+ ]
+}
