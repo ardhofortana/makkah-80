@@ -15,7 +15,7 @@ from lib import era, sun, camera, render, terrain, geo
 from lib.mats import M
 
 ROOT = os.path.dirname(HERE)
-ALL_MODULES = ['kaaba', 'kiswah', 'early', 'arcades', 'hijaz', 'saudi', 'abraj', 'city', 'crowd', 'pigeons']
+ALL_MODULES = ['kaaba', 'kiswah', 'early', 'arcades', 'halaman', 'hijaz', 'saudi', 'abraj', 'city', 'crowd', 'pigeons']
 
 def args():
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []

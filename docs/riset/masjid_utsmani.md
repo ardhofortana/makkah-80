@@ -100,3 +100,16 @@ dalam dinding. **Tidak ada lapangan kosong di sekeliling masjid.**
 - Gerbang dalam Bab al-Salam: lengkung bulat berdiri sendiri, ±15 kaki lebar, 18 kaki tinggi
   (lukisan acuan melabelinya "Bab al-Nabi").
 - Mimbar marmer putih (hadiah Sultan Sulaiman 969 H) dengan puncak runcing bersepuh; tangga kayu beroda untuk pintu Ka'bah.
+
+## Penempatan di model (`source/lib/plan.py`, 20 Des 2026)
+
+- Sumbu masjid tetap ROT 9,4° (dari bukaan mataf OSM); u ≈ timur, v ≈ utara. Halaman 160 × 108 m, dinding luar
+  188 × 132 m (u −91,8..96,2, v −70,6..61,4); serambi 16 m di timur (4 baris), 12 m di sisi lain (3 baris).
+- Pengikat: Bab al-Safa (5 lengkung) di dinding selatan jatuh di (25, −63), tepat di gerbang As-Safa OSM (26, −64);
+  pojok tenggara luar di x 102,4, di barat jalur Mas'a adegan (x 104–124), Bab Ali membuka ke jalan Mas'a.
+- **Selisih yang diterima:** Burckhardt menaruh Ka'bah ±10 m di barat tengah halaman; di model Ka'bah 3 m di
+  timur tengah. Menggeser halaman 13 m ke timur membuat serambi timur menabrak jalur Mas'a, yang di adegan
+  disederhanakan menjadi garis lurus utara–selatan (Mas'a OSM sebenarnya miring ±5,6° ke barat laut).
+- Halaman tambahan: Ziyadah 44 × 40 m di utara (u −20..24), Bab Ibrahim 30 × 36 m di barat (v −22..14).
+- Serambi Utsmani asli hilang dtk 66,0–67,2 (perluasan mataf 2013); serambi rekonstruksi satu baris di tepi
+  bukaan mataf modern (BRIEF bagian 7, cuplikan drone) dibuat modul Saudi.

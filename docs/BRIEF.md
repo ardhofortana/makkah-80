@@ -60,7 +60,8 @@ Mesin era membaca tabel ini. Setiap objek menyimpan `t_in` dan `t_out` dalam det
 | 22–26 | 754–785 | Perluasan Abbasiyah (al-Mansur, al-Mahdi), arkade, menara pertama |
 | 26–27 | 894–918 | Tambahan Dar al-Nadwa (utara) dan Bab Ibrahim (barat) |
 | 27,3–29,2 | lompatan ke ±1200 | Kain hitam turun. Tidak boleh diberi tanggal al-Mahdi |
-| 30–34 | 1571–1577 | Atap datar berganti 152 kubah Utsmani |
+| 30–34 | 1571–1577 | Atap datar berganti kubah Utsmani (152 menurut hitungan Mekah, satu per petak muka serambi) |
+| 30,5–36 | 1540–1663 | Isi halaman: Kubbatain, mimbar, lengkung Bab al-Salam dalam, lalu Zamzam dengan Maqam Syafi'i dan maqam Hanafi, Maliki, Hanbali |
 | 34–39 | 1600-an–1700-an | Menara bertambah menjadi 7. Ka'bah dibangun ulang 1630–31 tanpa adegan banjir (bentuknya tidak berubah) |
 | 40–50 | ±1880 | Kota Hijaz rapat dengan rawashin, mengacu pada foto Sadiq Bey |
 | 50–52 | 1955–56 | Bukit Safa dipisah dari Abu Qubais, Mas'a mulai dipadukan |
@@ -121,9 +122,9 @@ Kaki marmer miring (*syadzarwan*) adalah benda terpisah di tiga sisi; sisi Hijr 
 | Umar | 638 | ±3.600 m² | Dinding rendah dengan lampu | 0 | B |
 | Utsman | 646/647 | Sedikit lebih luas | Serambi beratap satu baris, tiang kayu. Usulan: dalam 3–4 m, tinggi bersih 3–4 m, atap datar dari balok, pelepah, dan lumpur | 0 | B / C |
 | Al-Walid | ±709 | +1.725 m² | Tiang marmer menggantikan kayu, mosaik di lengkung (dibuat abstrak), atap jati | 0 | B |
-| Abbasiyah | 754–785 | ±**196 × 142 m**, ±28.000 m² | Arkade 3 baris di atas tiang marmer, atap datar, Ka'bah di tengah | 1 (al-Mansur, barat), lalu +3 bermahkota bergerigi (al-Mahdi) | B |
+| Abbasiyah | 754–785 | ±**196 × 142 m**, ±28.000 m², sumbu panjang **timur–barat** (revisi 20 Des 2026; model: tapak sama dengan Utsmani, 188 × 132 m) | Arkade 3 baris di atas tiang marmer, atap datar, Ka'bah di tengah | 1 (al-Mansur, barat), lalu +3 bermahkota bergerigi (al-Mahdi) | B |
 | Tambahan abad ke-9–10 | 894–918 | ±30.000 m² | Halaman tambahan di utara (Dar al-Nadwa) dan barat (Bab Ibrahim) | 4 → 7 bertahap | B |
-| Utsmani | 1571–1577 | Dinding luar ±190 × 150 m, tidak lurus sempurna (C) | Arkade **4 baris di timur, 3 di sisi lain**. Lengkung runcing. **152 kubah** kecil putih berkapur, satu di atas setiap petak. 450–555 tiang (marmer dan batu setempat). Sebagian dinding dan menara bergaris kuning, merah, dan biru. Halaman lebih rendah dari jalan kota | **7** pada abad ke-19, tinggi ±35–45 m (C) | A untuk kubah dan menara, B lainnya |
+| Utsmani | 1571–1577 | Dinding luar ±192 × 132 m (Archnet), halaman ±164 × 108 m (Ali Bey), sumbu panjang **timur–barat**; model 188 × 132 m dan halaman 160 × 108 m. **19 pintu, 39 lengkung** (Burckhardt, Burton; lihat `docs/riset/masjid_utsmani.md`) | Arkade **4 baris di timur, 3 di sisi lain**. Lengkung runcing. **152 kubah** kecil putih berkapur, satu di atas setiap petak. 450–555 tiang (marmer dan batu setempat). Sebagian dinding dan menara bergaris kuning, merah, dan biru. Halaman lebih rendah dari jalan kota | **7** pada abad ke-19, tinggi ±35–45 m (C) | A untuk kubah dan menara, B lainnya |
 | Saudi pertama | 1955–1973 | 160.168 m² | Galeri 3 lantai (basemen, dasar, satu) di **luar** serambi Utsmani yang dipertahankan, lengkung 5 m bergaya sama. Mas'a 394 × 20 m, 2 lantai | 7 × **89 m** (B; sumber lain 4 atau 2) | B |
 | Raja Fahd | 1988–1993 | +76.000 m², plaza ±86.000 m² | Sayap barat daya antara Bab al-Malik Abdulaziz dan Bab al-Umrah. Basemen setinggi 4,30 m, lantai dasar 9,80 m, lantai satu, atap. 3 kubah | +2 (89 atau 96 m) | B |
 | Perluasan ketiga | 2011–2020-an | Bangunan utara 320.000 m² + halaman 175.000 m² | Gedung utara 5–6 lantai ibadah, Gerbang Raja Abdullah. Mas'a 394 × **40 m**, 4 lantai. Mataf diperluas 20 m ke zona serambi lama ("Riwaq Saudi") | 13 menara kini, 98–**137 m** | B |
@@ -373,8 +374,9 @@ Agen builder dan agen reviewer selalu terpisah.
 | 1 | `kiswah` | Simulasi kain empat keadaan, cincin dan tali, sabuk ornamen abstrak, tirai pintu abstrak |
 | 2 | `settlement_early` | Rumah dan lorong abad ke-7, rumah yang dibongkar di masa Umar dan Utsman |
 | 2 | `enclosure_early` | Dinding Umar dengan lampu, serambi kayu Utsman, tiang marmer al-Walid |
-| 2 | `arcade_abbasid` | Denah ±196 × 142 m, arkade 3 baris, menara bergerigi, tambahan utara dan barat |
-| 2 | `arcade_ottoman` | 152 kubah, 7 menara, pintu-pintu, cincin tiang lampu, bangunan Maqam dan Zamzam, pelataran kerikil |
+| 2 | `arcade_abbasid` | Denah timur–barat 188 × 132 m, arkade 3 baris (4 di timur), menara bergerigi, tambahan utara (Ziyadah) dan barat (Bab Ibrahim) |
+| 2 | `arcade_ottoman` | Kubah per petak, pier segi delapan tiap 3–4 tiang, 19 pintu / 39 lengkung, 7 menara di posisi Burckhardt |
+| 2 | `halaman` | Mataf oval, 32 tiang lampu, 7 jalur batu, Zamzam + Maqam Syafi'i, maqam Hanafi/Maliki/Hanbali, Kubbatain, Maqam Ibrahim beratap limas, lengkung Bab al-Salam dalam, mimbar, tangga kayu |
 | 2 | `hijaz_houses` | Rumah 1880 di lereng, rawashin, parapet berkisi, gang, jalan Mas'a |
 | 3 | `saudi1` | Galeri 1955–73, Mas'a 2 lantai, 7 menara 89 m |
 | 3 | `saudi2` | Sayap Raja Fahd, 2 menara, 3 kubah, plaza, atap |
@@ -409,7 +411,7 @@ Agen builder dan agen reviewer selalu terpisah.
 | 4 | Tinggi Ka'bah 13,1 atau 14 m; tinggi Hajar Aswad | Gelombang 1 | Saudipedia, situs resmi Dua Masjid Suci |
 | 5 | Ukuran kiswah dan sabuk; cara kiswah diikat | Gelombang 1 | Saudipedia "Al-Kaaba's Kiswa", Arab News |
 | 6 | Bangunan Zamzam dan Maqam masa Utsmani; tiang lampu | Gelombang 2 | Saudipedia, Burton, Snouck Hurgronje, foto 1880 |
-| 7 | Ukuran halaman Utsmani, tinggi menara, jumlah pintu | Gelombang 2 | Fotogrametri foto Sadiq Bey, Burton Appendix II, Burckhardt |
+| 7 | Ukuran halaman Utsmani, tinggi menara, jumlah pintu (**pintu dan denah selesai 20 Des 2026**, `docs/riset/masjid_utsmani.md`; tinggi menara dan jumlah baris kubah masih C) | Gelombang 2 | Fotogrametri foto Sadiq Bey, Burton Appendix II, Burckhardt |
 | 8 | Lebar gang, kepadatan rumah 1880 | Gelombang 2 | Foto 1880, survei militer Utsmani 1880 (Albarqawi) |
 | 9 | Tinggi hotel modern, cakupan tinggi bangunan di OSM | Gelombang 3 | OSM, CTBUH Skyscraper Center |
 | 10 | Haze dan jarak pandang | Tahap 3 | Data meteorologi Saudi, foto acuan |

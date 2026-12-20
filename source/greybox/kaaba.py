@@ -83,17 +83,9 @@ def build(scene):
     # Maqam Ibrahim (OSM way 473301379)
     mq = osm.way_xy(473301379); mx = sum(p[0] for p in mq) / len(mq); my = sum(p[1] for p in mq) / len(mq)
     s0 = geo.box('maqam_batu', 0.9, 0.9, 0.9, (mx, my, 0), 0, M('stone_dark'), coll); _key_vis(s0, None, 30.5)
-    b1 = geo.box('maqam_utsmani', 3.2, 3.2, 4.2, (mx, my, 0), 56.3, M('plaster'), coll)
-    d1 = geo.dome('maqam_utsmani_kubah', 1.7, (mx, my, 4.2), seg=10, mat=M('dome_white'), collection=coll)
-    for ob in (b1, d1):
-        era.span(ob, t_in=30.5, t_out=56.0, mode_in='grow', mode_out='sink', dur_in=1.0, dur_out=0.8)
+    # Bangunan Utsmani Maqam Ibrahim (dtk 30,5-56) dibuat modul halaman (plan.COURT_BLDG, catatan di plan.py)
     s2 = geo.cylinder('maqam_kini', 0.75, 2.6, (mx, my, 0), seg=8, mat=M('gold'), collection=coll)
     d2 = geo.dome('maqam_kini_kubah', 0.75, (mx, my, 2.6), seg=8, mat=M('gold'), collection=coll)
     for ob in (s2, d2):
         era.span(ob, t_in=56.0, mode_in='grow', dur_in=0.8)
-    # Bangunan Zamzam masa Utsmani (posisi perkiraan, BRIEF ✱): +-21 m arah 100°
-    zx, zy = 21 * math.sin(math.radians(100)), 21 * math.cos(math.radians(100))
-    zb = geo.box('zamzam', 8.0, 8.0, 6.0, (zx, zy, 0), 56.3, M('plaster'), coll)
-    zd = geo.dome('zamzam_kubah', 3.2, (zx, zy, 6.0), seg=10, mat=M('dome_white'), collection=coll)
-    for ob in (zb, zd):
-        era.span(ob, t_in=31.0, t_out=57.0, mode_in='grow', mode_out='sink', dur_in=1.0, dur_out=0.8)
+    # Bangunan Zamzam dan Maqam Syafi'i (dtk 35,3-57) dibuat modul halaman (plan.COURT_BLDG['zamzam'])
