@@ -95,7 +95,8 @@ MINARETS_OTT = [
 #   bangunan kecil berdiri, lalu kerikil sampai serambi; 7 jalur batu dari serambi ke mataf, ditinggikan 0,23 m.
 MATAF_OTT = dict(rx=22.0, ry=20.0, poles=32, pave2=6.0, band=13.5)
 CAUSEWAYS = ['salam', 'ali', 'safa', 'wada', 'ibrahim', 'umrah', 'ziyadah']   # kunci GATES yang dituju jalur batu
-# Bangunan halaman: (x, y) adegan, lebar, dalam (m), arah sumbu panjang (derajat dari +X), muncul, hilang
+# Bangunan halaman: (x, y) adegan, lebar, dalam (m), arah sumbu lebar sebagai azimut (derajat dari utara searah jarum jam;
+# halaman.py memakai 90 - rot), muncul, hilang. Footprint akhir (termasuk geseran kecil): greybox.halaman.footprints()
 COURT_BLDG = dict(
     hanafi=dict(xy=(-16.8, 24.9), w=11.2, d=6.0, rot=56.3, t_in=35.5, t_out=53.5),   # terbesar, 2 lantai, 12 tiang
     maliki=dict(xy=(-19.9, -13.4), w=4.0, d=4.0, rot=56.3, t_in=35.7, t_out=53.5),   # paviliun 4 tiang, atap runcing
@@ -105,7 +106,7 @@ COURT_BLDG = dict(
     kubbah_2=dict(xy=(36.5, -16.5), w=6.0, d=6.0, rot=56.3, t_in=30.7, t_out=52.5),
     bab_salam_dalam=dict(xy=(22.4, 16.9), w=4.6, d=1.6, rot=-37.0, t_in=30.9, t_out=56.0),  # lengkung bulat berdiri sendiri
     mimbar=dict(xy=(7.5, 20.7), w=1.6, d=5.0, rot=56.3, t_in=31.1, t_out=57.0),     # marmer putih, puncak runcing bersepuh
-    tangga=dict(xy=(13.0, 9.0), w=2.4, d=6.0, rot=56.3, t_in=31.3, t_out=57.0),     # tangga kayu beroda ke pintu Ka'bah
+    tangga=dict(xy=(13.2, 11.9), w=2.4, d=6.0, rot=56.3, t_in=31.3, t_out=57.0),     # tangga kayu beroda ke pintu Ka'bah
 )
 # Maqam Ibrahim tetap di posisi OSM way 473301379 (greybox.kaaba); bangunan Utsmaninya (6 tiang, pagar besi, atap limas)
 # dibuat modul halaman, dtk 30,5-56,0.
