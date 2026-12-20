@@ -1,4 +1,4 @@
-"""Komposit satu frame: beauty EXR -> OIDN -> langit senja -> haze (berkas cahaya) -> cahaya kota di haze -> grade.
+"""Komposit satu frame: beauty EXR -> OIDN -> langit senja -> isi cakrawala -> haze (berkas cahaya) -> cahaya kota di haze -> grade.
 
     python pipeline/look/comp.py DIR --frames 181,1117 [--out DIR/comp] [--nohaze] [--nograde] [--report]
 
@@ -66,6 +66,7 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
     x = x * (1 - sky_mask[..., None] * (1 - P_sky.get('sky_gain', 1.0)))       # langit Blender terlalu terang di siang hari
     tw = skylib.twilight(dirs, cam['sun_alt'], cam['sun_az'], P_sky)
     x = x * (1 - sky_mask[..., None] * P_sky.get('replace', 0.0) * float(tw.max() > 0)) + tw * sky_mask[..., None]
+    x = skylib.horizon_fill(x, dirs, sky_mask, P_sky)                 # pita langit di bawah 0° (medan berakhir 9 km)
     Tp = np.ones_like(dist)
     if not nohaze:
         sp = f'{d}/sunmap_{f:04d}'

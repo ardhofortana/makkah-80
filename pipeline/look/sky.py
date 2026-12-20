@@ -47,3 +47,26 @@ def horizon_tint(d, sun_alt, sun_az, p):
     flat /= np.linalg.norm(flat, axis=-1, keepdims=True)
     warm = dict(p, blue=[0, 0, 0], anti=[0, 0, 0], upper=[0.4 * v for v in p['upper']])   # hanya cahaya hangat; dasar dari haze.sky
     return twilight(flat, sun_alt, sun_az, warm) * p.get('haze_share', 0.5)
+
+def horizon_fill(x, d, sky_mask, p):
+    """Langit di bawah cakrawala diganti warna langit tepat di atasnya, dengan transisi halus.
+
+    Medan adegan hanya sampai 9 km, jadi dari ketinggian ratusan meter tampak pita langit Blender di bawah 0°
+    (warna 'tanah' model langit) dengan garis keras di 0°. Di dunia nyata pita itu adalah medan jauh yang hilang
+    dalam haze dan berwarna cakrawala. Per kolom gambar diambil warna langit di elevasi fill_alt, lalu dicampur ke
+    bawah selebar fill_width derajat; kolom yang cakrawalanya terhalang bangunan diisi dari kolom tetangga."""
+    e0, ew = p.get('fill_alt', 0.6), p.get('fill_width', 1.2)
+    if ew <= 0: return x
+    el = np.degrees(np.arcsin(np.clip(d[..., 2], -1, 1)))
+    h, w = el.shape
+    r = np.clip(np.argmax(el < e0, axis=0), 3, h - 1)               # baris pertama (dari atas) di bawah fill_alt
+    rows, cols = np.stack([r - 1, r - 2, r - 3]), np.arange(w)[None, :]
+    samp = x[rows, cols].mean(0)
+    ok = (sky_mask[rows, cols].min(0) > 0.9) & (el[rows, cols].min(0) >= e0)
+    if not ok.any(): return x
+    if not ok.all():
+        i = np.arange(w)
+        for c in range(3): samp[:, c] = np.interp(i, i[ok], samp[ok, c])
+    t = np.clip((e0 - el) / ew, 0, 1); t = t * t * (3 - 2 * t)
+    m = (t * sky_mask)[..., None]
+    return x * (1 - m) + samp[None] * m

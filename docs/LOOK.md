@@ -74,4 +74,12 @@ Di server, `~/makkah/env.sh` (dari `server/setup.sh`) sudah mengatur `BLENDER` d
 - Kota masih balok putih dengan jendela seragam; di foto kota berwarna krem dan cokelat dengan lampu jalan oranye.
 - Bukit belum bertekstur batu.
 - Galeri masjid belum punya lengkung dan lampu yang menyorot ke dalam.
-- Langit hanya tampak sebagai pita tipis, karena bingkai 16:9 memotong bagian atas foto 4:3. Kalau jingga perlu lebih lapang, kamera akhir bisa dinaikkan ±3°; Ka'bah turun dari 60% ke ±67% tinggi bingkai.
+- ~~Langit hanya tampak sebagai pita tipis~~ **Diubah atas permintaan pengguna:** kamera akhir diturunkan ke 600 m dan didongakkan ke 10,5°; langit kini ±36% tinggi bingkai (`cache/look_v3/banding_kamera_akhir.jpg`).
+
+## Kamera akhir baru (tinjauan tahap 3)
+
+Still 1280 × 720, 24 sampel: detik 72,5, 75, dan 78,5 (`cache/look_v3/turun_ke_akhir.jpg`). Tujuh still lain tidak berubah (selisih 0 piksel).
+
+- **Isi cakrawala** (`sky.horizon_fill`, bawaan `fill_alt` 0,6° dan `fill_width` 1,2°, bisa diubah di bagian `sky` look.json): medan adegan berakhir di 9 km, jadi dari ratusan meter tampak pita langit Blender di bawah 0° dengan garis keras. Pita itu kini diisi warna langit tepat di atas cakrawala. Muncul setelah langit lebih lapang, terutama di detik 75.
+- Di detik 74–76 langit di sekitar matahari menjenuh ke kuning murni. Desaturasi sorotan disetel saat render final, setelah bahan dan kota detail masuk.
+- Catatan alat: pratinjau PNG 16-bit di sesi ini bisa menampilkan cincin palsu di langit karena konversi ke 8-bit; berkas aslinya halus. Periksa langit dari JPG atau dari konversi float.

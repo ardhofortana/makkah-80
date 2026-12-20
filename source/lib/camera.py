@@ -2,22 +2,26 @@
 Catmull-Rom tak seragam: kecepatan bersambung di setiap ketukan, tinggi tidak menukik di antara ketukan.
 
 Setiap ketukan: detik, bearing posisi dari Ka'bah (derajat), jarak datar (m), tinggi di atas mataf (m),
-lensa (mm, sensor 36 mm), titik bidik (x, y, z). Akhir film dari matchmove foto senja HD
-(tools/matchmove_senja.py, 20 Des 2026): kamera di (807, 1283, 777), pandang 212,9°, menunduk 20,9°, 26 mm.
+lensa (mm, sensor 36 mm), titik bidik (x, y, z). Akhir film berangkat dari matchmove foto senja HD
+(tools/matchmove_senja.py, 20 Des 2026: kamera (807, 1283, 777), pandang 212,9°, menunduk 20,9°, 26 mm), lalu atas
+permintaan pengguna diturunkan ke 600 m, didongakkan ke 10,5° dan digeser 5° ke kanan: langit naik dari ±15% ke ±36%
+tinggi bingkai, Menara Jam menembus langit, arah matahari terbenam masuk bingkai di ±87% lebar.
 """
 import math
 from .coords import bearing_xy
 
 K = (0.0, 0.0, 6.0)            # Ka'bah, tengah badan
-FINAL_CAM = (807.0, 1283.0, 777.0)
-FINAL_YAW, FINAL_PITCH, FINAL_LENS = 212.9, 20.9, 26.0
+MATCH_CAM = (807.0, 1283.0, 777.0)               # hasil matchmove foto acuan (cache/matchmove_senja.json)
+MATCH_YAW, MATCH_PITCH, MATCH_LENS = 212.9, 20.9, 26.0
+FINAL_CAM = (807.0, 1283.0, 600.0)               # komposisi akhir film: langit lebih lapang (lihat docstring)
+FINAL_YAW, FINAL_PITCH, FINAL_LENS = 217.9, 10.5, 26.0
 
 def _fwd(yaw, pitch):
     y, p = math.radians(yaw), math.radians(pitch)
     return (math.sin(y) * math.cos(p), math.cos(y) * math.cos(p), -math.sin(p))
 
 _f = _fwd(FINAL_YAW, FINAL_PITCH)
-_s = (FINAL_CAM[2] - 40.0) / -_f[2]          # titik pada sumbu pandang setinggi 40 m (tengah bingkai)
+_s = 1550.0                                  # titik bidik pada sumbu pandang, sejauh bidikan ketukan 69,8
 FINAL_TGT = tuple(c + _s * d for c, d in zip(FINAL_CAM, _f))
 
 def P(b, d, h):

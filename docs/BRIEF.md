@@ -233,6 +233,7 @@ Satu jalur kontinu, tanpa potongan. Usulan ini diturunkan dari atlas dan cuplika
 - Mas'a tampak sebagai deret lengkung lurus yang memanjang dari kiri atas (ujung Safa, dekat istana di Abu Qubais) ke kanan bawah (ujung Marwah). Bukit batu Abu Qubais dan Khandama ada di kiri bawah, gedung perluasan utara di kanan, dan menara kembar Jabal Omar di kanan atas.
 - Dari Menara Jam terlihat dua muka: muka kanan hampir lurus menghadap kamera, muka kiri sangat miring. Kalau muka jam menghadap mata angin, muka kanan adalah muka utara.
 - **Hasil matchmove tahap 2** (`tools/matchmove_senja.py`, 10 titik: Ka'bah, bulan sabit dan muka jam Menara Jam, 7 puncak menara masjid dari OSM; galat rata-rata 10 px pada gambar 2000 px): kamera di **(807, 1283, 777)**, yaitu bearing **32°** dari Ka'bah, jarak datar **1.516 m**, tinggi **777 m** di atas mataf. Arah pandang **213°**, menunduk **20,9°**, roll 0,5°, lensa setara **26 mm** (sensor 36 mm). Dalam 16:9 lebar bidang pandang dipertahankan; atas dan bawah foto terpotong.
+- **Komposisi akhir film (tinjauan tahap 3, atas permintaan pengguna: langit lebih banyak supaya senja lebih megah):** kamera di **(807, 1283, 600)**, menunduk **10,5°**, arah pandang **217,9°**, lensa tetap **26 mm**. Langit mengisi ±36% tinggi bingkai (foto ±15%); Menara Jam menembus langit; arah matahari terbenam masuk bingkai di ±87% lebar; Ka'bah di ±43% lebar dan ±75% tinggi; seluruh kompleks masjid tetap di dalam bingkai (±67–93% tinggi). Hasil matchmove tetap dipakai sebagai acuan lokasi dan cahaya (`MATCH_*` di `source/lib/camera.py`).
 - Matahari 20 Desember terbenam di azimut ±245°, yaitu 20–45° di kanan pusat bingkai. Ini cocok dengan sisa jingga di kanan atas.
 - Foto ini juga memperlihatkan derek dan bagian yang masih dibangun di sisi utara. Bagian itu tidak disalin; film memakai keadaan selesai.
 
@@ -263,7 +264,7 @@ Angka pastinya (posisi, tinggi, lensa, tanggal) dicari dengan matchmove di tahap
 | 64 | Plaza | 250 m | 450 m | 35 mm | |
 | 67 | Bukit dan kota | 500 m | 900 m | 35 mm | |
 | 69,8 | Menara mendominasi | 750 m | 1.300 m | 35 mm | |
-| 71 → 80 | Senja | 777 m | 1.516 m | 26 mm (matchmove) | Gerak melambat sampai hampir diam pada 77–80 dtk |
+| 71 → 80 | Senja | 720 → 600 m | 1.516 m | 33 → 26 mm | Turun sambil mendongak dan berbelok ±10° ke kanan, membuka langit senja; melambat sampai hampir diam pada 77–80 dtk |
 
 **Ukuran satu piksel di 4K** (sensor 36 mm, lebar 3840 px). Detail yang lebih kecil dari ±2 piksel tidak perlu dimodelkan.
 
@@ -404,7 +405,7 @@ Agen builder dan agen reviewer selalu terpisah.
 |---|---|---|---|
 | 1 | ~~Orientasi Ka'bah~~ **Selesai:** dinding pintu menghadap 56,3° (OSM) | Tahap 2 | – |
 | 2 | Ketinggian lantai mataf (DEM tidak bisa, tetap 277 m); ~~profil punggung bukit timur~~ **selesai** | Tahap 2 | Ketinggian mataf: sumber resmi |
-| 3 | ~~Posisi kamera akhir dan lensa~~ **Selesai (galat 10 px):** dicek lagi terhadap render kotak abu-abu Menara Jam dan mataf di tahap 3 | Tahap 2–3 | – |
+| 3 | ~~Posisi kamera akhir dan lensa~~ **Selesai (galat 10 px):** dicek lagi terhadap render kotak abu-abu Menara Jam dan mataf di tahap 3; komposisi akhir lalu diubah atas permintaan pengguna (bagian 10) | Tahap 2–3 | – |
 | 4 | Tinggi Ka'bah 13,1 atau 14 m; tinggi Hajar Aswad | Gelombang 1 | Saudipedia, situs resmi Dua Masjid Suci |
 | 5 | Ukuran kiswah dan sabuk; cara kiswah diikat | Gelombang 1 | Saudipedia "Al-Kaaba's Kiswa", Arab News |
 | 6 | Bangunan Zamzam dan Maqam masa Utsmani; tiang lampu | Gelombang 2 | Saudipedia, Burton, Snouck Hurgronje, foto 1880 |

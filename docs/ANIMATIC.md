@@ -33,7 +33,7 @@ Data yang diunduh (`cache/`, tidak masuk repo): DEM SRTM 2000 dari AWS Terrain T
 | `crowd` | Jamaah sesuai tabel atlas (387 → 32.000) lewat Geometry Nodes: tawaf berlawanan jarum jam di luar Hijr, pelataran, sai, galeri | 0–80 |
 | `pigeons` | 7 kawanan, 67 ekor sesuai jadwal atlas, kepak 8,6 Hz, pengikut tertinggal 0,33–0,38 dtk | sesuai jadwal |
 
-Medan: DEM dengan tapak Haram kini rata; bukit Bulbul turun 63–65 dan Jabal Omar 66–69,5. Matahari 20 Desember 08:15 → 18:00. Kamera: satu jalur kontinu (`source/lib/camera.py`), akhir dari matchmove foto senja HD.
+Medan: DEM dengan tapak Haram kini rata; bukit Bulbul turun 63–65 dan Jabal Omar 66–69,5. Matahari 20 Desember 08:15 → 18:00. Kamera: satu jalur kontinu (`source/lib/camera.py`), akhir berangkat dari matchmove foto senja HD lalu didongakkan supaya langit lebih lapang.
 
 ## Versi
 
@@ -41,6 +41,7 @@ Medan: DEM dengan tapak Haram kini rata; bukit Bulbul turun 63–65 dan Jabal Om
 |---|---|---|
 | v1 | Render pertama. Jalur kamera Catmull-Rom seragam: kecepatan meloncat di tiap ketukan (sampai 3,6× di dtk 10,5), kamera menukik ke 1,2 m di dtk 14–15 sehingga dinding Ka'bah memenuhi bingkai, dan berbalik arah mendadak di dtk 73 | `cache/animatic/` |
 | v2 | Kamera Hermite dengan kecepatan Catmull-Rom tak seragam: kecepatan bersambung di setiap ketukan, kamera berhenti sejenak di titik balik alih-alih melewatinya, tinggi tidak turun di bawah ketukan (min. 7 m di dtk 13,5–15,4). Ketukan 9,6 dan 11,0 diperhalus, ketukan 59,5 digeser supaya turunan ke galeri merata, ketukan 73 dihapus; kamera melambat mulus sampai hampir diam di dtk 77–80. Dari tinjauan v1: kamera dtk 42–49,5 dinaikkan ke sudut tinggi (menunduk ±27–32°, tinggi 105–150 m) karena Ka'bah tertutup bangunan; uji ray cast: Ka'bah terlihat penuh di dtk 36–54. Jalur baru diuji tidak menembus bangunan | `cache/animatic_v2/` |
+| v3 (potongan 64–80) | Dari tinjauan tahap 3: kamera akhir diturunkan dari 777 ke 600 m, menunduk 10,5° (dulu 20,9°), digeser 5° ke kanan. Langit ±36% tinggi bingkai (dulu ±15%), Menara Jam menembus langit, arah matahari terbenam masuk bingkai. Dari dtk 70 kamera turun ±120 m sambil mendongak ±2°/dtk dan berbelok ±2°/dtk, lalu melambat sampai hampir diam di 77. Hanya dtk 67–80 yang berubah; potongan 64–80 dirender dari adegan tahap 3 | `cache/animatic_v3_akhir/` |
 
 ## Yang diperiksa kode
 
