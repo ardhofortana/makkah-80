@@ -56,12 +56,12 @@ Di server, `~/makkah/env.sh` (dari `server/setup.sh`) sudah mengatur `BLENDER` d
 | Babak | Detik | Jam | Matahari | Yang dikunci |
 |---|---|---|---|---|
 | 1 | 7,5 | 08:41 | 21°, hangat ±4.700 K | Pagi hangat, bayangan panjang, kain putih turun di atas kain bergaris |
-| 2 | 16 | 09:26 | 28° | Kain merah, Ka'bah Ibnu Zubair; langit siang diredam supaya tidak putih menyala |
-| 3 | 28,7 | 10:55 | 40° | Kain hitam turun, merah terlihat di bawah kelim |
+| 2 | 16 | 09:26 | 29° | Kain merah, Ka'bah Ibnu Zubair; langit siang diredam supaya tidak putih menyala |
+| 3 | 28,7 | 10:51 | 40° | Kain hitam turun, merah terlihat di bawah kelim |
 | 4 | 35 | 11:40 | 44° | Kubah Utsmani terang tanpa putih menyala (eksposur ±0,7) |
-| 5 | 46,5 | 13:24 | 43° | Sudut tinggi, Ka'bah jelas di tengah halaman |
+| 5 | 46,5 | 13:18 | 43° | Sudut tinggi, Ka'bah jelas di tengah halaman |
 | 6 | 55 | 14:35 | 34° | Marmer dan galeri putih tetap bertekstur (eksposur ±0,5) |
-| 7 | 67 | 16:18 | 16°, ±4.200 K | Sore keemasan, haze ringan di lembah |
+| 7 | 67 | 16:20 | 16°, ±4.200 K | Sore keemasan, haze ringan di lembah |
 | 8 | 78,5 | 17:52 | −2,7° | Senja sipil: jingga di kanan atas, masjid hangat, jam hijau, lampu kota, langit tidak hitam |
 
 **Perbaikan dari putaran pertama:**
