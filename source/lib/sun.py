@@ -25,3 +25,22 @@ def direction(t):
     """Vektor satuan ke arah matahari dalam koordinat adegan."""
     e, a = map(math.radians, sun_at(t))
     return (math.cos(e) * math.sin(a), math.cos(e) * math.cos(a), math.sin(e))
+
+def _kelvin_rgb(k):
+    """Warna benda hitam (pendekatan Tanner Helland), dinormalkan ke kanal terbesar = 1, linear."""
+    t = k / 100.0
+    r = 255.0 if t <= 66 else 329.698727446 * (t - 60) ** -0.1332047592
+    g = 99.4708025861 * math.log(t) - 161.1195681661 if t <= 66 else 288.1221695283 * (t - 60) ** -0.0755148492
+    b = 255.0 if t >= 66 else (0.0 if t <= 19 else 138.5177312231 * math.log(t - 10) - 305.0447927307)
+    c = [min(max(v, 0.0), 255.0) / 255.0 for v in (r, g, b)]
+    c = [v ** 2.2 for v in c]                    # sRGB -> linear
+    m = max(c); return tuple(v / m for v in c)
+
+def light(e):
+    """(energi W/m², warna linear) lampu matahari pada elevasi e derajat.
+    Warna dari suhu warna yang turun di dekat cakrawala (±5.900 K siang, ±3.000 K di 5°, ±2.000 K di cakrawala);
+    energi turun dengan massa udara (Kasten-Young) dan padam sedikit di bawah cakrawala."""
+    cct = 2000.0 + 3900.0 * (1 - math.exp(-max(e, 0.0) / 9.0))
+    am = 1.0 / (math.sin(math.radians(max(e, 0.1))) + 0.50572 * (max(e, 0.1) + 6.07995) ** -1.6364)
+    on = min(max((e + 1.0) / 4.0, 0.0), 1.0)
+    return 4.0 * on * math.exp(-0.12 * (am - 1.0)), _kelvin_rgb(cct)

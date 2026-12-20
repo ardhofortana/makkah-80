@@ -1,0 +1,103 @@
+"""Alat bersama rantai tampilan: baca/tulis EXR, OIDN, dan parameter tampilan per detik film.
+
+Pembaca EXR dan pemanggil OIDN diadaptasi dari cinematic-city-blender (source/pipeline/common.py, lisensi MIT,
+(c) 2026 the Cinematic City Blender contributors).
+"""
+import ctypes, glob, json, math, os
+import numpy as np
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+LOOK_JSON = os.path.join(ROOT, 'pipeline', 'look', 'look.json')
+
+import OpenImageIO as oiio          # pip install OpenImageIO (venv server: setup.sh memasangnya)
+
+def read_exr(path, want=None):
+    """-> dict nama kanal -> float32 [h, w]; semua subimage. want: daftar potongan nama."""
+    i = oiio.ImageInput.open(path)
+    if not i: raise IOError(path + ': ' + oiio.geterror())
+    out = {}; s = 0
+    while i.seek_subimage(s, 0):
+        sp = i.spec(); a = i.read_image(s, 0, 0, sp.nchannels, oiio.FLOAT)
+        for k, n in enumerate(sp.channelnames):
+            full = n if '.' in n and not sp.getattribute('name') else f"{sp.getattribute('name') or ''}.{n}"
+            if want is None or any(w in full for w in want): out[full] = a[..., k].copy()
+        s += 1
+    i.close(); return out
+
+def chan(ch, layer, comps=None):
+    """Ambil kanal satu pass, mis. chan(ch, 'Combined') -> [h, w, 3]; chan(ch, 'Mist') -> [h, w, 1].
+    Komponen dipilih otomatis: RGB, XYZ, atau Z."""
+    keys = {k.split('.')[-1]: k for k in ch if k.split('.')[-2:-1] == [layer]}
+    if not keys: raise KeyError(layer)
+    comps = comps or next(c for c in ('RGB', 'XYZ', 'Z') if all(x in keys for x in c))
+    return np.stack([ch[keys[c]] for c in comps], -1)
+
+def save_png(path, a, bits=16):
+    h, w = a.shape[:2]
+    b = (np.clip(a, 0, 1) * 65535 + .5).astype(np.uint16) if bits == 16 else (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
+    sp = oiio.ImageSpec(w, h, 3, oiio.UINT16 if bits == 16 else oiio.UINT8); sp.attribute('png:compressionLevel', 3)
+    o = oiio.ImageOutput.create(path); t = path + '.tmp.png'; o.open(t, sp); o.write_image(b); o.close(); os.replace(t, path)
+
+def _oidn_lib():
+    c = [os.environ.get('OIDN_LIB')]
+    b = os.environ.get('BLENDER') or ''
+    roots = [os.path.dirname(os.path.realpath(b))] if b else []
+    roots += sorted(glob.glob('/opt/blender-*'))
+    for r in roots:
+        c += sorted(glob.glob(os.path.join(r, 'lib', 'libOpenImageDenoise.so*')))
+    for p in c:
+        if p and os.path.exists(p): return ctypes.CDLL(p)
+    raise SystemExit('libOpenImageDenoise tidak ditemukan; set OIDN_LIB atau BLENDER')
+
+class OIDN:
+    """Denoise CPU dengan albedo dan normal yang ikut dibersihkan (cleanAux)."""
+    def __init__(s):
+        L = s.L = _oidn_lib(); vp = ctypes.c_void_p
+        L.oidnNewDevice.restype = vp; L.oidnNewFilter.restype = vp; L.oidnNewFilter.argtypes = [vp, ctypes.c_char_p]; L.oidnCommitDevice.argtypes = [vp]
+        L.oidnSetSharedFilterImage.argtypes = [vp, ctypes.c_char_p, vp, ctypes.c_int] + [ctypes.c_size_t] * 5
+        L.oidnSetFilterBool.argtypes = [vp, ctypes.c_char_p, ctypes.c_bool]; L.oidnSetFilterInt.argtypes = [vp, ctypes.c_char_p, ctypes.c_int]
+        for f in ('oidnCommitFilter', 'oidnExecuteFilter', 'oidnReleaseFilter'): getattr(L, f).argtypes = [vp]
+        L.oidnGetDeviceError.argtypes = [vp, ctypes.POINTER(ctypes.c_char_p)]
+        s.d = L.oidnNewDevice(1); L.oidnCommitDevice(s.d); s.err()
+    def err(s):
+        e = ctypes.c_char_p()
+        if s.L.oidnGetDeviceError(s.d, ctypes.byref(e)): raise RuntimeError(e.value)
+    def _run(s, imgs, out, hdr, clean):
+        L = s.L; f = L.oidnNewFilter(s.d, b'RT'); h, w = out.shape[:2]; keep = []
+        for n, a in imgs:
+            a = np.ascontiguousarray(a, np.float32); keep.append(a); L.oidnSetSharedFilterImage(f, n, a.ctypes.data, 3, w, h, 0, 0, 0)
+        L.oidnSetSharedFilterImage(f, b'output', out.ctypes.data, 3, w, h, 0, 0, 0)
+        L.oidnSetFilterBool(f, b'hdr', hdr); L.oidnSetFilterBool(f, b'cleanAux', clean); L.oidnSetFilterInt(f, b'quality', 6)
+        L.oidnCommitFilter(f); L.oidnExecuteFilter(f); s.err(); L.oidnReleaseFilter(f); return out
+    def beauty(s, c, alb, nrm):
+        h, w = c.shape[:2]
+        a = s._run([(b'albedo', alb)], np.empty((h, w, 3), np.float32), False, False)
+        n = s._run([(b'normal', nrm)], np.empty((h, w, 3), np.float32), False, False)
+        return s._run([(b'color', c), (b'albedo', a), (b'normal', n)], np.empty((h, w, 3), np.float32), True, True)
+
+LOG_KEYS = ('exposure', 'dens', 'glow', 'city')      # diinterpolasi dalam log (perubahan berlipat terasa rata)
+
+def look(section, t, path=LOOK_JSON):
+    """Parameter satu bagian look.json pada detik t. Bagian berisi daftar kunci {"t": detik, ...}; angka dan daftar
+    angka diinterpolasi linear di antara kunci (LOG_KEYS dalam log), nilai lain diambil dari kunci sebelumnya."""
+    keys = sorted(json.load(open(path))[section], key=lambda k: k['t'])
+    if t <= keys[0]['t']: return dict(keys[0])
+    if t >= keys[-1]['t']: return dict(keys[-1])
+    for a, b in zip(keys, keys[1:]):
+        if a['t'] <= t <= b['t']: break
+    u = (t - a['t']) / (b['t'] - a['t']); r = {}
+    for k in set(a) | set(b):
+        va, vb = a.get(k, b.get(k)), b.get(k, a.get(k))
+        if isinstance(va, (int, float)) and isinstance(vb, (int, float)):
+            r[k] = math.exp(math.log(va) + (math.log(vb) - math.log(va)) * u) if k in LOG_KEYS and va > 0 and vb > 0 else va + (vb - va) * u
+        elif isinstance(va, list) and isinstance(vb, list) and len(va) == len(vb): r[k] = [x + (y - x) * u for x, y in zip(va, vb)]
+        else: r[k] = va
+    return r
+
+def rays(cam, w, h):
+    """Arah sinar dunia per piksel [h, w, 3] (sensor 36 mm horizontal)."""
+    M = np.array(cam['matrix'], np.float64); f = cam['lens'] / cam['sensor']
+    x = ((np.arange(w) + .5) / w - .5) / f; y = (.5 - (np.arange(h) + .5) / h) / f * h / w
+    d = np.stack([np.broadcast_to(x, (h, w)), np.broadcast_to(y[:, None], (h, w)), np.full((h, w), -1.0)], -1)
+    d = d / np.linalg.norm(d, axis=-1, keepdims=True)
+    return (d @ M[:3, :3].T).astype(np.float32)

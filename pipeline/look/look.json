@@ -1,0 +1,656 @@
+{
+ "_catatan": "Parameter tampilan per detik film. Setiap bagian: daftar kunci {t: detik, ...}; nilai di antara kunci diinterpolasi halus (common.look). Warna linear. haze: dens = koefisien hambur di lantai mataf (1/m), hs = tebal lapisan (m), floor = sisa kerapatan di atas, sky = radiance langit untuk haze, sun_gain = pengali energi matahari untuk berkas cahaya, city = cahaya lampu kota di haze. sky: cahaya senja analitik (pipeline/look/sky.py). grade: exposure pengali linear, lalu kontras, rona, kurva filmic.",
+ "haze": [
+  {
+   "t": 0,
+   "dens": 0.00014,
+   "floor": 0.18,
+   "h0": 0,
+   "hs": 380,
+   "noise": 0.3,
+   "near": 1.5,
+   "far": 15000,
+   "mie": 0.7,
+   "g": 0.62,
+   "sky": [
+    0.1,
+    0.12,
+    0.16
+   ],
+   "sun_gain": 1.0,
+   "sky_haze": 0.6,
+   "city": 0.0,
+   "cell": [
+    90,
+    90,
+    40
+   ],
+   "wind": [
+    1.2,
+    -0.6,
+    0.0
+   ]
+  },
+  {
+   "t": 40,
+   "dens": 0.00016,
+   "floor": 0.18,
+   "h0": 0,
+   "hs": 450,
+   "noise": 0.3,
+   "near": 1.5,
+   "far": 15000,
+   "mie": 0.7,
+   "g": 0.62,
+   "sky": [
+    0.11,
+    0.13,
+    0.17
+   ],
+   "sun_gain": 1.0,
+   "sky_haze": 0.6,
+   "city": 0.0
+  },
+  {
+   "t": 62,
+   "dens": 0.00022,
+   "floor": 0.2,
+   "h0": 0,
+   "hs": 420,
+   "noise": 0.3,
+   "near": 1.5,
+   "far": 15000,
+   "mie": 0.7,
+   "g": 0.65,
+   "sky": [
+    0.1,
+    0.11,
+    0.14
+   ],
+   "sun_gain": 1.0,
+   "sky_haze": 0.6,
+   "city": 0.0
+  },
+  {
+   "t": 72,
+   "dens": 0.00028,
+   "floor": 0.22,
+   "h0": 0,
+   "hs": 350,
+   "noise": 0.28,
+   "near": 1.5,
+   "far": 15000,
+   "mie": 0.7,
+   "g": 0.68,
+   "sky": [
+    0.05,
+    0.055,
+    0.075
+   ],
+   "sun_gain": 1.0,
+   "sky_haze": 0.6,
+   "city": 0.02
+  },
+  {
+   "t": 80,
+   "dens": 0.0003,
+   "floor": 0.22,
+   "h0": 0,
+   "hs": 320,
+   "noise": 0.28,
+   "near": 1.5,
+   "far": 15000,
+   "mie": 0.7,
+   "g": 0.68,
+   "sky": [
+    0.012,
+    0.016,
+    0.028
+   ],
+   "sun_gain": 1.0,
+   "sky_haze": 0.6,
+   "city": 0.06
+  }
+ ],
+ "sky": [
+  {
+   "t": 0,
+   "start_alt": 6.0,
+   "peak_alt": -1.5,
+   "alt_width": 3.5,
+   "band_deg": 4.0,
+   "upper_deg": 14.0,
+   "az_width": 45.0,
+   "horizon_dip": 1.0,
+   "band": [
+    1.0,
+    0.42,
+    0.12
+   ],
+   "upper": [
+    0.55,
+    0.32,
+    0.4
+   ],
+   "blue": [
+    0.07,
+    0.1,
+    0.19
+   ],
+   "anti": [
+    0.1,
+    0.07,
+    0.09
+   ],
+   "glow": 0.12,
+   "replace": 0.5,
+   "haze_share": 0.5
+  }
+ ],
+ "grade": [
+  {
+   "t": 0,
+   "exposure": 1.5,
+   "shadow": [
+    1.0,
+    0.98,
+    0.99
+   ],
+   "high": [
+    1.06,
+    1.0,
+    0.92
+   ],
+   "wb": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "sat": 1.02,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 7.5,
+   "exposure": 1.45,
+   "shadow": [
+    1.0,
+    0.98,
+    0.99
+   ],
+   "high": [
+    1.06,
+    1.0,
+    0.92
+   ],
+   "wb": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "sat": 1.02,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 12.5,
+   "exposure": 1.25,
+   "shadow": [
+    1.0,
+    0.99,
+    1.0
+   ],
+   "high": [
+    1.05,
+    1.0,
+    0.94
+   ],
+   "wb": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "sat": 1.02,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 20,
+   "exposure": 1.2,
+   "shadow": [
+    0.99,
+    0.99,
+    1.01
+   ],
+   "high": [
+    1.04,
+    1.0,
+    0.95
+   ],
+   "wb": [
+    0.98,
+    1.0,
+    1.03
+   ],
+   "sat": 1.02,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 27.5,
+   "exposure": 1.1,
+   "shadow": [
+    0.98,
+    0.99,
+    1.02
+   ],
+   "high": [
+    1.03,
+    1.0,
+    0.96
+   ],
+   "wb": [
+    0.97,
+    1.0,
+    1.05
+   ],
+   "sat": 1.0,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 32.5,
+   "exposure": 0.72,
+   "shadow": [
+    0.98,
+    0.99,
+    1.03
+   ],
+   "high": [
+    1.02,
+    1.0,
+    0.97
+   ],
+   "wb": [
+    0.96,
+    1.0,
+    1.07
+   ],
+   "sat": 1.0,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 40,
+   "exposure": 0.68,
+   "shadow": [
+    0.98,
+    0.99,
+    1.03
+   ],
+   "high": [
+    1.02,
+    1.0,
+    0.97
+   ],
+   "wb": [
+    0.96,
+    1.0,
+    1.07
+   ],
+   "sat": 1.0,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 47.5,
+   "exposure": 0.62,
+   "shadow": [
+    0.98,
+    0.99,
+    1.03
+   ],
+   "high": [
+    1.02,
+    1.0,
+    0.97
+   ],
+   "wb": [
+    0.96,
+    1.0,
+    1.07
+   ],
+   "sat": 1.0,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 52.5,
+   "exposure": 0.72,
+   "shadow": [
+    0.98,
+    0.99,
+    1.03
+   ],
+   "high": [
+    1.03,
+    1.0,
+    0.96
+   ],
+   "wb": [
+    0.97,
+    1.0,
+    1.05
+   ],
+   "sat": 1.0,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 57.5,
+   "exposure": 0.55,
+   "shadow": [
+    0.98,
+    0.99,
+    1.03
+   ],
+   "high": [
+    1.04,
+    1.0,
+    0.95
+   ],
+   "wb": [
+    0.98,
+    1.0,
+    1.03
+   ],
+   "sat": 1.02,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 62.5,
+   "exposure": 0.62,
+   "shadow": [
+    0.98,
+    0.99,
+    1.03
+   ],
+   "high": [
+    1.05,
+    1.0,
+    0.93
+   ],
+   "wb": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "sat": 1.04,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 67.5,
+   "exposure": 1.2,
+   "shadow": [
+    0.97,
+    0.99,
+    1.04
+   ],
+   "high": [
+    1.07,
+    1.0,
+    0.9
+   ],
+   "wb": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "sat": 1.06,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 70,
+   "exposure": 1.6,
+   "shadow": [
+    0.96,
+    0.98,
+    1.05
+   ],
+   "high": [
+    1.08,
+    1.0,
+    0.89
+   ],
+   "wb": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "sat": 1.06,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 72.5,
+   "exposure": 2.4,
+   "shadow": [
+    0.95,
+    0.98,
+    1.06
+   ],
+   "high": [
+    1.08,
+    1.0,
+    0.9
+   ],
+   "wb": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "sat": 1.06,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 75,
+   "exposure": 4.2,
+   "shadow": [
+    0.94,
+    0.98,
+    1.08
+   ],
+   "high": [
+    1.06,
+    1.0,
+    0.92
+   ],
+   "wb": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "sat": 1.05,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 77.5,
+   "exposure": 8.0,
+   "shadow": [
+    0.93,
+    0.98,
+    1.1
+   ],
+   "high": [
+    1.05,
+    1.0,
+    0.94
+   ],
+   "wb": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "sat": 1.05,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 78.5,
+   "exposure": 10.5,
+   "shadow": [
+    0.93,
+    0.98,
+    1.1
+   ],
+   "high": [
+    1.05,
+    1.0,
+    0.94
+   ],
+   "wb": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "sat": 1.05,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  },
+  {
+   "t": 80,
+   "exposure": 12.0,
+   "shadow": [
+    0.93,
+    0.98,
+    1.1
+   ],
+   "high": [
+    1.05,
+    1.0,
+    0.94
+   ],
+   "wb": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "sat": 1.05,
+   "contrast": 1.12,
+   "pivot": 0.18,
+   "black": 0.0,
+   "lift": 0.002,
+   "vig": 0.3,
+   "glow": 0.05,
+   "glow_thr": 1.1,
+   "grain": 0.004
+  }
+ ]
+}

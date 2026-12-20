@@ -44,7 +44,31 @@ def world_and_sun(scene):
     if hasattr(sky, 'altitude'): sky.altitude = 300.0
     if hasattr(sky, 'air_density'): sky.air_density = 1.4
     if hasattr(sky, 'dust_density'): sky.dust_density = 3.0
-    nt.links.new(sky.outputs[0], bg.inputs[0]); nt.links.new(bg.outputs[0], out.inputs[0])
+    nt.links.new(sky.outputs[0], bg.inputs[0])
+    # cahaya senja: model langit Blender meredup terlalu cepat setelah matahari terbenam. Tambahan kubah biru dengan
+    # cakrawala hangat ke arah matahari menerangi kota pada detik 72-80 (langit yang tampak diganti di komposit,
+    # pipeline/look/sky.py).
+    tc = nt.nodes.new('ShaderNodeTexCoord'); sep = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(tc.outputs['Generated'], sep.inputs[0])
+    up = nt.nodes.new('ShaderNodeMapRange'); up.inputs['From Min'].default_value = 0.0; up.inputs['From Max'].default_value = 0.5
+    up.clamp = True; nt.links.new(sep.outputs['Z'], up.inputs['Value'])
+    grad = nt.nodes.new('ShaderNodeMix'); grad.data_type = 'RGBA'; nt.links.new(up.outputs[0], grad.inputs['Factor'])
+    grad.inputs['A'].default_value = (0.030, 0.028, 0.034, 1); grad.inputs['B'].default_value = (0.010, 0.016, 0.036, 1)
+    sund = nt.nodes.new('ShaderNodeCombineXYZ')                            # arah matahari mendatar, dikunci per 0,5 dtk
+    flat = nt.nodes.new('ShaderNodeVectorMath'); flat.operation = 'MULTIPLY'; flat.inputs[1].default_value = (1, 1, 0)
+    nt.links.new(tc.outputs['Generated'], flat.inputs[0])
+    nrm = nt.nodes.new('ShaderNodeVectorMath'); nrm.operation = 'NORMALIZE'; nt.links.new(flat.outputs[0], nrm.inputs[0])
+    dot = nt.nodes.new('ShaderNodeVectorMath'); dot.operation = 'DOT_PRODUCT'
+    nt.links.new(nrm.outputs[0], dot.inputs[0]); nt.links.new(sund.outputs[0], dot.inputs[1])
+    lobe = nt.nodes.new('ShaderNodeMapRange'); lobe.inputs['From Min'].default_value = 0.2; lobe.inputs['From Max'].default_value = 1.0
+    lobe.clamp = True; nt.links.new(dot.outputs['Value'], lobe.inputs['Value'])
+    low = nt.nodes.new('ShaderNodeMapRange'); low.inputs['From Min'].default_value = 0.25; low.inputs['From Max'].default_value = 0.0
+    low.clamp = True; nt.links.new(sep.outputs['Z'], low.inputs['Value'])
+    wk = nt.nodes.new('ShaderNodeMath'); wk.operation = 'MULTIPLY'; nt.links.new(lobe.outputs[0], wk.inputs[0]); nt.links.new(low.outputs[0], wk.inputs[1])
+    warm = nt.nodes.new('ShaderNodeMix'); warm.data_type = 'RGBA'; warm.blend_type = 'ADD'; nt.links.new(wk.outputs[0], warm.inputs['Factor'])
+    nt.links.new(grad.outputs['Result'], warm.inputs['A']); warm.inputs['B'].default_value = (0.070, 0.028, 0.008, 1)
+    bg2 = nt.nodes.new('ShaderNodeBackground'); nt.links.new(warm.outputs['Result'], bg2.inputs[0])
+    add = nt.nodes.new('ShaderNodeAddShader'); nt.links.new(bg.outputs[0], add.inputs[0]); nt.links.new(bg2.outputs[0], add.inputs[1])
+    nt.links.new(add.outputs[0], out.inputs[0])
     ld = bpy.data.lights.new('matahari', 'SUN'); ld.angle = math.radians(0.6)
     lo = bpy.data.objects.new('matahari', ld); scene.collection.objects.link(lo)
     for k in range(0, int(era.DURATION * 2) + 1):
@@ -52,15 +76,17 @@ def world_and_sun(scene):
         e, a = sun.sun_at(t); d = Vector(sun.direction(t))
         lo.rotation_mode = 'QUATERNION'
         lo.rotation_quaternion = d.to_track_quat('Z', 'Y'); lo.keyframe_insert('rotation_quaternion', frame=era.frame(t))
-        day = min(max((e + 1.0) / 6.0, 0.0), 1.0)                # padam di bawah cakrawala
-        ld.energy = 4.0 * day; ld.keyframe_insert('energy', frame=era.frame(t))
-        warm = min(max((e - 2.0) / 18.0, 0.0), 1.0)
-        ld.color = (1.0, 0.62 + 0.33 * warm, 0.38 + 0.52 * warm); ld.keyframe_insert('color', frame=era.frame(t))
+        ld.energy, ld.color = sun.light(e)                       # suhu warna dan massa udara (lib/sun.py)
+        ld.keyframe_insert('energy', frame=era.frame(t)); ld.keyframe_insert('color', frame=era.frame(t))
         if hasattr(sky, 'sun_elevation'):
             sky.sun_elevation = math.radians(max(e, -6.0)); sky.keyframe_insert('sun_elevation', frame=era.frame(t))
             sky.sun_rotation = math.radians(a); sky.keyframe_insert('sun_rotation', frame=era.frame(t))
-        bg.inputs[1].default_value = 0.28 * (1 - 0.75 * night(t)); bg.inputs[1].keyframe_insert('default_value', frame=era.frame(t))
-        scene.view_settings.exposure = 0.0 + 2.7 * night(t); scene.view_settings.keyframe_insert('exposure', frame=era.frame(t))
+        bg.inputs[1].default_value = 0.28; bg.inputs[1].keyframe_insert('default_value', frame=era.frame(t))
+        dusk = min(max((6.0 - e) / 7.0, 0.0), 1.0)                 # 0 di atas 6°, 1 dari -1° ke bawah
+        bg2.inputs[1].default_value = dusk * dusk * (3 - 2 * dusk); bg2.inputs[1].keyframe_insert('default_value', frame=era.frame(t))
+        sund.inputs[0].default_value = math.sin(math.radians(a)); sund.inputs[1].default_value = math.cos(math.radians(a))
+        sund.inputs[0].keyframe_insert('default_value', frame=era.frame(t)); sund.inputs[1].keyframe_insert('default_value', frame=era.frame(t))
+        scene.view_settings.exposure = 0.0 + 2.0 * night(t); scene.view_settings.keyframe_insert('exposure', frame=era.frame(t))
     return lo
 
 def camera_rig(scene):

@@ -1,0 +1,105 @@
+"""Pass render untuk rantai tampilan (tahap 3 ke atas): beauty EXR dan peta bayangan matahari.
+
+    blender -b cache/animatic.blend --python source/render_pass.py -- beauty --times 7.5,46.5 [--w 1920] [--spp 64] --out DIR
+    blender -b cache/animatic.blend --python source/render_pass.py -- sunmap --times 7.5,46.5 [--w 4096] --out DIR
+
+beauty_FFFF.exr: Combined, Denoising Albedo/Normal, Depth, Mist (jarak sinar, 0-20 km), Emit (lampu, untuk haze kota).
+cam_FFFF.json: matriks kamera, lensa, ukuran gambar, arah dan tinggi matahari, detik film; cukup untuk komposit tanpa Blender.
+sunmap_FFFF.exr + .json: kedalaman dari arah matahari (kamera ortografis), untuk berkas cahaya di haze. Teknik dari
+cinematic-city-blender (render_pass.py, MIT). Dilewati bila matahari di bawah 0,5°.
+Frame yang sudah ada dilewati, jadi bisa dilanjutkan.
+"""
+import json, math, os, sys, time
+import bpy
+from mathutils import Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+from lib import sun as sunlib, camera as camlib
+
+a = sys.argv[sys.argv.index('--') + 1:]
+kind = a[0]
+g = lambda k, d=None: a[a.index('--' + k) + 1] if '--' + k in a else d
+W = int(g('w', 4096 if kind == 'sunmap' else 1920)); spp = int(g('spp', 64))
+out = os.path.abspath(g('out', os.path.join(os.path.dirname(HERE), 'cache', 'look'))); os.makedirs(out, exist_ok=True)
+times = [float(x) for x in g('times', '7.5').split(',')]
+MIST = 20000.0
+MOVING = ('crowd', 'pigeons')
+
+s = bpy.context.scene
+c = s.cycles
+
+def exr(depth='32'):
+    f = s.render.image_settings
+    if hasattr(f, 'media_type'): f.media_type = 'MULTI_LAYER_IMAGE'
+    f.file_format = 'OPEN_EXR_MULTILAYER'; f.color_depth = depth; f.exr_codec = 'ZIP'
+
+def frame_of(t):
+    return 1 + round(t * 24)
+
+def cam_info(t, f):
+    cam = s.camera
+    e, az = sunlib.sun_at(t)
+    return dict(t=t, frame=f, matrix=[list(r) for r in cam.matrix_world], lens=cam.data.lens, sensor=cam.data.sensor_width,
+                w=s.render.resolution_x, h=s.render.resolution_y, sun_dir=list(sunlib.direction(t)), sun_alt=e, sun_az=az,
+                clip_end=cam.data.clip_end, mist=MIST, sun_energy=_sun_light().data.energy, sun_color=list(_sun_light().data.color))
+
+def _sun_light():
+    return next(o for o in s.objects if o.type == 'LIGHT' and o.data.type == 'SUN')
+
+if kind == 'beauty':
+    s.render.resolution_x, s.render.resolution_y = W, round(W * 9 / 16)
+    s.render.resolution_percentage = 100
+    c.samples = spp; c.use_adaptive_sampling = True; c.adaptive_threshold = float(g('noise', 0.01)); c.adaptive_min_samples = min(16, spp)
+    c.use_denoising = False                        # OIDN di komposit, dengan albedo dan normal
+    c.max_bounces = 5; c.diffuse_bounces = 3; c.glossy_bounces = 2; c.transmission_bounces = 2; c.transparent_max_bounces = 8
+    c.sample_clamp_indirect = 8; c.use_light_tree = True
+    vl = s.view_layers[0]
+    vl.use_pass_z = True; vl.use_pass_mist = True; vl.use_pass_emit = True; vl.cycles.denoising_store_passes = True
+    m = s.world.mist_settings; m.start = 0; m.depth = MIST; m.falloff = 'LINEAR'
+    exr('32')
+    for t in times:
+        f = frame_of(t); p = f'{out}/beauty_{f:04d}.exr'
+        if os.path.exists(p): continue
+        t0 = time.time(); s.frame_set(f)
+        s.render.filepath = f'{out}/.tmp_{f:04d}.exr'; bpy.ops.render.render(write_still=True); os.replace(s.render.filepath, p)
+        json.dump(cam_info(t, f), open(f'{out}/cam_{f:04d}.json', 'w'), indent=1)
+        print(f'[pass] beauty f{f:04d} t={t:.2f} {time.time() - t0:.0f} dtk', flush=True)
+
+elif kind == 'sunmap':
+    def _find(lc, name):
+        if lc.collection.name == name: return lc
+        for ch in lc.children:
+            r = _find(ch, name)
+            if r: return r
+    for name in MOVING:                             # hanya penghalang diam
+        lc = _find(s.view_layers[0].layer_collection, name)
+        if lc: lc.exclude = True
+    cd = bpy.data.cameras.new('sunmap'); co = bpy.data.objects.new('sunmap', cd); s.collection.objects.link(co)
+    cd.type = 'ORTHO'; cd.clip_start = 1.0; cd.clip_end = 20000.0
+    s.render.resolution_x = s.render.resolution_y = W; s.render.resolution_percentage = 100
+    c.samples = 1; c.use_adaptive_sampling = False; c.max_bounces = 0; c.use_denoising = False; c.pixel_filter_type = 'BOX'
+    s.view_layers[0].use_pass_z = True
+    exr('32')
+    main_cam = s.camera
+    for t in times:
+        f = frame_of(t); p = f'{out}/sunmap_{f:04d}.exr'
+        if os.path.exists(p) or os.path.exists(p[:-4] + '.json'): continue
+        e, az = sunlib.sun_at(t)
+        if e < 0.5:
+            json.dump(dict(none=True, t=t), open(p[:-4] + '.json', 'w')); continue
+        s.camera = main_cam; s.frame_set(f)
+        pos, aim, lens = camlib.at(t)
+        cp, tp = Vector(pos), Vector(aim)
+        reach = (tp - cp).length
+        size = min(max(2.2 * reach, 500.0), 7000.0)            # sisi kotak yang diliput, m
+        ctr = cp.lerp(tp, 0.65); ctr.z = max(ctr.z * 0.3, 0.0)
+        d = Vector(sunlib.direction(t)).normalized()          # menuju matahari
+        cd.ortho_scale = size
+        co.rotation_mode = 'QUATERNION'; co.rotation_quaternion = d.to_track_quat('Z', 'Y')
+        co.location = ctr + d * 8000.0
+        s.camera = co; bpy.context.view_layer.update()
+        s.render.filepath = f'{out}/.tmp_s{f:04d}.exr'; bpy.ops.render.render(write_still=True); os.replace(s.render.filepath, p)
+        json.dump(dict(mat=[list(r) for r in co.matrix_world], scale=size, res=W, t=t), open(p[:-4] + '.json', 'w'))
+        print(f'[pass] sunmap f{f:04d} t={t:.2f} sisi {size:.0f} m', flush=True)
+    s.camera = main_cam
+print('[pass] selesai', flush=True)

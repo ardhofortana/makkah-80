@@ -1,0 +1,50 @@
+# Tahap 3: cahaya dan tampilan per babak
+
+Tujuan tahap 3: mengunci cahaya, haze, langit, dan warna setiap babak sebelum detail dibangun. Geometri masih kotak abu-abu dari tahap 2; yang dinilai adalah suasana, arah cahaya, kecerahan, dan pemisahan warna. Hasilnya 8 still, satu per babak, yang menjadi patokan tampilan untuk build dan render final.
+
+## Rantai tampilan
+
+```
+build_animatic.py ─► render_pass.py sunmap ─┐
+                  └► render_pass.py beauty ─┴─► pipeline/look/comp.py ─► PNG 16 bit
+                                                  OIDN → langit senja → haze → cahaya kota → grade
+```
+
+| Langkah | Berkas | Isi |
+|---|---|---|
+| Matahari dan langit di adegan | `source/lib/sun.py` (`light`), `source/build_animatic.py` | Warna matahari dari suhu warna: ±5.900 K siang, ±3.000 K di 5°, ±2.000 K di cakrawala. Energi turun dengan massa udara (Kasten-Young). Langit Blender tetap 0,28; kubah senja (biru dengan cakrawala hangat ke arah matahari) menyala dari 6° ke −1°, supaya kota tetap terlihat saat senja |
+| Pass beauty | `source/render_pass.py beauty` | EXR 32 bit: Combined, Denoising Albedo/Normal, Depth, Mist (jarak sinar 0–20 km), Emission. `cam_FFFF.json` menyimpan kamera dan lampu matahari, jadi komposit tidak butuh Blender |
+| Peta bayangan matahari | `source/render_pass.py sunmap` | Kedalaman dari arah matahari (kamera ortografis, sisi 500–7.000 m mengikuti jarak bidik). Jamaah dan merpati tidak ikut. Dilewati bila matahari di bawah 0,5° |
+| Denoise | `pipeline/look/common.py` (`OIDN`) | OIDN dari Blender dengan albedo dan normal, setelah render tanpa denoise |
+| Langit senja | `pipeline/look/sky.py` | Pita jingga di cakrawala yang paling terang ke arah azimut matahari, lembayung di atasnya, biru senja, dan sabuk Venus samar di arah berlawanan. Kekuatannya mengikuti tinggi matahari: puncak di −1,5°, meredup ke −6° |
+| Haze | `pipeline/look/atmos.py` | Hamburan tunggal pada grid froxel kamera, irisan eksponensial 1,5 m–15 km, dengan peta bayangan matahari untuk berkas cahaya. Kerapatan menipis menurut tinggi di atas mataf, dengan derau besar yang bergeser angin. Cahaya langit untuk haze bergantung azimut: hangat ke arah matahari saat senja, biru kelabu di sisi lain |
+| Cahaya kota di haze | `pipeline/look/comp.py` | Pass Emission dikaburkan lebar dan ditambahkan sebanding kerapatan haze di depannya |
+| Grade | `pipeline/look/comp.py` (`grade`) | Glow, vinyet, eksposur, keseimbangan putih, saturasi, kontras di sekitar pivot, rona bayangan dan terang, kurva filmic, butiran film |
+
+`atmos.py`, pembaca EXR, OIDN, dan grade diadaptasi dari [cinematic-city-blender](https://github.com/Prithvi-Web/cinematic-city-blender) (lisensi MIT). Perubahan untuk skala Makkah dicatat di kepala setiap berkas.
+
+## Parameter per detik: `pipeline/look/look.json`
+
+Tiga bagian, masing-masing berisi kunci `{"t": detik, ...}`. Nilai di antara kunci diinterpolasi linear; eksposur, kerapatan haze, dan cahaya diinterpolasi dalam log supaya perubahan berlipat terasa rata.
+
+- **`haze`**: `dens` koefisien hambur di lantai mataf (1/m), `hs` tebal lapisan (m), `floor` sisa kerapatan di ketinggian, `sky` radiance langit untuk haze, `mie`/`g` bentuk hamburan debu, `city` cahaya lampu kota di haze.
+- **`sky`**: parameter cahaya senja (`sky.py`).
+- **`grade`**: `exposure` pengali linear, `wb`, `sat`, `contrast`, `shadow`/`high` rona, `vig`, `glow`, `grain`.
+
+**Kurva eksposur.** Diturunkan dari pengukuran: 33 frame kecil setiap 2,5 detik, rata-rata log luminans tanpa langit (`cache/look_exp/curve.json`), lalu dihaluskan. Siang dengan kunci ±0,18. Sore dan senja sengaja lebih gelap dari kunci itu, supaya terasa sebagai senja: eksposur ±12 di detik 80, padahal kunci 0,18 butuh ±43.
+
+**Arah warna:** pagi hangat; siang netral dengan bayangan sedikit biru; sore keemasan; senja dengan bayangan biru dan lampu hangat. Arahan atlas untuk detik 73–80: serambi hangat, halaman putih, jam hijau, dan garis lampu jalan harus terpisah; langit tidak boleh hitam penuh; putih tidak boleh menyala tanpa tekstur.
+
+## Cara menjalankan
+
+```bash
+bash pipeline/look_test.sh
+```
+
+Setelah mengubah `look.json`, cukup komposit ulang (sekitar 10 dtk per still):
+
+```bash
+KEEP=1 bash pipeline/look_test.sh
+```
+
+Di server, `~/makkah/env.sh` (dari `server/setup.sh`) sudah mengatur `BLENDER` dan `PYTHON`, jadi perintah yang sama langsung jalan.
