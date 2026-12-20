@@ -94,6 +94,7 @@ Jamaah bertambah dari 387 figur sampai 32.000. Tujuh kawanan merpati, total 67 e
 | 8 | Draft gerak 80 detik di 1280 px | Video draft. **Persetujuan kedua** | |
 | 9 | Render final 4K, grade sambil berjalan, verifikasi semua frame | 1.920 frame | |
 | 10 | Foley dan mix, gabung dengan video | Master video | |
+| 11 | Film breakdown ±30 detik: riset → sketsa → kotak abu-abu → detail → cahaya → simulasi → grade → final, pada bidikan pahlawan yang sama | Video breakdown | Bahan dikumpulkan tiap tahap di [`arsip/`](../arsip/README.md) |
 
 **Gelombang modul (tahap 5):**
 1. Material; medan dan batuan; Ka'bah per zaman (denah Quraisy, Ibnu Zubair dengan dua pintu, al-Hajjaj; mizab, Hijr, Maqam, Zamzam); kiswah.
