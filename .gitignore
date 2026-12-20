@@ -1,0 +1,17 @@
+# Hasil render dan cache: tinggal di server, tidak masuk repo
+out/
+render/
+renders/
+cache/
+*.exr
+*.blend1
+*.blend2
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Sistem
+.DS_Store
