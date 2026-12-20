@@ -6,7 +6,7 @@ Jadwal per titik dari lib/citytime (trad_in, trad_out); rumah tidak pernah berad
 rumah baru muncul setelah modul early selesai (dtk 26), hanya di luar tapak masjid.
 
 Dinding luar masjid = dinding rumah di sekelilingnya (docs/riset/masjid_utsmani.md, "Dinding luar"; foto 1880):
-deret rumah 4-6 lantai menempel ke tapak (celah WALL_GAP 0,5 m), terputus hanya di lorong depan tiap pintu
+deret rumah 3-5 lantai menempel ke tapak (celah WALL_GAP 0,5 m), terputus hanya di lorong depan tiap pintu
 plan.GATES (pelataran selebar pintu lalu gang 4,5-6 m, 16-24 m; pintu timur sampai jalan Mas'a), tapak menara
 plan.MINARETS_OTT, dan jalan Mas'a. Geometri tepi masjid ini juga dipakai greybox.early.
 
@@ -18,7 +18,7 @@ Tata letak:
      kontur lereng, atau sumbu masjid; blok dibelah jadi kapling 8-20 m, gang 3-5 m di antara blok;
   4. kepadatan turun ke luar, tidak ada rumah di lereng > ~28 derajat atau jauh di atas dasar lembah.
 Dua generasi per kapling: rendah 1-2 lantai (sejak trad_in), tinggi 2-6 lantai naik menembus yang rendah pada
-dtk 34-41,5 (deret yang menempel dinding masjid: dtk 26-27, langsung tinggi); generasi rendah lalu disembunyikan
+dtk 34-41,5 (deret yang menempel dinding masjid: dtk 33,5-34,5); generasi rendah lalu disembunyikan
 di dalamnya. Rawashin (kayu) hanya pada generasi tinggi < 500 m, di muka yang menghadap ruang terbuka (bukan ke
 dinding masjid atau tapak menara). Rumah di atas bukit lama (cap Bulbul/Omar) turun bersama bukitnya.
 
@@ -40,7 +40,8 @@ SLOPE_MAX = 28.0           # derajat
 RAW_R = 500.0              # rawashin hanya di dalam radius ini
 T_SWAP0, T_SWAP1 = 34.0, 41.5
 T_LOW_HIDE = 43.0          # generasi rendah disembunyikan (sudah tertutup generasi tinggi)
-T_WALL_SW = 26.0           # deret menempel dinding masjid: generasi tinggi (4-6 lantai) dtk 26-27
+T_WALL_SW = 33.5           # deret menempel dinding masjid: generasi tinggi (3-5 lantai) dtk 33,5-34,5, setelah
+                           # serambi Utsmani berdiri; sebelumnya rumah rendah 1-2 lantai (Abbasiyah-Mamluk)
 DUR_IN, DUR_OUT = 1.0, 0.8
 Q_IN, Q_OUT, Q_DIRECT = 0.5, 0.25, 1.0   # kuantisasi waktu untuk ember gabungan
 CAP_DEFAULT = {'bulbul': (63.0, 2.0), 'omar': (66.0, 3.5)}   # sama dengan build_animatic.terrain_objs
@@ -745,15 +746,16 @@ def _q(t, q, down=True):
     return (math.floor(t / q + 1e-6) if down else round(t / q)) * q
 
 def _storeys_tall(rng, r, front, wall=False):
-    if wall:                                     # menempel dinding masjid (foto 1880): 4-6 lantai
-        return rng.choice((4, 5, 5, 6, 6))
-    if r < 200: n = rng.choice((4, 5, 5, 6, 6))
-    elif r < 450: n = rng.choice((3, 4, 4, 5, 5))
-    elif r < 800: n = rng.choice((3, 3, 4, 4, 5))
-    else: n = rng.choice((2, 3, 3, 3, 4))
-    if front and rng.random() < 0.4:
+    # Burckhardt: rumah Mekah umumnya 3 lantai, beberapa 4-5; Burton: tinggi, 3-4 lantai; foto 1880: 3-5 di tepi Haram
+    if wall:                                     # menempel dinding masjid (foto 1880): 3-5 lantai
+        return rng.choice((3, 4, 4, 5, 5))
+    if r < 200: n = rng.choice((3, 4, 4, 5))
+    elif r < 450: n = rng.choice((3, 3, 4, 4, 5))
+    elif r < 800: n = rng.choice((2, 3, 3, 4, 4))
+    else: n = rng.choice((2, 2, 3, 3, 4))
+    if front and rng.random() < 0.3:
         n += 1
-    return min(n, 6)
+    return min(n, 5)
 
 def _h_tall(n):
     return STOREY0 + STOREY * (n - 1) + PARAPET
@@ -812,16 +814,19 @@ def schedule(lots, rng, cap_t):
         kb = int(round(t_out / Q_OUT)) * 7 + (3 if out[2] else 0)
         t_sw = T_SWAP0 + 1.5 * (kb % 6)
         if L['wall']:                             # deret yang menempel dinding masjid sudah tinggi saat masjid selesai
-            t_sw = T_WALL_SW + 0.5 * (L['i'] % 3)    # (dtk 26-27; di dalam 112 m langsung tinggi, lihat `direct`)
+            t_sw = T_WALL_SW + 0.5 * (L['i'] % 3)    # (dtk 33,5-34,5; sebelumnya selalu ada rumah rendah)
         # generasi rendah ada? (desa abad ke-7 lebih jarang, makin jarang ke tepi)
         p_low = 0.85 - 0.4 * min(max((r - 110) / 240, 0), 1) if t_in < 0 else 0.85
         if L['temp']:
             p_low = 0.9
-        roll = rng.random() < p_low
+        roll = rng.random() < p_low or L['wall']   # deret dinding masjid tanpa celah
         L['out'] = out
         L['t_sw'] = t_sw
         L['n_low'] = 2 if rng.random() < (0.3 if t_in < 0 else 0.6) else 1
         L['n_tall'] = _storeys_tall(rng, r, L['front'], L['wall'])
+        ul, vl = plan.to_local(x, y)
+        if plan.OUTER['u1'] - 3.0 < ul < plan.OUTER['u1'] + 40.0 and plan.OUTER['v0'] - 10.0 < vl < plan.OUTER['v1'] + 10.0:
+            L['n_tall'] = min(L['n_tall'], 3)     # sisi Mas'a: toko dan rumah rendah, muka timur & 4 pintunya terbaca
         L['mat_low'] = rng.choices(('stone_dark', 'mud', 'plaster'), (0.55, 0.35, 0.10) if t_in < 15 else (0.45, 0.2, 0.35))[0]
         L['mat_tall'] = 'plaster' if rng.random() < 0.6 else 'stone_dark'
         L['roof'] = rng.random() < 0.3
