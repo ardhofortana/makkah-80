@@ -50,7 +50,7 @@ BEATS = [
     (52.5, P(35, 300, 160),    (0, 0, 0),          35),   # atap lama -> transisi
     (57.0, P(33, 300, 150),    (0, 0, 0),          35),
     (59.5, P(38, 175, 88),     (0, 0, 0),          35),   # galeri baru terisi
-    (61.5, P(45, 85, 38),      (0, 0, 0),          35),   # mataf dari galeri atas
+    (61.5, P(45, 125, 32),     (0, 0, 0),          35),   # mataf dari galeri atas (di atas galeri Saudi pertama, denah timur-barat)
     (64.5, P(40, 400, 210),    (0, -60, 0),        35),   # plaza
     (67.0, P(32, 900, 500),    (-20, -150, 40),    35),   # bukit dan kota
     (69.8, P(30, 1300, 720),   (-30, -200, 80),    33),   # menara mendominasi

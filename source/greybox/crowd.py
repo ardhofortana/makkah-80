@@ -12,12 +12,37 @@ dan satu node group Geometry Nodes bersama (`crowd_gn`) yang
       pernah diubah, jadi kecepatan sudut selalu > 0),
     - menaruh tubuh kapsul polos (tanpa kepala, tanpa wajah) dengan tiga bahan: ihram putih, campuran, gelap.
 Waktu lahir dipilih saat build oleh simulasi serakah per bingkai sehingga jumlah hidup = tabel atlas.
+
+Masa Utsmani (denah berputar, revisi 20 Des 2026; lib/plan.py, greybox/halaman.py):
+    - Tawaf di dalam elips tiang lampu mataf (plan.MATAF_OTT, sumbu masjid, pusat Ka'bah; pusat figur <= 0,5 m di dalam
+      garis tiang) selama dtk T_E0-T_E1. Penyempitnya celah Hijr - garis tiang di barat laut (+-3,3 m): Field._choose
+      memilih peluruhan dorongan Hijr W (dikunci di modifier) dan lingkar split Maqam/Zamzam supaya lingkar terbanyak
+      muat dengan jarak radial >= GAP_MIN dan tanpa masuk ke lingkar rintangan (hasil: 9 lingkar, W 26 m, semua lingkar
+      lewat sisi dalam Maqam dan Zamzam). Lingkar yang tidak muat mati saat r_out(t) turun (dtk T_E0-1 .. T_E0-0,2) dan
+      lahir lagi saat r_out naik (T_E1 .. T_E1+2). Selama elips tiap lingkar yang muat mendapat titik sela (kerapatan
+      sepanjang lingkar x2, jarak >= 0,24 m), kapasitas +-1.950 orang.
+    - Kolom atlas 'tawaf' (2.200-6.800 pada dtk 36-57) lebih besar dari kapasitas itu: selisihnya (+ figur tawaf yang
+      disembunyikan tapak bangunan) menjadi kelompok 'menunggu' = figur berdiri tambahan di halaman (target kelompok
+      diam pelataran + selisih), jadi jumlah total per bingkai tetap = atlas. Saat lingkar luar kembali (dtk 57-59)
+      kelompok diam yang berlebih dimatikan acak, lebih sering di dekat tepi tawaf.
+    - Tapak bangunan halaman dari greybox.halaman.footprints() (waktu persis): rintangan Maqam dan Zamzam (jalan pintas
+      radial, jarak bebas badan 0,6 m; lingkar menyingkir sebelum bangunan tumbuh, kembali sesudah tenggelam habis),
+      figur berdiri berjarak bebas badan >= 0,6 m selama bangunan berdiri, node group menghapus titik (z < 3 m) di
+      dalam tapak + HIDE_M (pengaman, terutama tangga beroda dan mimbar yang berdiri di lingkar tawaf).
+    - Pejalan dari 19 pintu (plan.GATES, plan.wall_point) dtk 26-55: lajur serambi di antara garis tiang, lajur halaman
+      ke tepi tawaf / garis tiang lampu dibelokkan menjauhi tapak bangunan dan jalur batu.
+    - Figur berdiri: kisi sumbu masjid dengan topeng waktu 0,125 dtk (_court_cands): halaman plan.COURT, serambi
+      (plan.OUTER - plan.COURT, di luar garis tiang serambi, z PORT_Z pada masa Utsmani), halaman tambahan sampai dtk
+      51,6, hanya halaman saat serambi dibongkar (dtk 66-67,2), lalu bukaan mataf modern greybox.saudi.mataf_ring().
+    - Galeri: atap galeri pertama (z 19,5 m) dan lantai serambinya (10,3 m; bagian yang dibongkar sampai dtk 66), atap
+      sayap Fahd, gedung utara, atap dan lantai serambi Riwaq Saudi (sejak +-dtk 68,8), dari geometri greybox.saudi.
 """
 import json, math, os
 import numpy as np
 import bpy, bmesh
 from lib import era, geo, osm, plan, camera, terrain
 from lib.coords import KAABA_CORNERS
+from greybox import saudi as SA
 from lib.mats import M
 
 NAME = 'crowd'
@@ -41,7 +66,23 @@ R_TAWAF = [(0, 17.5), (8.5, 19.5), (12.5, 22.5), (20, 24.5), (26, 26.5), (34, 28
 FREE = [(0, 1.0), (28, 1.0), (36, 0.6), (44, 0.2), (50, 0.0), (80, 0.0)]
 V_DENSE = ([7, 10, 20, 30, 40, 60], [0.25, 0.33, 0.6, 0.8, 1.05, 1.15])
 V_FREE = 1.15
-PATHS = [15, 45, 100, 150, 200, 245, 290, 335]   # bearing jalur pelataran ke pintu (menghindari kamera dtk 0-4)
+PATHS = [15, 45, 100, 150, 200, 245, 290, 335]   # bearing jalur pelataran ke pintu sebelum Utsmani (menghindari kamera dtk 0-4)
+# masa Utsmani: tawaf di dalam elips tiang lampu mataf (plan.MATAF_OTT; tiang POLE_OFF di luar tepi mataf)
+POLE_OFF = 0.35                        # greybox.halaman.POLE_OFF
+ELL = (plan.MATAF_OTT['rx'] - 0.15, plan.MATAF_OTT['ry'] - 0.15)   # batas pusat figur tawaf (0,5 m di dalam garis tiang)
+T_E0, T_E1 = 30.6, 57.0                # tiang lampu muncul (halaman T_POLE_IN) .. tiang dan Zamzam hilang
+T_POLE_IN, T_POLE_OUT = 30.6, 56.5     # greybox.halaman (tiang tenggelam 56,5-57)
+W_OTT = (20.0, 23.0, 26.0, 30.0, 34.0)  # calon peluruhan dorongan Hijr selama elips berlaku (Field._choose; W_FALL di luar)
+GAP_MIN = 0.42                         # jarak radial terkecil antarlingkar tawaf di dalam elips (lebar badan 0,45 m)
+H_DIN, H_DOUT = 0.8, 0.6               # bangunan halaman tumbuh / tenggelam (greybox.halaman D_IN, D_OUT)
+CLR_BLDG, HIDE_M = 0.6, 0.3            # jarak bebas badan figur berdiri ke tapak bangunan; pengaman node group
+PORT_Z = 0.3                           # lantai serambi Utsmani (greybox.arcades OT floor)
+WALL_T, ANNEX_AISLE = 1.2, 4.4         # tebal dinding luar, lorong serambi halaman tambahan (greybox.arcades)
+T_REB0, T_REB1 = 29.9, 33.4            # serambi dibangun ulang Utsmani (arcades: 30,0-32,7 + tumbuh 0,55): tanpa figur
+T_COL_OUT = 66.3                       # serambi Utsmani tenggelam 66,3-67,2 (kubah 66,0)
+T_ANNEX_OUT = 51.6                     # halaman tambahan hilang
+T_GATE_A, T_GATE_B = 26.0, 55.0        # pejalan dari 19 pintu (Abbasiyah selesai .. lantai marmer bersama)
+DT_MASK = 0.125                        # langkah topeng waktu figur berdiri (dtk)
 
 
 def _tab(tab, t):
@@ -123,15 +164,84 @@ def boundary_table():
     return np.append(Bs, Bs[0])
 
 
+# ---------------------------------------------------------------- tapak bangunan halaman (greybox.halaman)
+
+_FP = None
+
+
+def footprints():
+    """{nama: (poligon xy dunia, t_in, t_out)} bangunan halaman Utsmani dari greybox.halaman (waktu persis: tumbuh
+    H_DIN mulai t_in, tenggelam H_DOUT sesudah t_out), termasuk bangunan Maqam Ibrahim."""
+    global _FP
+    if _FP is None:
+        try:
+            from greybox import halaman
+            raw = halaman.footprints()
+        except Exception as e:             # cadangan bila modul halaman rusak: tapak plan.COURT_BLDG (rot = bearing)
+            print(f'[crowd] PERINGATAN: greybox.halaman tidak bisa dimuat ({e}); tapak dari plan.COURT_BLDG', flush=True)
+            raw = {k: (geo.rect(d['xy'][0], d['xy'][1], d['w'], d['d'], 90.0 - d['rot']), d['t_in'], d['t_out'])
+                   for k, d in plan.COURT_BLDG.items()}
+            mq = _centroid(osm.way_xy(473301379)); a0 = math.radians(90.0 - 56.3)
+            raw['maqam_ibrahim'] = ([(mq[0] + 1.85 * math.cos(a0 + k * math.pi / 3), mq[1] + 1.85 * math.sin(a0 + k * math.pi / 3))
+                                     for k in range(6)], 30.5, 56.0)
+        _FP = {k: ([tuple(map(float, p)) for p in poly], float(a), float(b)) for k, (poly, a, b) in raw.items()}
+    return _FP
+
+
+def _centroid(poly):
+    return (sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly))
+
+
+def hide_rects(fp):
+    """Tapak sebagai persegi berorientasi (nama, cx, cy, sudut, setengah lebar, setengah dalam, t0, t1) untuk node group:
+    titik rendah di dalamnya (+ HIDE_M) dihapus selama bangunan berdiri. Maqam (segi enam): persegi di dalamnya."""
+    out = []
+    for k, (poly, t0, t1) in fp.items():
+        cx, cy = _centroid(poly)
+        if len(poly) == 4:
+            (x0, y0), (x1, y1), (x2, y2) = poly[:3]
+            ang = math.atan2(y1 - y0, x1 - x0); hw = math.dist((x0, y0), (x1, y1)) / 2; hd = math.dist((x1, y1), (x2, y2)) / 2
+        else:
+            R = min(math.dist((cx, cy), p) for p in poly); ang, hw, hd = 0.0, 0.7 * R, 0.7 * R
+        out.append((k, cx, cy, ang, hw, hd, t0 - 0.05, t1 + H_DOUT + 0.05))
+    return out
+
+
+def _hidden(x, y, t, rects, m=HIDE_M):
+    """Replika numpy penyembunyian tapak di node group (titik di z < 3 m)."""
+    h = np.zeros(np.shape(x), bool)
+    for _, cx, cy, ang, hw, hd, t0, t1 in rects:
+        if t0 < t < t1:
+            c, s = math.cos(ang), math.sin(ang); dx, dy = x - cx, y - cy
+            h |= (np.abs(dx * c + dy * s) < hw + m) & (np.abs(dy * c - dx * s) < hd + m)
+    return h
+
+
+def _ellm(x, y, rx, ry):
+    """Metrik elips bersumbu masjid berpusat di Ka'bah (<= 1 di dalam)."""
+    a = math.radians(plan.ROT); c, s = math.cos(a), math.sin(a)
+    x = np.asarray(x, float); y = np.asarray(y, float)
+    return ((x * c + y * s) / rx) ** 2 + ((y * c - x * s) / ry) ** 2
+
+
+def _ell_r(theta, rx, ry):
+    """Jari-jari elips bersumbu masjid (pusat Ka'bah) pada sudut dunia theta (radian)."""
+    d = np.asarray(theta, float) - math.radians(plan.ROT)
+    return 1.0 / np.sqrt((np.cos(d) / rx) ** 2 + (np.sin(d) / ry) ** 2)
+
+
 # ---------------------------------------------------------------- rintangan dan posisi lingkar tawaf
 
-def obstacles():
-    """Rintangan di mataf: (nama, pusat, kunci jari-jari (detik, m)). Jari-jari = setengah diagonal + badan 0,25 m.
-    Bentuk dan jadwal dari greybox/kaaba.py (Maqam OSM 473301379; Zamzam +-21 m arah 100 derajat)."""
-    mq = osm.way_xy(473301379); mq = (sum(p[0] for p in mq) / len(mq), sum(p[1] for p in mq) / len(mq))
-    zz = (21 * math.sin(math.radians(100)), 21 * math.cos(math.radians(100)))
-    return [('maqam', mq, [(0, 0.95), (30.5, 0.95), (31.5, 2.6), (56.0, 2.6), (56.8, 1.05), (80, 1.05)]),
-            ('zamzam', zz, [(0, 0.0), (31.0, 0.0), (32.0, 5.9), (57.0, 5.9), (57.8, 0.0), (80, 0.0)])]
+def obstacles(fp=None):
+    """Rintangan di mataf: (nama, pusat, kunci jari-jari (detik, m)). Bangunan Maqam Utsmani dan bangunan Zamzam dari
+    greybox.halaman.footprints() (waktu persis, tumbuh H_DIN, tenggelam H_DOUT): jari-jari = jarak sudut terjauh
+    + 0,85 m (jarak bebas badan 0,6 m). Sebelum/sesudah bangunan Maqam: batu Maqam (OSM 473301379) / maqam_kini."""
+    fp = fp or footprints()
+    mpoly, ma, mb = fp['maqam_ibrahim']; mq = _centroid(mpoly); Rm = max(math.dist(mq, p) for p in mpoly) + 0.85
+    zpoly, za, zb = fp['zamzam']; zz = _centroid(zpoly); Rz = max(math.dist(zz, p) for p in zpoly) + 0.85
+    # lingkar menyingkir sebelum bangunan tumbuh dan kembali sesudah bangunan tenggelam habis (tapaknya tetap penuh)
+    return [('maqam', mq, [(0, 0.95), (ma - H_DIN, 0.95), (ma, Rm), (mb + H_DOUT, Rm), (mb + H_DOUT + 0.5, 1.05), (80, 1.05)]),
+            ('zamzam', zz, [(0, 0.0), (za - H_DIN, 0.0), (za, Rz), (zb + H_DOUT, Rz), (zb + H_DOUT + 0.5, 0.0), (80, 0.0)])]
 
 
 def radial_map(r_cur, r_nom, th, c, R, split, S_in, B):
@@ -154,36 +264,35 @@ def radial_map(r_cur, r_nom, th, c, R, split, S_in, B):
 
 
 class Field:
-    """Replika numpy dari posisi lingkar tawaf di node group (batas Hijr/Ka'bah + jalan pintas rintangan)."""
-    def __init__(self, B):
+    """Replika numpy dari posisi lingkar tawaf di node group (batas Hijr/Ka'bah dengan peluruhan W(t), jalan pintas
+    rintangan) dan jari-jari luar nominal r_out(t): R_TAWAF, dibatasi r_cap (lingkar terluar yang muat di elips tiang
+    lampu) selama T_E0-T_E1 dengan peralihan linear sebelum dan sesudahnya."""
+    def __init__(self, B, fp):
         self.B = B
-        self.obs = obstacles()
-        self.split = []
-        rings = np.arange(R_IN, 60, DR)
-        cand = (rings[:-1] + rings[1:]) / 2
-        for _, c, keys in self.obs:
-            # lingkar split (di antara dua lingkar): pemadatan sisi dalam = pemadatan sisi luar pada jari-jari maksimum
-            th = math.atan2(c[1], c[0]); rc = math.hypot(*c); R = max(v for _, v in keys)
-            B = float(self.bound(th)); Se = self.r_eff(cand, th)
-            t_in = np.maximum(rc - R, B + 0.3 * (Se - B)); t_out = rc + R
-            inner = (t_in - B) / np.maximum(Se - B, 1e-3)
-            L = np.maximum(L_FAC * R, t_out - Se + 3 * R)
-            score = np.where((Se < rc) & (Se > B + 1.0), np.minimum(inner, (Se + L - t_out) / L), -1.0)
-            self.split.append(float(cand[np.argmax(score)]))
+        self.obs = obstacles(fp)
+        self.split = [12.0, 30.0]
+        self.r_cap = 99.0
+        self.wkeys = self._wkeys(W_FALL)
+        self._choose()
+
+    @staticmethod
+    def _wkeys(w):
+        return [(0.0, W_FALL), (T_E0 - 1.0, W_FALL), (T_E0 - 0.1, w), (T_E1, w), (T_E1 + 1.0, W_FALL), (80.0, W_FALL)]
 
     def bound(self, theta):
         fi = np.mod(np.asarray(theta, float) / (2 * math.pi), 1.0) * NLOOK
         i0 = np.minimum(np.floor(fi).astype(int), NLOOK - 1); fr = fi - i0
         return self.B[i0] + (self.B[i0 + 1] - self.B[i0]) * fr
 
-    def r_eff(self, r, theta):
-        return r + (self.bound(theta) - R_IN) * np.maximum(0.0, 1 - (np.asarray(r, float) - R_IN) / W_FALL)
+    def r_eff(self, r, theta, t=None):
+        W = W_FALL if t is None else _tab(self.wkeys, t)
+        return r + (self.bound(theta) - R_IN) * np.maximum(0.0, 1 - (np.asarray(r, float) - R_IN) / W)
 
     def place(self, r_nom, theta, t):
         """Jari-jari nyata titik tawaf (tanpa dorongan kamera) pada detik t."""
         theta = np.asarray(theta, float); B = self.bound(theta)
-        rc = self.r_eff(r_nom, theta)
-        S = [self.r_eff(sp, theta) for sp in self.split]
+        rc = self.r_eff(r_nom, theta, t)
+        S = [self.r_eff(sp, theta, t) for sp in self.split]
         for i, (_, c, keys) in enumerate(self.obs):
             R = _tab(keys, t)
             for j in range(i + 1, len(S)):       # lingkar split rintangan berikutnya ikut dipetakan
@@ -191,22 +300,64 @@ class Field:
             rc = radial_map(rc, r_nom, theta, c, R, self.split[i], S[i], B)
         return rc
 
+    def r_out(self, t):
+        """Jari-jari nominal lingkar tawaf terluar yang boleh ada pada detik t."""
+        t = np.asarray(t, float); R = _tab(R_TAWAF, t); c = np.minimum(R, self.r_cap)
+        dn = np.clip((t - (T_E0 - 1.0)) / 0.8, 0, 1); up = np.clip((t - T_E1) / 2.0, 0, 1)
+        return np.where(t < T_E1, R + (c - R) * dn, c + (R - c) * up)
+
     def outer(self, theta, t):
         """Tepi luar lingkar tawaf (pusat figur) pada sudut theta, detik t."""
-        return self.place(_tab(R_TAWAF, t) + 0.1, theta, t)
+        return self.place(self.r_out(t) + 0.1, theta, t)
 
-    def t_swallow(self, r, theta, margin, dt=0.25):
-        """Detik pertama ketika tepi luar tawaf + margin mencapai jari-jari r (inf = tidak pernah, -inf = sejak awal)."""
-        r = np.asarray(r, float); theta = np.asarray(theta, float)
-        out = np.full(r.shape, np.inf); todo = np.ones(r.shape, bool)
-        for t in np.arange(0, 80.0 + 1e-6, dt):
-            idx = np.flatnonzero(todo)
-            if not len(idx):
-                break
-            hit = self.outer(theta[idx], t) + margin >= r[idx]
-            out[idx[hit]] = -np.inf if t == 0 else t
-            todo[idx[hit]] = False
-        return out
+    def _fit(self, rings, ths, ts):
+        """(jumlah lingkar dari dalam yang seluruhnya di dalam ELL pada semua ts, jarak radial terkecil antarlingkar itu,
+        jarak terkecil pusat figur ke lingkar rintangan dikurangi jari-jarinya)."""
+        ok = np.ones(len(rings), bool); Ps = []
+        for t in ts:
+            p = self.place(rings[:, None], ths[None, :], t)
+            ok &= (_ellm(p * np.cos(ths), p * np.sin(ths), *ELL) <= 1.0).all(1)
+            Ps.append(p)
+        n = len(ok) if ok.all() else int(np.argmin(ok))
+        gap = min(float(np.diff(p[:n], axis=0).min()) for p in Ps) if n > 1 else 0.0
+        intr = np.inf
+        for t, p in zip(ts, Ps):
+            x, y = p[:n] * np.cos(ths), p[:n] * np.sin(ths)
+            for _, c, keys in self.obs:
+                R = float(_tab(keys, t))
+                if R > 0.5 and n:
+                    intr = min(intr, float(np.min(np.hypot(x - c[0], y - c[1]))) - R)
+        return n, gap, intr
+
+    def _choose(self):
+        """Peluruhan W selama elips dan lingkar split: Zamzam tepat di luar lingkar terluar yang muat (semua lingkar
+        lewat sisi dalam Zamzam, yang berdiri di garis tiang), Maqam dan W dipilih agar jumlah orang di lingkar yang
+        muat terbesar dengan jarak radial antarlingkar >= GAP_MIN. Penyempit: celah Hijr - garis tiang di barat laut."""
+        rings = R_IN + DR * np.arange(40)
+        ths = np.linspace(0, 2 * math.pi, 360, endpoint=False)
+        ts = [T_E0 + 0.1, self.obs[1][2][2][0] + 0.05, 46.0, 56.4, 56.9]   # W penuh; Zamzam penuh; Maqam menyusut
+        best = None
+        for w in W_OTT:
+            self.wkeys = self._wkeys(w)
+            for sm in R_IN + DR * (np.arange(3, 24) + 0.5):
+                sz = R_IN + DR * 25.5
+                for _ in range(8):
+                    self.split = [float(sm), float(sz)]
+                    n, gap, intr = self._fit(rings, ths, ts)
+                    new = R_IN + DR * (n - 0.5)
+                    if abs(new - sz) < 1e-6:
+                        break
+                    sz = new
+                people = sum(int(2 * math.pi * r / DS) for r in rings[:n])
+                score = people - (0 if gap >= GAP_MIN else 2000 * (1 + GAP_MIN - gap)) - (0 if intr >= -0.1 else 3000 * (1 - intr))
+                if best is None or score > best[0]:
+                    best = (score, w, float(sm), float(sz), n, gap, people, intr)
+        _, w, sm, sz, n, gap, people, intr = best
+        self.wkeys = self._wkeys(w); self.split = [sm, sz]; self.r_cap = float(rings[n - 1]) + 0.08
+        self.n_cap = n
+        print(f'[crowd] elips tiang lampu: W {w:.0f} m, {n} lingkar (r nominal <= {self.r_cap:.2f} m, {people} orang '
+              f'x2 rapat), split Maqam {sm:.2f} Zamzam {sz:.2f}, jarak lingkar terkecil {gap:.2f} m, '
+              f'jarak ke lingkar rintangan {intr:+.2f} m', flush=True)
 
 
 def warp_tables():
@@ -219,12 +370,15 @@ def warp_tables():
     return tk, np.interp(tk, tt, td), np.interp(tk, tt, tf)
 
 
+
 # ---------------------------------------------------------------- simulasi lahir
 
-def greedy(fa, fd, tgt, weight, rng, minlife=36, exclude=None, cap=None):
+def greedy(fa, fd, tgt, weight, rng, minlife=36, exclude=None, cap=None, kill=None):
     """Pilih waktu lahir sehingga jumlah hidup per bingkai = tgt (bila kandidat cukup).
     fa, fd: jendela bingkai yang boleh (fa <= k < fd). weight(k, idx) -> bobot.
     cap[k]: pertambahan bersih maksimum per bingkai (yang mati boleh selalu diganti).
+    kill(k, idx) -> prioritas mati: bila jumlah hidup > tgt, figur hidup (umur >= 1 dtk) dengan prioritas tertinggi
+    dimatikan pada bingkai itu (None = tidak pernah dikurangi).
     Mengembalikan (born, kb, kd, kekurangan terbesar)."""
     n = len(fa)
     born = np.zeros(n, bool); kb = np.full(n, -1); kd = np.full(n, NEVER)
@@ -233,6 +387,14 @@ def greedy(fa, fd, tgt, weight, rng, minlife=36, exclude=None, cap=None):
     for k in range(NF):
         alive -= deaths[k]
         need = tgt[k] - alive
+        if need < 0 and kill is not None:
+            al = np.flatnonzero(born & (kd > k) & (kb <= k - FPS))
+            m = min(-need, len(al))
+            if m:
+                pick = al[np.argpartition(-kill(k, al), m - 1)[:m]]
+                np.add.at(deaths, np.minimum(kd[pick], NF + 1), -1)
+                kd[pick] = k; alive -= m
+            continue
         if cap is not None:
             need = min(need, int(cap[k]) + int(deaths[k]))
         if need <= 0:
@@ -265,6 +427,12 @@ def _alive_counts(b):
     return np.cumsum(c)[:NF]
 
 
+def _runs(b):
+    """Rentang [awal, akhir) nilai True berurutan pada larik bool 1D."""
+    d = np.diff(np.concatenate([[0], np.asarray(b, np.int8), [0]]))
+    return list(zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)))
+
+
 def cloth_for(group, tb, rng):
     """0 = ihram putih, 1 = campuran (wol/katun tak dicelup, busana negeri asal), 2 = gelap (abaya, kain luar gelap)."""
     tab = {
@@ -295,7 +463,7 @@ def _cam_path(t0=0.0, t1=3.6, dt=0.1):
 
 # ---------------------------------------------------------------- tawaf
 
-def tawaf(rng, F, cam):
+def tawaf(rng, F, cam, rects):
     rings = np.arange(R_IN, _tab(R_TAWAF, 80) + 0.3, DR)
     r, a0, ring = [], [], []
     for j, rj in enumerate(rings):
@@ -306,18 +474,39 @@ def tawaf(rng, F, cam):
         jr = rng.uniform(0.0, 0.05, n) if j == 0 else rng.uniform(-0.03, 0.03, n)
         r.append(rj + jr); a0.append(a); ring.append(np.full(n, j))
     r = np.concatenate(r); a0 = np.concatenate(a0); ring = np.concatenate(ring)
+    nring = np.array([int(2 * math.pi * rj / DS) for rj in rings])
     om_d = np.interp(rings, *V_DENSE) / rings * rng.uniform(0.96, 1.04, len(rings))
     om_f = V_FREE / rings * rng.uniform(0.92, 1.08, len(rings))
     om_d, om_f = om_d[ring], om_f[ring]
-    # boleh lahir setelah lantai terbuka mencapai lingkarnya
-    ts = np.array([a for a, _ in R_TAWAF]); Rs = np.array([b for _, b in R_TAWAF])
-    t_ok = np.where(r <= Rs[0], 0.0, np.interp(r, Rs, ts))
-    fa = np.ceil(t_ok * FPS).astype(int); fd = np.full(len(r), NEVER)
+    # jendela lahir per lingkar: selama lantai terbuka (r_out) mencapai lingkarnya. Lingkar di luar elips tiang lampu
+    # punya dua jendela (sebelum T_E0 dan sesudah T_E1), masing-masing calon titik tersendiri.
+    ro = F.r_out(np.arange(NF + 1) / FPS)
+    sel, fa, fd = [], [], []
+    for j, rj in enumerate(rings):
+        idx = np.flatnonzero(ring == j)
+        for ka, kb_ in _runs(ro >= rj + 0.05):
+            if kb_ - ka < 48:
+                continue
+            sel.append(idx); fa.append(np.full(len(idx), ka)); fd.append(np.full(len(idx), NEVER if kb_ > NF else kb_))
+    # selama elips: titik sela di tengah antara dua titik lingkar yang muat bila lingkarnya cukup terdorong keluar
+    # (jarak sepanjang lingkar >= 0,24 m di semua sudut, tebal badan 0,30 m); lahir sejak T_E0 - 1, mati T_E1 + 1
+    ths = np.linspace(0, 2 * math.pi, 360, endpoint=False); nr = len(r)
+    for j in range(F.n_cap):
+        sp = min(float(np.min(F.place(np.full(360, rings[j]), ths, t))) for t in (T_E0 + 0.1, 46.0)) * math.pi / nring[j]
+        if sp < 0.24:
+            continue
+        idx = np.flatnonzero(ring == j)
+        r = np.append(r, r[idx] + rng.uniform(-0.03, 0.03, len(idx))); a0 = np.append(a0, a0[idx] + math.pi / nring[j])
+        ring = np.append(ring, ring[idx]); om_d = np.append(om_d, om_d[idx]); om_f = np.append(om_f, om_f[idx])
+        k_ = np.arange(nr, nr + len(idx)); nr += len(idx)
+        sel.append(k_); fa.append(np.full(len(k_), _to_k(T_E0 - 1.0))); fd.append(np.full(len(k_), _to_k(T_E1 + 1.0)))
+    sel = np.concatenate(sel); fa = np.concatenate(fa); fd = np.concatenate(fd)
+    r, a0, ring, om_d, om_f = r[sel], a0[sel], ring[sel], om_d[sel], om_f[sel]
     tk, wd, wf = warp_tables()
 
     def pos(idx, t):
         th = a0[idx] + om_d[idx] * np.interp(t, tk, wd) + om_f[idx] * np.interp(t, tk, wf)
-        re = F.r_eff(r[idx], th)
+        re = F.r_eff(r[idx], th, t)
         return re * np.cos(th), re * np.sin(th)
 
     def weight(k, idx):
@@ -349,28 +538,36 @@ def tawaf(rng, F, cam):
         idx = idx[np.hypot(x - c[0], y - c[1]) > dmin]
         return idx[centred(idx, t) <= 0.4]
 
-    born, kb, kd, short = greedy(fa, fd, target('tawaf'), weight, rng, exclude=exclude)
+    res = greedy(fa, fd, target('tawaf'), weight, rng, exclude=exclude)
+    born, kb, kd, short = res
     s = np.flatnonzero(born)
     tb, td = _times(kb[s], kd[s])
+    # kelebihan atlas yang tidak muat di elips + figur yang disembunyikan tapak bangunan (tangga, mimbar) -> 'menunggu'
+    alive = _alive_counts(res)
+    ts = np.arange(T_E0 - 1.0, T_E1 + 2.0 + 1e-6, 0.25); hv = []
+    for t in ts:
+        i = s[(tb < t) & (td > t)]
+        th = a0[i] + om_d[i] * np.interp(t, tk, wd) + om_f[i] * np.interp(t, tk, wf)
+        re = F.place(r[i], th, t)
+        hv.append(int(_hidden(re * np.cos(th), re * np.sin(th), t, rects).sum()))
+    hid = np.rint(np.interp(np.arange(NF) / FPS, ts, hv, left=0, right=0)).astype(int)
+    over = np.maximum(target('tawaf') - alive, 0) + hid
+    early = np.arange(NF) / FPS < T_E1
+    over[early] = np.maximum.accumulate(over[early])         # tidak naik-turun selama elips (tanpa figur berkedip)
+    win = (np.arange(NF) / FPS >= T_E0 - 1.0) & (np.arange(NF) / FPS < T_E1 + 2.0)
+    short_out = int(np.max(np.where(win, 0, target('tawaf') - alive)))
     n = len(s); hs, ws = _body_attrs(n, rng)
-    return dict(n=n, short=short, mode=np.zeros(n), r=r[s], a0=a0[s], om_d=om_d[s], om_f=om_f[s], tb=tb, td=td,
+    print(f'[crowd] tawaf: kurang di luar jendela elips {short_out}, menunggu (kelebihan + tersembunyi) maks {int(over.max())} '
+          f'(tersembunyi maks {int(hid.max())})', flush=True)
+    return dict(n=n, short=short_out, mode=np.zeros(n), r=r[s], a0=a0[s], om_d=om_d[s], om_f=om_f[s], tb=tb, td=td,
                 hs=hs, ws=ws, cloth=cloth_for('tawaf', tb, rng),
                 P=np.stack([r[s] * np.cos(a0[s]), r[s] * np.sin(a0[s]), np.zeros(n)], 1),
                 off=np.zeros((n, 3)), fq=np.zeros(n), ph=np.full(n, 0.5), fw=np.full(n, 1e-3),
-                yaw=rng.uniform(-0.12, 0.12, n), bob=np.full(n, 0.02))
+                yaw=rng.uniform(-0.12, 0.12, n), bob=np.full(n, 0.02), over=over, hid=hid, alive=alive)
+
 
 
 # ---------------------------------------------------------------- pelataran
-
-def _ell(x, y, rx, ry):
-    r = math.radians(plan.ROT); u = x * math.cos(r) + y * math.sin(r); v = -x * math.sin(r) + y * math.cos(r)
-    return (u / rx) ** 2 + (v / ry) ** 2 <= 1.0
-
-
-def _rect(x, y, d, inset=1.5):
-    u, v = plan.to_local(x, y)
-    return (u > d['u0'] + inset) & (u < d['u1'] - inset) & (v > d['v0'] + inset) & (v < d['v1'] - inset)
-
 
 _MP = {}
 
@@ -390,27 +587,21 @@ def _in_mp(x, y, mp):
     return a
 
 
-def epochs():
-    """Wilayah pelataran per zaman (fungsi x, y -> bool). Batas waktu dari lib/plan.py; plaza dari OSM
-    (Western Haram Square r9331006 setelah Raja Fahd, North Haram Square r9331009 setelah perluasan utara)."""
+def _rect(x, y, d, inset=1.5):
+    u, v = plan.to_local(x, y)
+    return (u > d['u0'] + inset) & (u < d['u1'] - inset) & (v > d['v0'] + inset) & (v < d['v1'] - inset)
+
+
+def early_epochs():
+    """Halaman sebelum masjid Abbasiyah selesai (fungsi x, y -> bool), untuk lajur radial PATHS (dtk 0-26)."""
     P = plan
-    west, north = _mp(9331006), _mp(9331009)
-    court = lambda d, ins=1.0: (lambda x, y: _ell(x, y, d['rx'] - ins, d['ry'] - ins))
-    ott = lambda x, y: _rect(x, y, P.OTTOMAN)
-    annex = lambda x, y: _rect(x, y, P.DAR_NADWA, 1.0) | _rect(x, y, P.BAB_IBRAHIM, 1.0)
-    return [
-        (0.0, P.UMAR_638['t'], court(P.COURT_630)),
-        (P.UMAR_638['t'], P.UTSMAN_646['t'], court(P.UMAR_638, 1.3)),
-        (P.UTSMAN_646['t'], P.ZUBAIR_684['t'], court(P.UTSMAN_646, 1.3)),
-        (P.ZUBAIR_684['t'], P.WALID_709['t'], court(P.ZUBAIR_684, 1.3)),
-        (P.WALID_709['t'], P.ABBASID['t_mansur'] + 1.0, court(P.WALID_709, 1.3)),
-        (P.ABBASID['t_mansur'] + 1.0, P.DAR_NADWA['t'], lambda x, y: _rect(x, y, P.ABBASID)),
-        (P.DAR_NADWA['t'], P.OTTOMAN['t0'] + 1.0, lambda x, y: _rect(x, y, P.ABBASID) | annex(x, y)),
-        (P.OTTOMAN['t0'] + 1.0, 55.0, lambda x, y: ott(x, y) | annex(x, y)),
-        (55.0, P.FAHD['t0'] + 2.0, ott),
-        (P.FAHD['t0'] + 2.0, P.NORTH_EXP['t0'] + 3.0, lambda x, y: ott(x, y) | _in_mp(x, y, west)),
-        (P.NORTH_EXP['t0'] + 3.0, 80.5, lambda x, y: ott(x, y) | _in_mp(x, y, west) | _in_mp(x, y, north)),
-    ]
+    court = lambda d, ins=1.0: (lambda x, y: _ellm(x, y, d['rx'] - ins, d['ry'] - ins) <= 1.0)
+    return [(0.0, P.UMAR_638['t'], court(P.COURT_630)),
+            (P.UMAR_638['t'], P.UTSMAN_646['t'], court(P.UMAR_638, 1.3)),
+            (P.UTSMAN_646['t'], P.ZUBAIR_684['t'], court(P.UTSMAN_646, 1.3)),
+            (P.ZUBAIR_684['t'], P.WALID_709['t'], court(P.ZUBAIR_684, 1.3)),
+            (P.WALID_709['t'], P.ABBASID['t_mansur'] + 1.0, court(P.WALID_709, 1.3)),
+            (P.ABBASID['t_mansur'] + 1.0, T_GATE_A, lambda x, y: _rect(x, y, P.OUTER, 1.8))]
 
 
 def _window(inside, E):
@@ -428,16 +619,17 @@ def _window(inside, E):
 
 
 def _lane_slots(lanes, rng, spacing):
-    """Slot pejalan di lajur (awal, akhir, t0, t1, laju): semua slot satu lajur bergerak bersama dengan jarak tetap
-    >= spacing, jadi tidak saling tabrak. Tinggi mengikuti medan secara linear dari awal ke akhir lajur."""
+    """Slot pejalan di lajur (awal, akhir, t0, t1, laju[, z awal, z akhir]): semua slot satu lajur bergerak bersama
+    dengan jarak tetap >= spacing, jadi tidak saling tabrak. Tinggi linear dari awal ke akhir lajur (bawaan: medan)."""
     P, off, fq, ph, fw, fa, fd = [], [], [], [], [], [], []
-    for (a, b, t0, t1, v) in lanes:
+    for ln in lanes:
+        a, b, t0, t1, v = ln[:5]
         L = math.dist(a, b)
         n = int(L / spacing)
         if n < 1:
             continue
         k = np.arange(n)
-        za, zb = float(terrain.height(*a)), float(terrain.height(*b))
+        za, zb = (ln[5], ln[6]) if len(ln) > 5 else (float(terrain.height(*a)), float(terrain.height(*b)))
         P.append(np.tile([a[0], a[1], za], (n, 1))); off.append(np.tile([b[0] - a[0], b[1] - a[1], zb - za], (n, 1)))
         fq.append(np.full(n, v / L)); ph.append((k + rng.uniform(0, 0.3, n)) / n); fw.append(np.full(n, min(0.3, 1.2 / L)))
         fa.append(np.full(n, _to_k(t0))); fd.append(np.full(n, _to_k(t1)))
@@ -445,8 +637,248 @@ def _lane_slots(lanes, rng, spacing):
     return dict(n=sum(len(x) for x in fq), P=cat(P), off=cat(off), fq=cat(fq), ph=cat(ph), fw=cat(fw), fa=cat(fa), fd=cat(fd))
 
 
-def pelataran(rng, F):
-    E = epochs()
+# --- serambi Utsmani/Abbasiyah: garis tiang (salinan greybox.arcades.ring/_lines dari lib/plan; arcades tidak diimpor)
+
+def _lines(lo, ca, cb, hi, na, nb, n_mid):
+    ls = [lo + (ca - lo) * i / na for i in range(na)] + [ca + (cb - ca) * k / n_mid for k in range(n_mid)]
+    return np.array(ls + ([cb + (hi - cb) * i / nb for i in range(nb + 1)] if nb else [cb]))
+
+
+def _grid_lines():
+    CT, OU = plan.COURT, plan.OUTER
+    ul = _lines(OU['u0'] + WALL_T, CT['u0'], CT['u1'], OU['u1'] - WALL_T, plan.ROWS['W'], plan.ROWS['E'],
+                round((CT['u1'] - CT['u0']) / plan.BAY_U))
+    vl = _lines(OU['v0'] + WALL_T, CT['v0'], CT['v1'], OU['v1'] - WALL_T, plan.ROWS['S'], plan.ROWS['N'],
+                round((CT['v1'] - CT['v0']) / plan.BAY_V))
+    return ul, vl
+
+
+def _annex_lines(which):
+    """Garis tiang sepanjang dinding pintu halaman tambahan (u untuk Ziyadah, v untuk Bab Ibrahim)."""
+    Z, B, A = plan.ZIYADAH, plan.BAB_IBRAHIM, ANNEX_AISLE
+    if which == 'ziyadah':
+        U = (Z['u0'] + WALL_T, Z['u0'] + WALL_T + A, Z['u1'] - WALL_T - A, Z['u1'] - WALL_T)
+        return _lines(*U, 1, 1, max(1, round((U[2] - U[1]) / plan.BAY_U)))
+    V = (B['v0'] + WALL_T, B['v0'] + WALL_T + A, B['v1'] - WALL_T - A, B['v1'] - WALL_T)
+    return _lines(*V, 1, 1, max(1, round((V[2] - V[1]) / plan.BAY_V)))
+
+
+def _near_line(c, lines):
+    c = np.asarray(c, float); i = np.clip(np.searchsorted(lines, c), 1, len(lines) - 1)
+    return np.minimum(np.abs(c - lines[i - 1]), np.abs(c - lines[i]))
+
+
+def _annex_court(u, v, which, ins=1.0):
+    Z, B, A = plan.ZIYADAH, plan.BAB_IBRAHIM, ANNEX_AISLE
+    if which == 'ziyadah':
+        return (u > Z['u0'] + WALL_T + A + ins) & (u < Z['u1'] - WALL_T - A - ins) & (v > Z['v0'] + ins) & (v < Z['v1'] - WALL_T - A - ins)
+    return (u > B['u0'] + WALL_T + A + ins) & (u < B['u1'] - ins) & (v > B['v0'] + WALL_T + A + ins) & (v < B['v1'] - WALL_T - A - ins)
+
+
+SIDE_N = {'E': (1.0, 0.0), 'W': (-1.0, 0.0), 'N': (0.0, 1.0), 'S': (0.0, -1.0)}
+
+
+def _steps(side):
+    """Dalam anak tangga pintu Utsmani ke lantai serambi (greybox.arcades._gate: 0,16 x 0,32 m)."""
+    ns = max(1, round((plan.COURT_DROP[side] - PORT_Z) / 0.16))
+    return (ns - 1) * 0.32
+
+
+def _gate_zone(u, v):
+    """Ambang dan anak tangga pintu di dalam dinding utama (lantai serambi lebih rendah dari ambang)."""
+    bad = np.zeros(np.shape(u), bool)
+    for key, side, pos, n, anx in plan.GATES:
+        if anx:
+            continue
+        nu, nv = SIDE_N[side]; fu, fv = plan.wall_point(side, pos)
+        depth = -((u - fu) * nu + (v - fv) * nv); along = np.abs((u - fu) * -nv + (v - fv) * nu)
+        bad |= (along < n * plan.GATE_ARCH_W / 2 + 0.6) & (depth < WALL_T + _steps(side) + 0.8)
+    return bad
+
+
+def _t_reb(u, v):
+    """(sudut, detik) sektor (u, v) dibangun ulang Utsmani (rumus greybox.arcades.T_rebuild)."""
+    CT, OU, O = plan.COURT, plan.OUTER, plan.OTTOMAN
+    th = math.atan2((v - (CT['v0'] + CT['v1']) / 2) / ((OU['v1'] - OU['v0']) / 2),
+                    (u - (CT['u0'] + CT['u1']) / 2) / ((OU['u1'] - OU['u0']) / 2))
+    return th, O['t0'] + (O['t1'] - O['t0'] - 1.8) * (1 - abs(th) / math.pi)
+
+
+def _t_wall(u, v):
+    """Detik dinding luar sektor (u, v) mulai tenggelam (greybox.arcades.T_wall_out: 52,0-53,2 searah jarum jam)."""
+    th, _ = _t_reb(u, v)
+    return 52.0 + 1.2 * ((-th) % (2 * math.pi)) / (2 * math.pi)
+
+
+def _seg_block(a, b, obst, clr):
+    """Fraksi pertama ruas a-b (dunia) yang masuk ke poligon obst atau lebih dekat dari clr (1.0 = bebas)."""
+    n = max(2, int(math.dist(a, b) / 0.4) + 1)
+    f = np.linspace(0, 1, n); x = a[0] + (b[0] - a[0]) * f; y = a[1] + (b[1] - a[1]) * f
+    bad = np.zeros(n, bool)
+    for poly in obst:
+        bad |= _inpoly(x, y, poly) | (_segdist(x, y, poly) < clr)
+    return 1.0 if not bad.any() else float(f[np.argmax(bad)])
+
+
+def _lane_end(F, q, ca, cb, obst):
+    """Ujung lajur halaman dari q (muka halaman) menuju Ka'bah: di tepi tawaf + 1,6 m atau, selama tiang lampu berdiri,
+    0,8 m di luar garis tiang. Arah dibelokkan sampai +-24 derajat agar ruas berjarak >= 1 m dari tapak bangunan dan
+    jalur batu; bila tidak ada arah bebas, lajur dipendekkan sebelum rintangan pertama. None bila < 6 m."""
+    phi0 = math.atan2(q[1], q[0]); poles = ca < T_POLE_OUT + 0.6 and cb > T_POLE_IN - 0.1
+    tt = np.linspace(ca, cb, 9)
+
+    def end(phi):
+        re = float(np.max(F.outer(np.full(9, phi), tt))) + 1.6
+        if poles:
+            re = max(re, float(_ell_r(phi, plan.MATAF_OTT['rx'] + POLE_OFF + 0.8, plan.MATAF_OTT['ry'] + POLE_OFF + 0.8)))
+        return (re * math.cos(phi), re * math.sin(phi))
+    for d in (0, 4, -4, 8, -8, 12, -12, 16, -16, 20, -20, 24, -24):
+        e = end(phi0 + math.radians(d))
+        if math.dist(q, e) >= 6.0 and _seg_block(q, e, obst, 1.0) >= 1.0:
+            return e
+    e = end(phi0); f = _seg_block(q, e, obst, 1.0); L = math.dist(q, e) * f - 1.5
+    if L < 6.0:
+        return None
+    return (q[0] + (e[0] - q[0]) * L / math.dist(q, e), q[1] + (e[1] - q[1]) * L / math.dist(q, e))
+
+
+def _pair(a, b, t0, t1, rng, za=0.0, zb=0.0, sep=0.45):
+    """Dua lajur berlawanan arah sejajar ruas a -> b (masuk di sisi +sep, keluar di sisi -sep)."""
+    L = math.dist(a, b); nx, ny = -(b[1] - a[1]) / L * sep, (b[0] - a[0]) / L * sep
+    return [((a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny), t0, t1, rng.uniform(0.5, 0.85), za, zb),
+            ((b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny), t0, t1, rng.uniform(0.5, 0.85), zb, za)]
+
+
+def gate_lanes(rng, F, fp):
+    """Pejalan dari 19 pintu (plan.GATES, plan.wall_point), dtk 26-55. Lajur serambi dari dalam pintu (sesudah anak
+    tangga) tegak lurus ke muka halaman, di antara garis tiang (kedua jalur >= 0,75 m dari garis tiang, di dalam bukaan
+    pintu); pintu halaman tambahan: dari pintunya melintasi halaman tambahan ke serambi utama. Lajur halaman dari muka
+    halaman ke tepi tawaf / garis tiang lampu, dipotong tiap bangunan halaman muncul/hilang dan dibelokkan menjauhi
+    tapaknya. Zaman: Abbasiyah (lantai 0, sampai sektornya dibangun ulang), Utsmani (lantai serambi PORT_Z, sampai dinding
+    luar tenggelam), lalu dari muka galeri Saudi pertama (bekas dinding) sampai dtk 55."""
+    try:
+        from greybox import halaman
+        cways = [poly for _, poly, _ in halaman.causeway_polys()]
+        t_cw = (halaman.T_OTT + 0.4, halaman.T_FLOOR_OUT)
+    except Exception:
+        cways, t_cw = [], (0.0, 0.0)
+    ul, vl = _grid_lines()
+    ev = sorted({round(t, 3) for _, a, b in fp.values() for t in (a - 0.1, b + H_DOUT + 0.05)} | {T_E0 - 1.0, T_E0})
+    W = plan.to_world
+    lanes, port = [], []
+    for key, side, pos, n, anx in plan.GATES:
+        nu, nv = SIDE_N[side]
+        lines = [vl if side in 'EW' else ul] + ([_annex_lines(anx)] if anx else [])
+        half = max(n * plan.GATE_ARCH_W / 2 - 0.9, 0.3)
+        s = next((pos + d for d in sorted(np.arange(-2.4, 2.41, 0.1), key=abs) if abs(d) <= half + 1e-9
+                  and all(_near_line([pos + d - 0.45, pos + d + 0.45], ln).min() >= 0.75 for ln in lines)), pos)
+        fu, fv = plan.wall_point(side, s)
+        at = lambda o: W(fu + nu * o, fv + nv * o)          # o = jarak ke luar dari muka luar dinding utama
+        dep = plan.DEPTH[side]
+        q = at(-dep - 0.6)
+        t_reb = _t_reb(fu, fv)[1]; t_wall = _t_wall(fu, fv)
+        t_ott1 = (T_ANNEX_OUT if anx else t_wall) - 0.1
+        t_abb0 = T_GATE_A if not anx else max(T_GATE_A, (plan.ZIYADAH if anx == 'ziyadah' else plan.BAB_IBRAHIM)['t'] + 0.5)
+        eras = [(t_abb0, t_reb - 0.1, 0.0, WALL_T + 0.6, anx),
+                (t_reb + 1.1, t_ott1, PORT_Z, WALL_T + _steps(side) + 0.5, anx),
+                (t_ott1 + 0.9, T_GATE_B, PORT_Z, 0.8, None)]
+        for t0, t1, zp, o_in, ax in eras:
+            if t1 - t0 < 1.5:
+                continue
+            tend = t1 - rng.uniform(0, 0.6)
+            if ax:          # pintu di dinding luar halaman tambahan: melintasi halaman tambahan, lalu serambi utama
+                ext = (plan.ZIYADAH['v1'] - plan.OUTER['v1']) if ax == 'ziyadah' else (plan.OUTER['u0'] - plan.BAB_IBRAHIM['u0'])
+                port += _pair(at(ext - WALL_T - _steps(side) - 0.5), at(0.8), t0, tend, rng)
+                port += _pair(at(-WALL_T - 0.5), at(-dep), t0, tend, rng, zp, zp)
+            else:
+                port += _pair(at(-o_in), at(-dep), t0, tend, rng, zp, zp)
+            cuts = sorted({t0, t1} | {e for e in ev if t0 + 1.0 < e < t1 - 1.0})
+            for ca, cb in zip(cuts[:-1], cuts[1:]):
+                obst = [p for p, a, b in fp.values() if a - 0.1 < cb and b + H_DOUT + 0.05 > ca]
+                if ca < t_cw[1] and cb > t_cw[0]:
+                    obst = obst + cways
+                e = _lane_end(F, q, ca, cb, obst)
+                if e is None:
+                    continue
+                lanes += _pair(q, e, ca, cb - rng.uniform(0, 0.6), rng)
+    return port + lanes
+
+
+def _court_cands(rng, F, fp, walk_lanes, camxy):
+    """Calon figur berdiri di halaman/serambi/halaman tambahan/bukaan mataf modern (kisi sumbu masjid 0,9 m):
+    setiap titik bisa punya beberapa jendela hidup (tiap jendela satu calon) dari topeng bebas per 0,125 dtk:
+    di dalam wilayah zamannya, di luar tepi tawaf + 1,35 m, di luar garis tiang lampu + 1,2 m (tiang berdiri), >= 0,8 m
+    dari tapak bangunan halaman (berdiri), >= 1,3 m dari lajur pejalan yang aktif, >= 1,1 m dari garis tiang serambi.
+    Serambi Utsmani (dtk T_REB1 - 66): z = PORT_Z."""
+    P = plan; CT, OU, A = P.COURT, P.OUTER, P.ABBASID
+    uu, vv = np.meshgrid(np.arange(-122.4, 97.6, 0.9), np.arange(-84.0, 102.6, 0.9))
+    u = uu.ravel() + rng.uniform(-0.17, 0.17, uu.size); v = vv.ravel() + rng.uniform(-0.17, 0.17, vv.size)
+    x, y = P.to_world(u, v); N = len(x)
+    r = np.hypot(x, y); th = np.arctan2(y, x)
+    rect = lambda d, i: (u > d['u0'] + i) & (u < d['u1'] - i) & (v > d['v0'] + i) & (v < d['v1'] - i)
+    ul, vl = _grid_lines()
+    court = rect(CT, 1.0)
+    band = rect(OU, WALL_T + 0.6) & ~rect(CT, 0.0) & (np.hypot(_near_line(u, ul), _near_line(v, vl)) > 1.1) & ~_gate_zone(u, v)
+    zi, bi = _annex_court(u, v, 'ziyadah'), _annex_court(u, v, 'ibrahim')
+    ell = lambda d, i: _ellm(x, y, d['rx'] - i, d['ry'] - i) <= 1.0
+    mr = SA.mataf_ring(); mataf = _inpoly(x, y, mr) & (_segdist(x, y, mr) > 1.0)
+    eras = [(0.0, P.UMAR_638['t'], ell(P.COURT_630, 1.0)),
+            (P.UMAR_638['t'], P.UTSMAN_646['t'], ell(P.UMAR_638, 1.3)),
+            (P.UTSMAN_646['t'], P.ZUBAIR_684['t'], ell(P.UTSMAN_646, 1.3)),
+            (P.ZUBAIR_684['t'], P.WALID_709['t'], ell(P.ZUBAIR_684, 1.3)),
+            (P.WALID_709['t'], A['t_mansur'] + 1.0, ell(P.WALID_709, 1.3)),
+            (A['t_mansur'] + 1.0, P.ZIYADAH['t'], court | band),
+            (P.ZIYADAH['t'], P.BAB_IBRAHIM['t'], court | band | zi),
+            (P.BAB_IBRAHIM['t'], T_REB0, court | band | zi | bi),
+            (T_REB0, T_REB1, court | zi | bi),
+            (T_REB1, T_ANNEX_OUT, court | band | zi | bi),
+            (T_ANNEX_OUT, T_COL_OUT - 0.3, court | band),
+            (T_COL_OUT - 0.3, P.OTT_OUT['t1'], court),
+            (P.OTT_OUT['t1'], 80.5, mataf)]
+    T = np.arange(0.0, 80.0 + 1e-9, DT_MASK); nT = len(T)
+    free = np.zeros((nT, N), bool)
+    for t0, t1, m in eras:
+        rows = np.flatnonzero((T >= t0) & (T < t1))
+        if len(rows):
+            free[rows] = m
+    # tepi tawaf (+ 1,35 m) dan garis tiang lampu Utsmani (+ 1,2 m) selama berdiri
+    thi = np.rint(np.mod(th, 2 * math.pi) / (2 * math.pi) * NLOOK).astype(int) % NLOOK
+    TH = np.arange(NLOOK) * 2 * math.pi / NLOOK
+    OUT = np.array([F.outer(TH, t) for t in T])
+    near = np.flatnonzero(r < 95)
+    for c0 in range(0, len(near), 8000):
+        i = near[c0:c0 + 8000]
+        free[:, i] &= ~(OUT[:, thi[i]] + 1.35 >= r[i])
+    rows = (T >= T_POLE_IN - 0.1) & (T < T_POLE_OUT + 0.6)
+    free[np.ix_(rows, _ellm(x, y, P.MATAF_OTT['rx'] + POLE_OFF + 1.2, P.MATAF_OTT['ry'] + POLE_OFF + 1.2) <= 1.0)] = False
+    EDGE = OUT.copy()
+    EDGE[rows] = np.maximum(EDGE[rows], _ell_r(TH, P.MATAF_OTT['rx'] + POLE_OFF + 1.2, P.MATAF_OTT['ry'] + POLE_OFF + 1.2)[None, :])
+    for poly, a, b in fp.values():
+        m = _inpoly(x, y, poly) | (_segdist(x, y, poly) < CLR_BLDG + 0.2)
+        free[np.ix_((T >= a - 0.1) & (T < b + H_DOUT + 0.05), m)] = False
+    for ln in walk_lanes:
+        (ax, ay), (bx, by), t0, t1 = ln[:4]
+        i = np.flatnonzero((x > min(ax, bx) - 1.4) & (x < max(ax, bx) + 1.4) & (y > min(ay, by) - 1.4) & (y < max(ay, by) + 1.4))
+        if not len(i):
+            continue
+        i = i[_segdist(x[i], y[i], [(ax, ay), (bx, by)], closed=False) < 1.3]
+        free[np.ix_((T >= t0 - 0.2) & (T < t1 + 0.2), i)] = False
+    nearcam = np.min(np.hypot(x[:, None] - camxy[None, :, 0], y[:, None] - camxy[None, :, 1]), 1) < 8.0
+    free[np.ix_(T < 3.7, nearcam)] = False
+    # jendela hidup = rentang bebas berurutan
+    z0 = np.zeros((1, N), np.int8)
+    d = np.diff(free.astype(np.int8), axis=0, prepend=z0, append=z0)
+    st, si = np.nonzero(d == 1); en, ei = np.nonzero(d == -1)
+    o = np.lexsort((st, si)); st, si = st[o], si[o]
+    o = np.lexsort((en, ei)); en = en[o]
+    a = T[st]; dd = np.where(en >= nT, 999.0, T[np.minimum(en, nT) - 1] + 0.25 * DT_MASK)
+    k = (dd - a) >= 1.6
+    si, a, dd = si[k], a[k], dd[k]
+    z = np.where(band[si] & (a >= T_REB1 - 1e-6) & (a < T_COL_OUT), PORT_Z, 0.0)
+    return dict(x=x[si], y=y[si], z=z, a=a, d=dd, r=r[si], thi=thi[si], EDGE=EDGE, T=T)
+
+
+def pelataran(rng, F, fp, over):
     camxy = _cam_path()
     tgt = target('pelataran')
 
@@ -461,12 +893,10 @@ def pelataran(rng, F):
     tt = np.arange(NF) / FPS
     t_sai = np.where(tt < 52, 0, np.rint(tgt * 0.08 * np.clip((tt - 52) / 2.0, 0, 1))).astype(int)
 
-    # --- pejalan: jalur radial dari pintu ke tepi tawaf (dua lajur berlawanan arah), plaza: kisi lajur
+    # --- pejalan: sebelum dtk 26 jalur radial PATHS (dua lajur berlawanan arah), dtk 26-55 dari 19 pintu, plaza: kisi
     lanes = []
-    for e, (t0, t1, reg) in enumerate(E):
-        if t0 >= 55.0:          # sejak perluasan mataf: pejalan hanya di plaza dan Mas'a
-            continue
-        t1c = min(t1, 55.0); cuts = [t0]
+    for t0, t1, reg in early_epochs():
+        t1c = min(t1, T_GATE_A); cuts = [t0]
         while cuts[-1] < t1c - 1e-6:          # lajur diperbarui tiap tepi tawaf maju 3 m
             ta = tn = cuts[-1]
             while tn < t1c and _tab(R_TAWAF, tn) - _tab(R_TAWAF, ta) < 3.0:
@@ -488,6 +918,8 @@ def pelataran(rng, F):
                 for o, (r0, r1) in ((0.45, (rb, ra)), (-0.45, (ra, rb))):
                     lanes.append(((r0 * c + o * nx, r0 * s + o * ny), (r1 * c + o * nx, r1 * s + o * ny),
                                   ca - 0.7 if ca > t0 else ca, tend, rng.uniform(0.5, 0.85)))
+    lanes += gate_lanes(rng, F, fp)
+    court_lanes = list(lanes)
     for rid, t0, axis in ((9331006, plan.FAHD['t0'] + 2.0, 'u'), (9331009, plan.NORTH_EXP['t0'] + 3.0, 'v')):
         mp = _mp(rid)
         s_ = np.arange(-700, 700, 0.5)
@@ -515,38 +947,38 @@ def pelataran(rng, F):
         near |= np.min(np.hypot(p[:, None, 0] - camxy[None, :, 0], p[:, None, 1] - camxy[None, :, 1]), 1) < 8.0
     walk['fa'] = np.where(near, np.maximum(walk['fa'], _to_k(3.7)), walk['fa'])
 
-    # --- diam: kisi bergetar di halaman (sumbu masjid) + plaza, menjauhi garis jalur
-    uu, vv = np.meshgrid(np.arange(-102, 78, 0.9), np.arange(-98, 142, 0.9))
-    uu = uu.ravel() + rng.uniform(-0.17, 0.17, uu.size); vv = vv.ravel() + rng.uniform(-0.17, 0.17, vv.size)
-    xs, ys = plan.to_world(uu, vv)
-    pts = [np.stack([xs, ys], 1)]
+    # --- diam: halaman/serambi (topeng waktu, lihat _court_cands) + plaza (kisi dunia, menjauhi lajur plaza)
+    cc = _court_cands(rng, F, fp, court_lanes, camxy)
+    pts = []
     for rid, (x0, x1, y0, y1) in ((9331006, (-540, 64, -390, 178)), (9331009, (-476, 26, 130, 550))):
         gx, gy = np.meshgrid(np.arange(x0, x1, 1.6), np.arange(y0, y1, 1.6))
         gx = gx.ravel() + rng.uniform(-0.3, 0.3, gx.size); gy = gy.ravel() + rng.uniform(-0.3, 0.3, gy.size)
         m = _in_mp(gx, gy, _mp(rid))
         pts.append(np.stack([gx[m], gy[m]], 1))
     pts = np.concatenate(pts); x, y = pts[:, 0], pts[:, 1]
-    rr = np.hypot(x, y); th = np.arctan2(y, x)
-    keep = rr > 9.0
-    for bdeg in PATHS:            # jauh dari garis jalur radial
-        a = math.radians(90 - bdeg); along = x * math.cos(a) + y * math.sin(a); perp = np.abs(-x * math.sin(a) + y * math.cos(a))
-        keep &= ~((along > 5) & (perp < 1.3))
-    ul, vl = plan.to_local(x, y)  # jauh dari lajur plaza
+    ul, vl = plan.to_local(x, y)
+    keep = ~((ul > -122.4) & (ul < 97.6) & (vl > -84.0) & (vl < 102.6))      # kisi halaman sudah menutup daerah ini
     lane_d = lambda c: np.abs((c - 4.5) - 9.0 * np.round((c - 4.5) / 9.0))
     keep &= ~(_in_mp(x, y, _mp(9331006)) & (lane_d(vl) < 1.3)) & ~(_in_mp(x, y, _mp(9331009)) & (lane_d(ul) < 1.3))
-    x, y, rr, th = x[keep], y[keep], rr[keep], th[keep]
-    inside = np.array([reg(x, y) for _, _, reg in E])
-    a, d = _window(inside, E)
-    tsw = np.full(len(rr), np.inf); m = rr < 75
-    tsw[m] = F.t_swallow(rr[m], th[m], 1.35)
-    d = np.minimum(d, np.where(np.isneginf(tsw), -1.0, tsw))
-    nearcam = np.min(np.hypot(x[:, None] - camxy[None, :, 0], y[:, None] - camxy[None, :, 1]), 1) < 8.0
-    a = np.where(nearcam, np.maximum(a, 3.7), a)
-    stat = dict(n=len(x), P=np.stack([x, y, np.zeros(len(x))], 1), fa=_to_k(a), fd=_to_k(d), r=rr, th=th)
-    plaza = rr > 110
+    x, y = x[keep], y[keep]
+    E = [(0.0, plan.FAHD['t0'] + 2.0, lambda x, y: np.zeros(np.shape(x), bool)),
+         (plan.FAHD['t0'] + 2.0, plan.NORTH_EXP['t0'] + 3.0, lambda x, y: _in_mp(x, y, _mp(9331006))),
+         (plan.NORTH_EXP['t0'] + 3.0, 80.5, lambda x, y: _in_mp(x, y, _mp(9331006)) | _in_mp(x, y, _mp(9331009)))]
+    pa_, pd_ = _window(np.array([reg(x, y) for _, _, reg in E]), E)
+    m = np.isfinite(pa_)
+    x, y, pa_, pd_ = x[m], y[m], pa_[m], pd_[m]
+    npl = len(x)
+    sx = np.concatenate([cc['x'], x]); sy = np.concatenate([cc['y'], y])
+    sz = np.concatenate([cc['z'], terrain.height(x, y) if npl else np.zeros(0)])
+    sa = np.concatenate([cc['a'], pa_]); sd = np.concatenate([cc['d'], pd_])
+    sr = np.concatenate([cc['r'], np.hypot(x, y)])
+    sthi = np.concatenate([cc['thi'], np.zeros(npl, int)])
+    plaza = np.concatenate([np.zeros(len(cc['x']), bool), np.ones(npl, bool)])
+    stat = dict(n=len(sx), P=np.stack([sx, sy, sz], 1), fa=_to_k(sa), fd=_to_k(sd))
+    EDGE, nT = cc['EDGE'], len(cc['T'])
 
-    # --- simulasi: sai -> pejalan (22 %) -> diam (sisanya). Sai dan pejalan hanya mengambil pertambahan jumlah,
-    #     jadi kelompok diam tidak pernah perlu dikurangi.
+    # --- simulasi: sai -> pejalan (22 %) -> diam (sisanya + 'menunggu' dari tawaf). Sai dan pejalan hanya mengambil
+    #     pertambahan jumlah, jadi kelompok diam tidak pernah perlu dikurangi.
     grow = np.maximum(np.diff(np.concatenate([[0], tgt])), 0); grow[0] = tgt[0]
     b_sai = greedy(sai['fa'], sai['fd'], t_sai, lambda k, i: np.ones(len(i)), rng, cap=grow)
     al_sai = _alive_counts(b_sai)
@@ -556,11 +988,17 @@ def pelataran(rng, F):
     al_walk = _alive_counts(b_walk)
 
     def w_stat(k, idx):
-        edge = F.outer(stat['th'][idx], k / FPS)
-        w = 1.0 + 3.0 * np.exp(-np.maximum(stat['r'][idx] - edge, 0) / 5.0)
+        ti = min(int(round(k / FPS / DT_MASK)), nT - 1)
+        edge = EDGE[ti, sthi[idx]]
+        w = 1.0 + 3.0 * np.exp(-np.maximum(sr[idx] - edge, 0) / 5.0)
         return np.where(plaza[idx], 0.35, w)
 
-    b_stat = greedy(stat['fa'], stat['fd'], tgt - al_sai - al_walk, w_stat, rng)
+    def k_stat(k, idx):           # kelompok 'menunggu' berkurang (lingkar tawaf kembali): acak, lebih sering dekat tepi tawaf
+        ti = min(int(round(k / FPS / DT_MASK)), nT - 1)
+        w = np.where(plaza[idx], 1e-6, np.exp(-np.maximum(sr[idx] - EDGE[ti, sthi[idx]], 0) / 20.0))
+        return np.log(rng.random(len(idx))) / w
+
+    b_stat = greedy(stat['fa'], stat['fd'], tgt - al_sai - al_walk + over, w_stat, rng, kill=k_stat)
     out = []
     for grp, b in ((sai, b_sai), (walk, b_walk), (stat, b_stat)):
         born, kb, kd, short = b
@@ -570,7 +1008,6 @@ def pelataran(rng, F):
             off = grp['off'][s]; fq = grp['fq'][s]; ph = grp['ph'][s]; fw = grp['fw'][s]
             yaw = np.arctan2(off[:, 1], off[:, 0]); bob = np.full(n, 0.02)
         else:
-            P[:, 2] = terrain.height(P[:, 0], P[:, 1]) if n else 0
             off = np.zeros((n, 3)); fq = np.zeros(n); ph = np.full(n, 0.5); fw = np.full(n, 1e-3)
             yaw = np.arctan2(-P[:, 1], -P[:, 0]) + rng.normal(0, 0.45, n); bob = np.zeros(n)
         hs, ws = _body_attrs(n, rng)
@@ -583,31 +1020,108 @@ def pelataran(rng, F):
     return res
 
 
+
 # ---------------------------------------------------------------- galeri
 
 def galeri(rng):
-    """Lantai atas galeri Saudi (z 10 dan 20 m): pita Saudi pertama r 80-150 m di luar serambi Utsmani (OSM r12795517),
-    sayap Raja Fahd (r18852997), gedung utara (r13020659). Duduk/berdiri menghadap Ka'bah."""
-    out_, in_ = _mp(12795517)
-    fahd, north = _mp(18852997), _mp(13020659)
+    """Jamaah di lantai atas, dari geometri greybox.saudi (tabel kutub 0,25 derajat Polar.val):
+        - galeri Saudi pertama: atap (z H1) antara parapet dalam dan parapet luar, lantai serambi (z LV1) di antara
+          pilar; bagian yang dibongkar dtk 66 (pita dalam utara/selatan, pita depan Mas'a 40 m) hidup sampai 66,0;
+          sayap barat Mas'a di ujung Marwah (atap z H1),
+        - sayap Raja Fahd: atap z H1, atap bertingkat z 25 (OSM 967545523) di luar kubah, bukan bangunan eskalator,
+        - Riwaq Saudi (sejak tumbuh, +-dtk 68,8): atap z 26 dan dua lantai serambi (z 10,4 / 19,6) di antara pilar,
+        - gedung utara (OSM r1472531 cincin 2/3): atap z 35,5 / 42 (di luar paviliun dan limas), gedung luar z 30.
+    Tidak di dalam blok gerbang (saudi.gate_polys) atau dekat menara. Duduk/berdiri menghadap Ka'bah."""
+    P = SA.polar()
+    TH = SA.LO + 0.25 * np.arange(4 * 360 + 1)
+    V = [P.val(float(t)) for t in TH]
+    tab = {k: np.array([v[k] for v in V], float) for k in ('g', 'o1', 'o3', 'e', 'ld', 'osm', 'cut')}
+    tab['ok'] = np.array([v['ok'] for v in V])
+    for k in ('ri', 'rw'):
+        tab[k] = np.array([v['off'][k] for v in V], float)
+    tab['ro'] = np.minimum(tab['e'], tab['o3'])
+    tab['kf'] = np.array([P.in_kf(float(t)) for t in TH])
     uu, vv = np.meshgrid(np.arange(-300, 200, 1.1), np.arange(-260, 420, 1.1))
     uu = uu.ravel() + rng.uniform(-0.1, 0.1, uu.size); vv = vv.ravel() + rng.uniform(-0.1, 0.1, vv.size)
     x, y = plan.to_world(uu, vv)
+    C = SA.C; rC = np.hypot(x - C[0], y - C[1])
+    ang = np.mod(np.degrees(np.arctan2(y - C[1], x - C[0])) - SA.LO, 360.0) + SA.LO
+    ki = np.clip(np.rint((ang - SA.LO) / 0.25).astype(int), 0, len(TH) - 1)
+    T = {k: a[ki] for k, a in tab.items()}
+    seg = np.zeros(len(x), int)
+    for j, (_, a, b) in enumerate(SA.SEGS1):
+        seg[(ang >= a) & (ang < b)] = j
+    t_seg = SA.T_SEG1 + SA.DT_SEG1 * seg + SA.DUR_SEG1 + 0.2
+    t_gone = SA.T_OTT_OUT0 - 0.05
+    s2 = np.where(T['o3'] < T['o1'] - 0.05, T['o3'], np.inf)
+    keep1 = (rC >= T['e']) & (rC <= s2)
+    bad = np.zeros(len(x), bool)
+    for poly in SA.gate_polys():
+        bad |= _inpoly(x, y, poly) | (_segdist(x, y, poly) < 0.5)
+    for mx, my in SA.minaret_points():
+        bad |= np.hypot(x - mx, y - my) < 6.0
+    pier = np.full(len(x), np.inf)
+    for px, py, *_ in SA._piers(1.4, SA.H1 - 1.0):
+        pier = np.minimum(pier, np.hypot(x - px, y - py))
+    groups = []                                    # (topeng, z, t0, t1)
+    roof1 = T['ok'] & (rC >= T['g'] + 1.3) & (rC <= T['o1'] - 1.5)
+    groups.append((roof1, SA.H1, t_seg, np.where(keep1, 999.0, t_gone)))
+    log1 = T['ok'] & (T['ld'] >= 2.0) & (rC >= T['g'] + 0.6) & (rC <= T['g'] + T['ld'] - 0.5) & (pier > 1.3)
+    groups.append((log1, SA.LV1[1], t_seg, np.where(keep1, 999.0, t_gone)))
+    anx = _inpoly(x, y, SA._annex()) & (_segdist(x, y, SA._annex()) > 1.2) & ~roof1
+    groups.append((anx, SA.H1, SA.T_SEG1 + SA.DT_SEG1 * (len(SA.SEGS1) - 1) + SA.DUR_SEG1 + 0.2,
+                   np.where(x < SA.X_MASA3, 999.0, t_gone)))
+    # sayap Fahd
+    kroof = osm.way_xy(SA.KF_ROOF)
+    fahd = T['kf'] & (rC >= T['cut'] + 1.0) & (rC <= T['osm'] - 1.5)
+    for wid in SA.ESCALATORS:
+        fahd &= ~(_inpoly(x, y, osm.way_xy(wid)) | (_segdist(x, y, osm.way_xy(wid)) < 0.6))
+    in_kr = _inpoly(x, y, kroof) & (_segdist(x, y, kroof) > 1.0)
+    for wid in SA.KF_DOMES:
+        xy = osm.way_xy(wid); cx, cy = _centroid(xy)
+        rd = 0.5 * max(max(p[0] for p in xy) - min(p[0] for p in xy), max(p[1] for p in xy) - min(p[1] for p in xy))
+        fahd &= np.hypot(x - cx, y - cy) > rd + 0.8
+    t_f = plan.FAHD['t1'] - 0.3
+    groups.append((fahd & in_kr, 25.0, t_f, 999.0))                                           # atap bertingkat
+    groups.append((fahd & ~_inpoly(x, y, kroof) & (_segdist(x, y, kroof) > 0.6), SA.H1, t_f, 999.0))
+    # Riwaq Saudi
+    t_rw = SA.T_RIWAQ + 0.04 * seg + 1.2 + 0.4
+    rw_ok = (T['ro'] - T['ri']) > 4.0
+    pier_r = np.full(len(x), np.inf)
+    for _, a, b in SA.SEGS1:
+        for px, py, _, _ in SA._along(P, a, b, lambda v: v['off']['rp'], SA.PITCH):
+            pier_r = np.minimum(pier_r, np.hypot(x - px, y - py))
+    groups.append((rw_ok & (rC >= T['ri'] + 1.2) & (rC <= T['ro'] - 1.2), SA.H_RIWAQ, t_rw, 999.0))
+    lg = rw_ok & (rC >= T['ri'] + 0.5) & (rC <= T['rw'] - 0.4) & (pier_r > 1.4)
+    groups.append((lg, 10.4, t_rw, 999.0))
+    groups.append((lg, 19.6, t_rw, 999.0))
+    # gedung utara
+    rings = osm.multipolygon_outers('1472531')
+    nroof = osm.way_xy(SA.N_ROOF)
+    r2 = _inpoly(x, y, rings[1]) & (_segdist(x, y, rings[1]) > 1.5)
+    r3 = _inpoly(x, y, rings[2]) & (_segdist(x, y, rings[2]) > 1.5)
+    top = _inpoly(x, y, nroof) & (_segdist(x, y, nroof) > 1.2)
+    for wid in SA.N_PAVILIONS + SA.N_PYRAMIDS + [w for w, _, _ in SA.N_CENTRE]:
+        xy = osm.way_xy(wid); top &= ~(_inpoly(x, y, xy) | (_segdist(x, y, xy) < 0.8))
+    t_n = SA.T3_LAST + 1.2
+    groups.append((r2 & top, 42.0, t_n, 999.0))
+    groups.append((r2 & ~_inpoly(x, y, nroof) & (_segdist(x, y, nroof) > 1.0), SA.H_N2, t_n, 999.0))
+    groups.append((r3, SA.H_N3, t_n, 999.0))
+    X, Y, Z, A, D = [], [], [], [], []
+    for m, z, a, d in groups:
+        m = m & ~bad
+        X.append(x[m]); Y.append(y[m]); Z.append(np.full(m.sum(), float(z)))
+        A.append(np.broadcast_to(a, x.shape)[m]); D.append(np.broadcast_to(d, x.shape)[m])
+    x, y, z, a, d = (np.concatenate(q) for q in (X, Y, Z, A, D))
     rr = np.hypot(x, y)
-    in_fahd = _in_mp(x, y, fahd); in_north = _in_mp(x, y, north)
-    band = _in_mp(x, y, (out_, [])) & ~_in_mp(x, y, (in_, [])) & (rr >= 80) & (rr <= 150) & ~in_fahd
-    t0 = np.where(band, 55.0, np.where(in_fahd, plan.FAHD['t1'] - 0.5, np.where(in_north, plan.NORTH_EXP['t1'] - 1.0, np.inf)))
-    m = np.isfinite(t0)
-    x, y, rr, t0 = x[m], y[m], rr[m], t0[m]
-    x = np.concatenate([x, x]); y = np.concatenate([y, y]); rr = np.concatenate([rr, rr]); t0 = np.concatenate([t0, t0])
-    z = np.concatenate([np.full(m.sum(), 10.0), np.full(m.sum(), 20.0)])
-    fa = _to_k(t0); fd = np.full(len(x), NEVER)
-    born, kb, kd, short = greedy(fa, fd, target('galeri'), lambda k, i: 1.0 + 1.5 * np.exp(-(rr[i] - 80) / 30.0), rng)
+    fa = _to_k(a); fd = _to_k(d)
+    born, kb, kd, short = greedy(fa, fd, target('galeri'), lambda k, i: 1.0 + 2.0 * np.exp(-np.maximum(rr[i] - 70.0, 0) / 30.0), rng)
     s = np.flatnonzero(born); n = len(s); tb, td = _times(kb[s], kd[s]); hs, ws = _body_attrs(n, rng)
-    P = np.stack([x[s], y[s], z[s]], 1)
+    Pp = np.stack([x[s], y[s], z[s]], 1)
     return dict(n=n, short=short, mode=np.ones(n), r=np.zeros(n), a0=np.zeros(n), om_d=np.zeros(n), om_f=np.zeros(n),
-                tb=tb, td=td, hs=hs, ws=ws, cloth=cloth_for('galeri', tb, rng), P=P, off=np.zeros((n, 3)), fq=np.zeros(n),
-                ph=np.full(n, 0.5), fw=np.full(n, 1e-3), yaw=np.arctan2(-P[:, 1], -P[:, 0]) + rng.normal(0, 0.2, n), bob=np.zeros(n))
+                tb=tb, td=td, hs=hs, ws=ws, cloth=cloth_for('galeri', tb, rng), P=Pp, off=np.zeros((n, 3)), fq=np.zeros(n),
+                ph=np.full(n, 0.5), fw=np.full(n, 1e-3), yaw=np.arctan2(-Pp[:, 1], -Pp[:, 0]) + rng.normal(0, 0.2, n), bob=np.zeros(n))
+
 
 
 # ---------------------------------------------------------------- Blender: tubuh, tabel, node group
@@ -696,7 +1210,9 @@ INPUTS = [('Lookup', 'NodeSocketObject', None), ('Camera', 'NodeSocketObject', N
           ('Camera radius', 'NodeSocketFloat', 2.0)]
 
 
-def node_group():
+def node_group(rects=()):
+    """rects: hide_rects() - titik rendah (z < 3 m) di dalam tapak bangunan halaman (+ HIDE_M) dihapus selama
+    bangunan berdiri (pengaman: tangga beroda dan mimbar di lingkar tawaf Utsmani)."""
     ng = bpy.data.node_groups.get('crowd_gn')
     if ng:
         return ng
@@ -713,7 +1229,7 @@ def node_group():
     tb, td = g.attr('tb'), g.attr('td')
     alive = g.m('MULTIPLY', g.m('LESS_THAN', tb, t), g.m('LESS_THAN', t, td))
     dele = g.node('GeometryNodeDeleteGeometry', domain='POINT')
-    g.put(dele.inputs['Geometry'], IN['Geometry']); g.put(dele.inputs['Selection'], g.m('LESS_THAN', alive, 0.5))
+    g.put(dele.inputs['Geometry'], IN['Geometry'])
     mode = g.attr('mode')
     # --- tawaf: putaran + batas Hijr/Ka'bah (tabel B) + jalan pintas radial di sekitar rintangan dan kamera
     theta = g.m('MULTIPLY_ADD', g.attr('om_d'), IN['T dense'], g.m('MULTIPLY_ADD', g.attr('om_f'), IN['T free'], g.attr('a0')))
@@ -782,6 +1298,20 @@ def node_group():
     hs, bob = g.attr('hs'), g.attr('bob')
     phase = g.m('MULTIPLY', hs, 137.0)
     P = g.v('ADD', P, g.xyz(0.0, 0.0, g.m('MULTIPLY', bob, g.m('ABSOLUTE', g.m('SINE', g.m('MULTIPLY_ADD', t, 11.94, phase))))))
+    # --- hapus: di luar masa hidup, atau titik rendah di tapak bangunan halaman yang sedang berdiri
+    gone = g.m('LESS_THAN', alive, 0.5)
+    if rects:
+        Px, Py, Pz = g.sep(P); hide = None
+        for _, cx, cy, ang, hw, hd, t0, t1 in rects:
+            c, s_ = math.cos(ang), math.sin(ang)
+            dx, dy = g.m('SUBTRACT', Px, cx), g.m('SUBTRACT', Py, cy)
+            a_ = g.m('ABSOLUTE', g.m('MULTIPLY_ADD', dx, c, g.m('MULTIPLY', dy, s_)))
+            b_ = g.m('ABSOLUTE', g.m('MULTIPLY_ADD', dy, c, g.m('MULTIPLY', dx, -s_)))
+            h = g.m('MULTIPLY', g.m('MULTIPLY', g.m('LESS_THAN', a_, hw + HIDE_M), g.m('LESS_THAN', b_, hd + HIDE_M)),
+                    g.m('MULTIPLY', g.m('GREATER_THAN', t, t0), g.m('LESS_THAN', t, t1)))
+            hide = h if hide is None else g.m('MAXIMUM', hide, h)
+        gone = g.m('MAXIMUM', gone, g.m('MULTIPLY', hide, g.m('LESS_THAN', Pz, 3.0)))
+    g.put(dele.inputs['Selection'], gone)
     sp = g.node('GeometryNodeSetPosition'); g.put(sp.inputs['Geometry'], dele.outputs['Geometry']); g.put(sp.inputs['Position'], P)
     yaw = g.m('ADD', g.attr('yaw'), g.m('MULTIPLY', g.m('SUBTRACT', 1.0, mode), g.m('ADD', theta, math.pi / 2)))
     roll = g.m('MULTIPLY', g.m('MULTIPLY', bob, 2.0), g.m('SINE', g.m('MULTIPLY_ADD', t, 5.97, phase)))
@@ -841,14 +1371,19 @@ def build(scene):
     t0 = time.time()
     coll = geo.coll(NAME)
     rng = np.random.default_rng(SEED)
-    B = boundary_table(); F = Field(B)
+    fp = footprints(); rects = hide_rects(fp)
+    B = boundary_table(); F = Field(B, fp)
     cam = lambda t: camera.at(t)[0]
-    groups = [('crowd_tawaf', tawaf(rng, F, cam)), ('crowd_pelataran', pelataran(rng, F)), ('crowd_galeri', galeri(rng))]
+    tw = tawaf(rng, F, cam, rects)
+    print(f'[crowd] tawaf siap {time.time() - t0:.1f} dtk', flush=True)
+    pel = pelataran(rng, F, fp, tw['over'])
+    print(f'[crowd] pelataran siap {time.time() - t0:.1f} dtk', flush=True)
+    groups = [('crowd_tawaf', tw), ('crowd_pelataran', pel), ('crowd_galeri', galeri(rng))]
     print(f'[crowd] titik dipilih {time.time() - t0:.1f} dtk: ' + ', '.join(f"{n} {d['n']} (kurang {d['short']})" for n, d in groups), flush=True)
     bodies = [_body('crowd_tubuh_putih', M('crowd_white'), coll), _body('crowd_tubuh_campuran', M('crowd_mixed'), coll),
               _body('crowd_tubuh_gelap', M('crowd_dark'), coll)]
     look = _lookup(B, coll)
-    ng = node_group()
+    ng = node_group(rects)
     tk, wd, wf = warp_tables()
     for gi, (name, d) in enumerate(groups):
         ob = _cloud(name, d, coll, gi * 1_000_000)
@@ -860,6 +1395,9 @@ def build(scene):
             sd, sf = _inp(mod, 'T dense'), _inp(mod, 'T free')
             for tt, a, b in zip(tk, wd, wf):
                 _key(sd, era.frame(tt), float(a)); _key(sf, era.frame(tt), float(b))
+            sw = _inp(mod, 'W')
+            for tt, v in F.wkeys:
+                _key(sw, era.frame(tt), float(v))
             for i, (_, c, keys) in enumerate(F.obs):
                 _inp(mod, f'Obstacle {i + 1}').value = (c[0], c[1], 0.0)
                 _inp(mod, f'Split {i + 1}').value = F.split[i]
