@@ -3,9 +3,16 @@ Umar -> Utsman -> Ibnu Zubair -> al-Walid -> Abbasiyah, dinding rendah Umar deng
 Ibnu Zubair, tiang marmer al-Walid (BRIEF bagian 2, 4, 5, 6).
 
 Denah dari lib/plan.py: pelataran COURT_630 (lingkar berlekuk, tanpa dinding), elips UMAR/UTSMAN/ZUBAIR/WALID
-(dinding sedikit tidak rata), persegi ABBASID. Rumah mengisi cincin dari tepi pelataran sampai r = 110 m; di luar
-itu milik modul hijaz. Rumah yang hilang pada saat yang sama digabung menjadi satu objek. Setelah dtk 27 koleksi
-ini kosong (modul arcades membangun masjid Abbasiyah, hijaz mengambil alih kota).
+(dinding sedikit tidak rata), tapak Abbasiyah-Utsmani OUTER (revisi 20 Des 2026, memanjang timur-barat) dan dua
+halaman tambahan. Rumah mengisi cincin dari tepi pelataran sampai r = 110 m (tidak pernah di jalan Mas'a); di luar
+itu milik modul hijaz. Rumah yang hilang pada saat yang sama digabung menjadi satu objek. Setelah dtk 26,5 koleksi
+ini tanpa rumah (modul arcades membangun masjid Abbasiyah, hijaz mengambil alih kota dtk 26-27).
+
+Pembongkaran untuk masjid Abbasiyah (geometri tepi masjid dari greybox.hijaz: mosque_rects, gate_alleys,
+minaret_rects): rumah yang memotong tapak al-Mansur (barat ATAU utara Ka'bah) atau lorong pintu/tapak menara di
+bagian itu habis tepat pada plan.ABBASID['t_mansur'] (mulai tenggelam 20,8-21,4, dari dalam ke luar); bagian
+al-Mahdi (tenggara) habis pada t_mahdi; Ziyadah pada t-nya (25,4-26,0), Bab Ibrahim 25,9-26,5. Rumah lain tetap
+sampai 25,9-26,5, saat hijaz menumbuhkan rumah di dalam 110 m.
 
 Angka bertanda C (perkiraan beralasan, BRIEF 5-6): rumah 4,5-17 m (trapesium mengikuti arah radial), tinggi lantai
 3-3,9 m, lorong 2-3,4 m (lorong kamera 4,6 m), serambi dalam 3,5-3,6 m dan tinggi bersih 3,4-3,9 m, dinding Umar
@@ -18,6 +25,7 @@ import numpy as np
 import bpy
 from lib import era, geo, plan, terrain, camera
 from lib.mats import M
+from greybox.hijaz import mosque_rects, gate_alleys, minaret_rects, sat_hits, KAABA_UV, MASA_X0, ZONE_M
 
 NAME = 'early'
 SEED = 630
@@ -51,10 +59,10 @@ N_SECT, TH_SECT0 = 8, math.radians(20.0)     # al-Walid berganti per sektor, mul
 T_WALID0, T_WALID_STEP, D_WALID_IN = 20.0, 0.2, 0.7
 T_WALID_OUT0, T_WALID_OUT_STEP, D_WALID_OUT = 24.0, 0.2, 0.6
 T_MANSUR, T_MAHDI, D_ABB = plan.ABBASID['t_mansur'], plan.ABBASID['t_mahdi'], 0.6
-# rumah di luar persegi Abbasiyah (r < 110 m): tenggelam 25,9-26,5, saat modul hijaz menumbuhkan rumah di dalam
-# 110 m (hijaz: dtk 26-27). Tapak Dar al-Nadwa kosong sebelum dtk 26, tapak Bab Ibrahim sebelum dtk 26,6.
+# rumah di luar tapak masjid (r < 110 m): tenggelam 25,9-26,5, saat modul hijaz menumbuhkan rumah di dalam
+# 110 m (hijaz: dtk 26-27). Tapak Ziyadah kosong sebelum dtk 26,0, tapak Bab Ibrahim sebelum dtk 26,6.
 T_LAST, D_LAST = 25.9, 0.6
-T_NADWA, T_IBRAHIM = plan.DAR_NADWA['t'] - 0.6, min(T_LAST, plan.BAB_IBRAHIM['t'] - 0.7)
+ABB_LEAD = (1.2, 0.6)         # rumah di tapak Abbasiyah mulai tenggelam t - 1,2 (dalam) .. t - 0,6 (luar)
 
 ROT = math.radians(plan.ROT)
 TAU = 2 * math.pi
@@ -272,6 +280,7 @@ def _pack(rng, L, alleys):
     TH, R = _th(G.X, G.Y)
     G.occ |= R < L.r_court(TH) + 0.3
     G.occ |= R > R_MAX - 0.3
+    G.occ |= G.X > MASA_X0 - 0.6                          # jalan Mas'a (sudah ada sejak awal)
     for pts, w in alleys:
         for a, b in zip(pts[:-1], pts[1:]):
             G.mark_seg(a, b, w)
@@ -315,6 +324,8 @@ def _try_house(rng, L, G, th, d_ring):
         samp = quad + [((quad[i][0] + quad[(i + 1) % 4][0]) / 2, (quad[i][1] + quad[(i + 1) % 4][1]) / 2) for i in range(4)]
         if any(r_ < L.r_court(t_) + 0.05 or r_ > R_MAX for t_, r_ in (_th(x, y) for x, y in samp)):
             continue                                       # periksa tepat: pelataran dan batas 110 m
+        if max(p[0] for p in quad) > MASA_X0 - 0.2:
+            continue                                       # periksa tepat: jalan Mas'a
         G.mark(poly, SEAM)
         q = _inset(quad, INSET)
         return dict(poly=_ccw(q), quad=q, r=r)
@@ -334,9 +345,20 @@ def _samples(poly):
 def _sector(th):
     return int(((th - TH_SECT0) % TAU) / (TAU / N_SECT))
 
+def _zones():
+    """[(persegi lokal, detik berdiri)]: tapak masjid per bagian (al-Mansur, al-Mahdi, Ziyadah, Bab Ibrahim), lorong
+    pintu dan tapak menara (ikut bagian dindingnya, atau halaman tambahannya). Dari greybox.hijaz, supaya rumah
+    early dan hijaz memakai tepi masjid yang sama."""
+    Z = [(z, t) for _, z, t in mosque_rects()]
+    Z += [(z, t0) for _, z, t0, t1 in gate_alleys()]
+    Z += [(z, t) for _, z, t in minaret_rects()]
+    return Z
+
 def _schedule(rng, L, houses):
-    """Tetapkan gelombang dan detik hilang tiap rumah: pagar pertama yang menyentuhnya, lalu persegi Abbasiyah."""
+    """Tetapkan gelombang dan detik hilang tiap rumah: pagar pertama yang menyentuhnya, lalu tapak masjid
+    Abbasiyah/halaman tambahan, lorong pintu dan menara (rumah habis tepat saat bagian itu berdiri)."""
     A = plan.ABBASID
+    ZS = _zones()
     for h in houses:
         S = _samples(h['poly']); TH, R = _th(S[:, 0], S[:, 1])
         c = S[-1]; th_c = float(_th(c[0], c[1])[0])
@@ -360,27 +382,22 @@ def _schedule(rng, L, houses):
             s = _sector(th_c)
             h['t_out'], h['dur'], h['mode'] = round(T_WALID0 + T_WALID_STEP * s - 0.6, 2), 0.6, 'sink'
             h['key'] = ('walid', s); continue
-        U = np.array([plan.to_local(x, y) for x, y in S])
-        inside = np.any((U[:, 0] > A['u0'] - 1) & (U[:, 0] < A['u1'] + 1) & (U[:, 1] > A['v0'] - 1) & (U[:, 1] < A['v1'] + 1))
-        uc, vc = plan.to_local(c[0], c[1])
-        if inside:
-            ang = math.degrees(math.atan2(vc, uc)) % 360
-            mansur = 60 <= ang <= 250                           # sebagian barat dan utara (al-Mansur)
-            t0 = T_MANSUR if mansur else T_MAHDI
-            f = min(1.0, max(0.0, (math.hypot(uc, vc) - 46) / 70))
-            t = t0 + 1.4 * f + rng.uniform(-0.1, 0.1)
-            t = min(t0 + 1.4, max(t0, round(t / 0.2) * 0.2))
-            h['wave'] = 'mansur' if mansur else 'mahdi'
+        U = [plan.to_local(x, y) for x, y in h['poly']]
+        hit = [t for z, t in ZS if sat_hits(U, z, ZONE_M)]
+        if hit and min(hit) <= A['t_mahdi'] + 1e-6:          # bagian Abbasiyah: dari dalam ke luar, habis pada t0
+            t0 = min(hit)
+            uc, vc = plan.to_local(c[0], c[1])
+            f = min(1.0, max(0.0, (math.hypot(uc - KAABA_UV[0], vc - KAABA_UV[1]) - 46) / 70))
+            t = t0 - ABB_LEAD[0] + (ABB_LEAD[0] - ABB_LEAD[1]) * f + rng.uniform(-0.1, 0.1)
+            t = min(t0 - ABB_LEAD[1], max(t0 - ABB_LEAD[0], round(t / 0.2) * 0.2))
+            h['wave'] = 'mansur' if t0 < A['t_mahdi'] else 'mahdi'
             h['t_out'], h['dur'], h['mode'] = round(t, 1), D_ABB, 'sink'
+        elif hit:                                           # halaman tambahan (atau lorong pintunya)
+            t0 = min(hit)
+            h['wave'] = 'nadwa' if abs(t0 - plan.ZIYADAH['t']) < 1e-6 else 'ibrahim'
+            h['t_out'], h['dur'], h['mode'] = round(min(T_LAST, t0 - D_LAST), 2), D_LAST, 'sink'
         else:
-            N, B = plan.DAR_NADWA, plan.BAB_IBRAHIM
-            if any(N['u0'] - 1 < u < N['u1'] + 1 and N['v0'] - 1 < v for u, v in U):
-                h['wave'], h['t_out'] = 'nadwa', T_NADWA
-            elif any(u < B['u1'] + 1 and B['v0'] - 1 < v < B['v1'] + 1 for u, v in U):
-                h['wave'], h['t_out'] = 'ibrahim', T_IBRAHIM
-            else:
-                h['wave'], h['t_out'] = 'luar', T_LAST
-            h['dur'], h['mode'] = D_LAST, 'sink'
+            h['wave'], h['t_out'], h['dur'], h['mode'] = 'luar', T_LAST, D_LAST, 'sink'
         h['key'] = (h['wave'], h['t_out'])
 
 def _massing(rng, houses):
