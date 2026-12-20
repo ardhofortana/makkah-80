@@ -267,7 +267,8 @@
   "menara_jam": "kiri titik pusat",
   "jingga": "kanan atas",
   "kabah": "tanda gelap di dalam cahaya masjid",
-  "acuan": "img/senja_acuan_pengguna.png"
+  "acuan": "img/senja_acuan_pengguna_hd.jpg",
+  "acuan_atlas": "img/senja_acuan_pengguna.png"
  },
  "cuplikan_v61": [
   {

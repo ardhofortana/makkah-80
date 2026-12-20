@@ -227,7 +227,16 @@ Kain ihram: dua lembar ±1,8 × 1,0–1,1 m. Untuk tawaf umrah, bahu kanan pria 
 
 Satu jalur kontinu, tanpa potongan. Usulan ini diturunkan dari atlas dan cuplikan V6.1, lalu diuji dan dikunci di animatic tahap 2. Jarak diukur mendatar dari pusat Ka'bah; tinggi dari lantai mataf.
 
-**Prinsip arah.** Kamera sebagian besar berada di sisi **timur laut**: sisi pintu, Maqam, Zamzam, dan Mas'a, yaitu unsur yang paling banyak bercerita. Film berakhir di **utara–timur laut**, memandang ke selatan–barat daya. Itu perkiraan dari foto senja: Menara Jam di kiri, sisa jingga di kanan atas. Perkiraan ini dipastikan dengan matchmove.
+**Prinsip arah.** Kamera sebagian besar berada di sisi **timur laut**: sisi pintu, Maqam, Zamzam, dan Mas'a, yaitu unsur yang paling banyak bercerita. Film berakhir di posisi kamera foto senja.
+
+**Membaca foto senja HD** (`refs/img/senja_acuan_pengguna_hd.jpg`, 2000×1498, tanpa data GPS, waktu, atau lensa):
+- Mas'a tampak sebagai deret lengkung lurus yang memanjang dari kiri atas (ujung Safa, dekat istana di Abu Qubais) ke kanan bawah (ujung Marwah). Bukit batu Abu Qubais dan Khandama ada di kiri bawah, gedung perluasan utara di kanan, dan menara kembar Jabal Omar di kanan atas.
+- Dari Menara Jam terlihat dua muka: muka kanan hampir lurus menghadap kamera, muka kiri sangat miring. Kalau muka jam menghadap mata angin, muka kanan adalah muka utara.
+- Kesimpulan sementara (C): kamera berada di **utara–timur laut sampai timur laut** Ka'bah (bearing ±20–45°) dan memandang ke **selatan–barat daya sampai barat daya** (±200–225°). Ka'bah terlihat ±24° di bawah garis mendatar kamera. Jarak miringnya ±1,3–2 km.
+- Matahari 20 Desember terbenam di azimut ±245°, yaitu 20–45° di kanan pusat bingkai. Ini cocok dengan sisa jingga di kanan atas.
+- Foto ini juga memperlihatkan derek dan bagian yang masih dibangun di sisi utara. Bagian itu tidak disalin; film memakai keadaan selesai.
+
+Angka pastinya (posisi, tinggi, lensa, tanggal) dicari dengan matchmove di tahap 2–3.
 
 | Detik | Momen | Tinggi | Jarak | Lensa | Catatan |
 |---|---|---|---|---|---|
@@ -395,7 +404,7 @@ Agen builder dan agen reviewer selalu terpisah.
 |---|---|---|---|
 | 1 | Orientasi Ka'bah (±59° untuk dinding pintu) | Tahap 2 | Tapak Ka'bah di OSM atau foto udara |
 | 2 | Ketinggian lantai mataf, profil punggung bukit timur | Tahap 2 | DEM |
-| 3 | Posisi kamera akhir dan lensa | Tahap 2–3 | Matchmove foto senja (`lens.py`, `pick.py`). Foto beresolusi lebih tinggi akan sangat membantu |
+| 3 | Posisi kamera akhir dan lensa | Tahap 2–3 | Matchmove foto senja HD (`lens.py`, `pick.py`) terhadap model kotak abu-abu: Menara Jam 601 m, mataf, Mas'a, menara Jabal Omar |
 | 4 | Tinggi Ka'bah 13,1 atau 14 m; tinggi Hajar Aswad | Gelombang 1 | Saudipedia, situs resmi Dua Masjid Suci |
 | 5 | Ukuran kiswah dan sabuk; cara kiswah diikat | Gelombang 1 | Saudipedia "Al-Kaaba's Kiswa", Arab News |
 | 6 | Bangunan Zamzam dan Maqam masa Utsmani; tiang lampu | Gelombang 2 | Saudipedia, Burton, Snouck Hurgronje, foto 1880 |

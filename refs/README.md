@@ -11,7 +11,8 @@ Semua acuan dari atlas "Makkah: Atlas sejarah dan acuan visual 80 detik" (edisi 
 | `atlas/Makkah-Atlas-Sejarah-dan-Acuan-80-Detik.html` | Atlas asli, lengkap dengan cuplikan V6.1. Buka di browser |
 | `atlas/atlas.txt` | Teks atlas, untuk dicari dan dikutip |
 | `atlas/atlas_data.json` | Angka atlas untuk kode: babak, kiswah, jamaah per detik, jadwal 7 kawanan merpati, komposisi akhir, daftar cuplikan V6.1 |
-| `img/senja_acuan_pengguna.png` | Foto senja pilihan pengguna. **Acuan utama komposisi akhir** (77–80 dtk) |
+| `img/senja_acuan_pengguna_hd.jpg` | Foto senja pilihan pengguna, versi HD 2000×1498 dari pengguna. **Acuan utama komposisi akhir** (77–80 dtk) dan matchmove |
+| `img/senja_acuan_pengguna.png` | Foto yang sama, versi kecil 612×458 dari atlas |
 | `img/v61/tSS.SS.jpg` | 29 cuplikan film V6.1, nama berkas = detik |
 | `img/arsip/` | Ubin Utsmani, foto 1880, foto 1969 |
 | `img/modern/` | Foto NASA 2023, 8 cuplikan drone, 3 cuplikan pesawat |
@@ -49,7 +50,7 @@ Film pembanding yang mau dilampaui. Gunakan untuk timing, komposisi, dan ritme. 
 | `modern/2023_nasa_iss069.jpg` | Foto ISS, 29 Juli 2023 | NASA JSC ISS069-E-39069 | Medan, jalan, terowongan, orientasi |
 | `modern/drone_MMSS.jpg` | Video drone, waktu = menit:detik | "Makkah 4K Drone Video 2025", izin belum diperiksa | Bangunan, jalan, Menara Jam, lampu senja |
 | `modern/pesawat_SSSS.jpg` | Video pesawat malam, waktu = detik | "Aerial View of Mecca at Night from an Airplane", izin belum diperiksa | Warna lampu: marmer putih, emas di bawah lengkung, biru kota |
-| `senja_acuan_pengguna.png` | Foto senja pilihan pengguna | Fotografer dan waktu belum teridentifikasi, izin belum diperiksa | Komposisi akhir dan cahaya |
+| `senja_acuan_pengguna_hd.jpg` (dan `.png` versi kecil) | Foto senja pilihan pengguna | Fotografer dan waktu belum teridentifikasi, izin belum diperiksa. Berkas tanpa data EXIF lensa atau GPS | Komposisi akhir, cahaya, matchmove |
 
 ## Arah di atlas disederhanakan
 
