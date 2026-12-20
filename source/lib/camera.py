@@ -40,9 +40,9 @@ BEATS = [
     (31.0, P(80, 60, 4),       (0, 0, 9),          27),   # rendah di halaman, naik sambil berbelok
     (34.0, P(95, 150, 55),     (0, 0, 0),          35),   # kubah terbaca
     (39.5, P(80, 260, 130),    (0, 0, 0),          35),   # batas serambi utuh
-    (42.0, P(46, 300, 95),     (0, -20, 10),       35),   # menyusuri tepi atap permukiman
-    (46.5, P(50, 150, 19),     (0, 0, 8),          35),   # seolah di atap rumah
-    (49.5, P(40, 320, 90),     (0, 0, 0),          35),   # masjid dalam kota
+    (42.0, P(55, 250, 150),    (0, 0, 6),          35),   # sudut tinggi di atas permukiman (Ka'bah tak tertutup)
+    (46.5, P(48, 160, 105),    (0, 0, 6),          35),   # menunduk ±32° ke halaman Utsmani
+    (49.5, P(40, 280, 150),    (0, 0, 0),          35),   # masjid dalam kota
     (52.5, P(35, 300, 160),    (0, 0, 0),          35),   # atap lama -> transisi
     (57.0, P(33, 300, 150),    (0, 0, 0),          35),
     (59.5, P(38, 175, 88),     (0, 0, 0),          35),   # galeri baru terisi

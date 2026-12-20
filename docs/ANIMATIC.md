@@ -40,7 +40,7 @@ Medan: DEM dengan tapak Haram kini rata; bukit Bulbul turun 63–65 dan Jabal Om
 | Versi | Isi | Berkas |
 |---|---|---|
 | v1 | Render pertama. Jalur kamera Catmull-Rom seragam: kecepatan meloncat di tiap ketukan (sampai 3,6× di dtk 10,5), kamera menukik ke 1,2 m di dtk 14–15 sehingga dinding Ka'bah memenuhi bingkai, dan berbalik arah mendadak di dtk 73 | `cache/animatic/` |
-| v2 | Kamera Hermite dengan kecepatan Catmull-Rom tak seragam: kecepatan bersambung di setiap ketukan, kamera berhenti sejenak di titik balik alih-alih melewatinya, tinggi tidak turun di bawah ketukan (min. 7 m di dtk 13,5–15,4). Ketukan 9,6 dan 11,0 diperhalus, ketukan 59,5 digeser supaya turunan ke galeri merata, ketukan 73 dihapus; kamera melambat mulus sampai hampir diam di dtk 77–80. Jalur baru diuji tidak menembus bangunan | `cache/animatic_v2/` |
+| v2 | Kamera Hermite dengan kecepatan Catmull-Rom tak seragam: kecepatan bersambung di setiap ketukan, kamera berhenti sejenak di titik balik alih-alih melewatinya, tinggi tidak turun di bawah ketukan (min. 7 m di dtk 13,5–15,4). Ketukan 9,6 dan 11,0 diperhalus, ketukan 59,5 digeser supaya turunan ke galeri merata, ketukan 73 dihapus; kamera melambat mulus sampai hampir diam di dtk 77–80. Dari tinjauan v1: kamera dtk 42–49,5 dinaikkan ke sudut tinggi (menunduk ±27–32°, tinggi 105–150 m) karena Ka'bah tertutup bangunan; uji ray cast: Ka'bah terlihat penuh di dtk 36–54. Jalur baru diuji tidak menembus bangunan | `cache/animatic_v2/` |
 
 ## Yang diperiksa kode
 
