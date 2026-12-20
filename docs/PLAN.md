@@ -85,8 +85,8 @@ Jamaah bertambah dari 387 figur sampai 32.000. Tujuh kawanan merpati, total 67 e
 |---|---|---|---|
 | 0 | Uji mesin di CloudRift | Server siap, benchmark nyata | **Selesai** |
 | 1 | Riset → [`docs/BRIEF.md`](BRIEF.md): ukuran per zaman, tingkat kepastian, material, pembagian modul | Dokumen spesifikasi | **Selesai** (versi 1; daftar pemeriksaan di BRIEF bagian 16) |
-| 2 | Animatic kotak abu-abu 80 detik: medan, massa tiap zaman, kamera, matahari | Video 960 px. **Persetujuan pertama** | **Selesai, menunggu persetujuan** (catatan di [`docs/ANIMATIC.md`](ANIMATIC.md)) |
-| 3 | Cahaya dan tampilan per babak, masih kotak abu-abu | 8 still | |
+| 2 | Animatic kotak abu-abu 80 detik: medan, massa tiap zaman, kamera, matahari | Video 960 px. **Persetujuan pertama** | **Disetujui** setelah kamera dtk 42–49,5 dinaikkan (catatan di [`docs/ANIMATIC.md`](ANIMATIC.md)) |
+| 3 | Cahaya dan tampilan per babak, masih kotak abu-abu | 8 still | **Selesai, menunggu tinjauan** ([`docs/LOOK.md`](LOOK.md)) |
 | 4 | Uji potongan penuh: babak 1 kualitas final + still senja dtk 78,5 dalam 4K | Bukti di dua ujung, ukuran memori GPU dan biaya agen | |
 | 5 | Build semua modul dalam 4 gelombang, banyak agen paralel | Preview tiap modul | |
 | 6 | Transisi: mesin era, simulasi kain, bake physika dengan debu | Klip transisi | |
@@ -151,7 +151,7 @@ Rencana, dibuat saat tahap terkait dimulai:
 
 ```
 source/    kode Blender: lib/, modul per zona, shot per babak
-pipeline/  haze, grade, verifikasi, perakitan
+pipeline/  haze, grade, verifikasi, perakitan (pipeline/look/ sudah ada sejak tahap 3)
 audio/     daftar foley dan mix
 ```
 

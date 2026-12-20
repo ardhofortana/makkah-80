@@ -48,3 +48,30 @@ KEEP=1 bash pipeline/look_test.sh
 ```
 
 Di server, `~/makkah/env.sh` (dari `server/setup.sh`) sudah mengatur `BLENDER` dan `PYTHON`, jadi perintah yang sama langsung jalan.
+
+## Hasil: 8 still (20 Desember 2026)
+
+1920 × 1080, 32 sampel + OIDN, Cycles CPU, ±3 menit per still di container sesi ini. Lembar kontak: `cache/look_v2/lembar_kontak.jpg`; perbandingan senja dengan foto acuan: `cache/look_v2/banding_senja.jpg`.
+
+| Babak | Detik | Jam | Matahari | Yang dikunci |
+|---|---|---|---|---|
+| 1 | 7,5 | 08:41 | 21°, hangat ±4.700 K | Pagi hangat, bayangan panjang, kain putih turun di atas kain bergaris |
+| 2 | 16 | 09:26 | 28° | Kain merah, Ka'bah Ibnu Zubair; langit siang diredam supaya tidak putih menyala |
+| 3 | 28,7 | 10:55 | 40° | Kain hitam turun, merah terlihat di bawah kelim |
+| 4 | 35 | 11:40 | 44° | Kubah Utsmani terang tanpa putih menyala (eksposur ±0,7) |
+| 5 | 46,5 | 13:24 | 43° | Sudut tinggi, Ka'bah jelas di tengah halaman |
+| 6 | 55 | 14:35 | 34° | Marmer dan galeri putih tetap bertekstur (eksposur ±0,5) |
+| 7 | 67 | 16:18 | 16°, ±4.200 K | Sore keemasan, haze ringan di lembah |
+| 8 | 78,5 | 17:52 | −2,7° | Senja sipil: jingga di kanan atas, masjid hangat, jam hijau, lampu kota, langit tidak hitam |
+
+**Perbaikan dari putaran pertama:**
+- Atap Ka'bah tampak hitam pekat karena tutup kain berimpit dengan atap. Kain sekarang hanya menutup dinding.
+- Langit siang terlalu putih.
+- Sore kurang keemasan.
+- Senja terlalu ungu dan dingin; lampu masjid terlalu putih; bukit hampir hitam.
+
+**Masih berbeda dari foto senja.** Semuanya urusan geometri dan bahan, bukan cahaya, jadi dikerjakan di gelombang build:
+- Kota masih balok putih dengan jendela seragam; di foto kota berwarna krem dan cokelat dengan lampu jalan oranye.
+- Bukit belum bertekstur batu.
+- Galeri masjid belum punya lengkung dan lampu yang menyorot ke dalam.
+- Langit hanya tampak sebagai pita tipis, karena bingkai 16:9 memotong bagian atas foto 4:3. Kalau jingga perlu lebih lapang, kamera akhir bisa dinaikkan ±3°; Ka'bah turun dari 60% ke ±67% tinggi bingkai.
