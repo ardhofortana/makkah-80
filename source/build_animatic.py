@@ -1,0 +1,117 @@
+"""Rakit adegan animatic kotak abu-abu 80 detik.
+
+    blender -b --python source/build_animatic.py -- [--modules kaaba,kiswah,...] [--out cache/animatic.blend]
+
+Urutan: kosongkan adegan -> render -> langit dan matahari -> kamera -> medan -> modul source/greybox/*.py.
+Setiap modul punya fungsi build(scene) dan menaruh objeknya di koleksi bernama sama.
+"""
+import importlib, math, os, sys, time
+import bpy
+from mathutils import Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from lib import era, sun, camera, render, terrain, geo
+from lib.mats import M
+
+ROOT = os.path.dirname(HERE)
+ALL_MODULES = ['kaaba', 'kiswah', 'early', 'arcades', 'hijaz', 'saudi', 'abraj', 'city', 'crowd', 'pigeons']
+
+def args():
+    a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    opt = {'modules': ALL_MODULES, 'out': os.path.join(ROOT, 'cache', 'animatic.blend')}
+    for i, k in enumerate(a):
+        if k == '--modules': opt['modules'] = [m for m in a[i + 1].split(',') if m]
+        if k == '--out': opt['out'] = a[i + 1]
+    return opt
+
+def night(t):
+    """0 siang -> 1 senja penuh (lampu menyala)."""
+    x = min(max((t - 72.0) / 6.0, 0.0), 1.0)
+    return x * x * (3 - 2 * x)
+
+def world_and_sun(scene):
+    w = bpy.data.worlds.new('langit'); scene.world = w; w.use_nodes = True
+    nt = w.node_tree; nt.nodes.clear()
+    out = nt.nodes.new('ShaderNodeOutputWorld'); bg = nt.nodes.new('ShaderNodeBackground')
+    sky = nt.nodes.new('ShaderNodeTexSky')
+    for typ in ('MULTIPLE_SCATTERING', 'NISHITA', 'SINGLE_SCATTERING', 'HOSEK_WILKIE'):
+        try:
+            sky.sky_type = typ; break
+        except TypeError:
+            continue
+    if hasattr(sky, 'sun_disc'): sky.sun_disc = False
+    if hasattr(sky, 'altitude'): sky.altitude = 300.0
+    if hasattr(sky, 'air_density'): sky.air_density = 1.4
+    if hasattr(sky, 'dust_density'): sky.dust_density = 3.0
+    nt.links.new(sky.outputs[0], bg.inputs[0]); nt.links.new(bg.outputs[0], out.inputs[0])
+    ld = bpy.data.lights.new('matahari', 'SUN'); ld.angle = math.radians(0.6)
+    lo = bpy.data.objects.new('matahari', ld); scene.collection.objects.link(lo)
+    for k in range(0, int(era.DURATION * 2) + 1):
+        t = k / 2.0
+        e, a = sun.sun_at(t); d = Vector(sun.direction(t))
+        lo.rotation_mode = 'QUATERNION'
+        lo.rotation_quaternion = d.to_track_quat('Z', 'Y'); lo.keyframe_insert('rotation_quaternion', frame=era.frame(t))
+        day = min(max((e + 1.0) / 6.0, 0.0), 1.0)                # padam di bawah cakrawala
+        ld.energy = 4.0 * day; ld.keyframe_insert('energy', frame=era.frame(t))
+        warm = min(max((e - 2.0) / 18.0, 0.0), 1.0)
+        ld.color = (1.0, 0.62 + 0.33 * warm, 0.38 + 0.52 * warm); ld.keyframe_insert('color', frame=era.frame(t))
+        if hasattr(sky, 'sun_elevation'):
+            sky.sun_elevation = math.radians(max(e, -6.0)); sky.keyframe_insert('sun_elevation', frame=era.frame(t))
+            sky.sun_rotation = math.radians(a); sky.keyframe_insert('sun_rotation', frame=era.frame(t))
+        bg.inputs[1].default_value = 0.28 * (1 - 0.75 * night(t)); bg.inputs[1].keyframe_insert('default_value', frame=era.frame(t))
+        scene.view_settings.exposure = 0.0 + 2.7 * night(t); scene.view_settings.keyframe_insert('exposure', frame=era.frame(t))
+    return lo
+
+def camera_rig(scene):
+    cd = bpy.data.cameras.new('kamera'); cd.sensor_width = 36.0; cd.sensor_fit = 'HORIZONTAL'
+    cd.clip_start = 0.3; cd.clip_end = 30000
+    cam = bpy.data.objects.new('kamera', cd); scene.collection.objects.link(cam); scene.camera = cam
+    tgt = bpy.data.objects.new('bidik', None); scene.collection.objects.link(tgt)
+    c = cam.constraints.new('TRACK_TO'); c.target = tgt; c.track_axis = 'TRACK_NEGATIVE_Z'; c.up_axis = 'UP_Y'
+    for f in range(1, era.FRAME_END + 1):
+        t = (f - 1) / era.FPS
+        pos, aim, lens = camera.at(t)
+        cam.location = pos; cam.keyframe_insert('location', frame=f)
+        tgt.location = aim; tgt.keyframe_insert('location', frame=f)
+        cd.lens = lens; cd.keyframe_insert('lens', frame=f)
+    return cam
+
+def terrain_objs(scene):
+    c = geo.coll('terrain')
+    terrain.build_mesh('medan_dekat', 3000, 10, mat=M('rock'), collection=c)
+    terrain.build_mesh('medan_jauh', 9000, 40, hole=2960, mat=M('rock'), collection=c)
+    terrain.grid()
+    for name, t_out, dur in (('bulbul', 63.0, 2.0), ('omar', 66.0, 3.5)):
+        ob = terrain.cap_mesh('bukit_' + name, name, mat=M('rock'), collection=c)
+        if ob:
+            era.span(ob, t_out=t_out, mode_out='drop', dur_out=dur, height=70.0)
+    # lantai pelataran: pasir sampai abad ke-16, lalu marmer (modul arcades/saudi menambah lantai mereka)
+    sand = geo.cylinder('lantai_pasir', 160, 0.05, (0, 0, -0.04), seg=48, mat=M('sand'), collection=c)
+    era.span(sand, t_out=55.0, mode_out='pop')
+    marble = geo.cylinder('lantai_marmer', 160, 0.06, (0, 0, -0.04), seg=48, mat=M('marble'), collection=c)
+    era.span(marble, t_in=55.0, mode_in='pop')
+
+def main():
+    o = args(); t0 = time.time()
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.frame_start, scene.frame_end = 1, era.FRAME_END
+    render.setup(scene)
+    world_and_sun(scene); camera_rig(scene); terrain_objs(scene)
+    print(f'[build] dasar siap {time.time() - t0:.0f} dtk', flush=True)
+    for name in o['modules']:
+        t1 = time.time()
+        try:
+            mod = importlib.import_module('greybox.' + name)
+        except ModuleNotFoundError as e:
+            print(f'[build] modul {name} belum ada ({e})', flush=True); continue
+        mod.build(scene)
+        n = len(bpy.data.collections[name].all_objects) if name in bpy.data.collections else 0
+        print(f'[build] {name}: {n} objek, {time.time() - t1:.0f} dtk', flush=True)
+    os.makedirs(os.path.dirname(o['out']), exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=o['out'], compress=True)
+    print(f'[build] tersimpan {o["out"]} dalam {time.time() - t0:.0f} dtk', flush=True)
+
+if __name__ == '__main__':
+    main()

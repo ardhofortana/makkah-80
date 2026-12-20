@@ -1,0 +1,80 @@
+"""Jadwal kota bersama: kapan rumah tradisional muncul dan hilang, kapan bangunan modern muncul, per titik.
+Dipakai modul hijaz (rumah tradisional) dan city (kota modern) supaya keduanya tidak tumpang tindih.
+
+    from lib import citytime
+    citytime.trad_in(x, y)     # detik film rumah tradisional di titik ini mulai muncul (999 = tidak pernah)
+    citytime.trad_out(x, y)    # detik film rumah tradisional dibongkar
+    citytime.modern_in(x, y)   # detik film bangunan modern muncul (999 = tidak pernah)
+Semua deterministik; jitter kecil dari posisi.
+"""
+import math
+from . import plan
+
+def _j(x, y, k=1.0):
+    """jitter deterministik -k..k dari posisi."""
+    h = math.sin(x * 12.9898 + y * 78.233) * 43758.5453
+    return (2 * (h - math.floor(h)) - 1) * k
+
+def _in_poly(x, y, poly):
+    inside = False; n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]; x2, y2 = poly[(i + 1) % n]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1 + 1e-12) + x1:
+            inside = not inside
+    return inside
+
+# zona pembongkaran (poligon dunia, perkiraan C; disetel di tahap 3 bersama modul saudi)
+Z_SAUDI1 = plan.rect_local(-150, 150, -140, 150) + []      # galeri pertama + jalan keliling + Mas'a
+Z_MASA = [(80, -110), (160, -110), (160, 360), (80, 360)]
+Z_FAHD = [(-260, -200), (-120, -200), (-120, 80), (-260, 80)]
+Z_WEST_PLAZA = [(-540, -380), (-240, -380), (-240, 180), (-540, 180)]
+Z_AJYAD = [(-300, -620), (170, -620), (170, -240), (-300, -240)]
+Z_NORTH = [(-640, 150), (80, 150), (80, 700), (-640, 700)]
+Z_OMAR = [(-960, -470), (-300, -520), (-250, -210), (-320, 160), (-900, 260)]
+
+_saudi_ft = None
+
+def _saudi_t(x, y):
+    """Detik galeri/Mas'a/sayap Fahd mulai tumbuh di titik ini (greybox.saudi.t_footprint), atau None."""
+    global _saudi_ft
+    if _saudi_ft is None:
+        try:
+            from greybox.saudi import t_footprint
+            _saudi_ft = t_footprint
+        except Exception:
+            _saudi_ft = False
+    return _saudi_ft(x, y) if _saudi_ft else None
+
+def trad_out(x, y):
+    """Rumah hilang paling lambat 0,3 dtk sebelum bangunan Saudi di titik itu mulai tumbuh."""
+    t = _trad_out_zone(x, y)
+    ts = _saudi_t(x, y)
+    return min(t, ts - 0.3) if ts is not None else t
+
+def _trad_out_zone(x, y):
+    if _in_poly(x, y, Z_MASA): return 50.0 + _j(x, y, 0.6) + 0.6
+    if _in_poly(x, y, Z_SAUDI1): return 52.0 + 4.0 * min(1, math.hypot(x, y) / 160) + _j(x, y, 0.5)
+    if _in_poly(x, y, Z_FAHD): return 60.0 + _j(x, y, 0.8) + 0.8
+    if _in_poly(x, y, Z_WEST_PLAZA): return 60.5 + _j(x, y, 0.8) + 0.8
+    if _in_poly(x, y, Z_AJYAD): return 63.0 + _j(x, y, 0.6) + 0.6
+    if _in_poly(x, y, Z_NORTH): return 66.0 + 2.0 * (y - 150) / 550 + _j(x, y, 0.5)
+    if _in_poly(x, y, Z_OMAR): return 66.0 + _j(x, y, 1.0) + 1.0
+    r = math.hypot(x, y)                        # kota luar diganti bangunan modern pelan-pelan
+    return 55.0 + min(12.0, (r - 200) / 120) + _j(x, y, 1.5)
+
+def trad_in(x, y):
+    """Kota tumbuh dari pelataran keluar: desa abad ke-7 (r < 350 m) sudah ada sejak awal,
+    Abbasiyah sampai +-700 m, Utsmani +-1.000 m, 1880 rapat sampai +-1.400 m di lembah."""
+    r = math.hypot(x, y)
+    if r < 350: return -1.0
+    if r < 700: return 18.0 + (r - 350) / 350 * 8.0 + _j(x, y, 1.0)
+    if r < 1000: return 30.0 + (r - 700) / 300 * 6.0 + _j(x, y, 1.0)
+    if r < 1500: return 38.0 + (r - 1000) / 500 * 8.0 + _j(x, y, 1.0)
+    return 999.0
+
+def modern_in(x, y):
+    """Bangunan modern muncul sedikit setelah rumah tradisional di titik itu hilang; plaza dan masjid tidak."""
+    for z in (Z_MASA, Z_SAUDI1, Z_FAHD, Z_WEST_PLAZA, Z_NORTH):
+        if _in_poly(x, y, z):
+            return 999.0
+    return trad_out(x, y) + 0.8 + abs(_j(x + 7, y - 3, 0.6))

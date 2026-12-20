@@ -2,7 +2,7 @@
 
 Spesifikasi untuk tahap 2 (animatic) dan tahap 5 (build oleh banyak agen). Rencana besarnya ada di [PLAN.md](PLAN.md). Angka atlas yang siap dipakai kode ada di [`refs/atlas/atlas_data.json`](../refs/atlas/atlas_data.json). Catatan riset lengkap beserta tautan sumbernya ada di [`docs/research/`](research/).
 
-Versi 1, 20 Desember 2026.
+Versi 1.1, 20 Desember 2026. Versi 1.1 menambahkan hasil pemeriksaan tahap 2: orientasi Ka'bah dari OpenStreetMap, medan dan cakrawala dari DEM, dan posisi kamera akhir dari matchmove foto senja HD.
 
 ## Cara membaca
 
@@ -25,21 +25,21 @@ Setiap angka diberi tingkat kepastian:
 |---|---|
 | Titik nol | Titik tengah denah Ka'bah, di permukaan lantai mataf |
 | Sumbu | +X timur, +Y utara, +Z atas. Satuan meter |
-| Lokasi nyata | `21.4225 N, 39.8262 E` (B) |
-| Ketinggian lantai mataf | ±277 m dpl (B, angka kota). Diambil dari DEM di atas mataf terbuka pada tahap 2 |
+| Lokasi nyata | `21.422517 N, 39.826182 E` (A, titik tengah tapak Ka'bah di OSM, way 103914569) |
+| Ketinggian lantai mataf | ±277 m dpl (B, angka kota). DEM SRTM tidak bisa mengukurnya karena sel 30 m ikut memuat galeri (terbaca ±295 m); 277 m tetap dipakai sebagai titik nol tinggi |
 | Hasta (cubit) | **0,485 m** (C). Dipilih karena tiga hitungan cocok: 27 hasta = 13,09 m (tinggi Ka'bah kini 13,1 m), 6 hasta 10 jari = 3,11 m (pintu kini 3,10 m), 404 hasta = 196 m (panjang denah Abbasiyah) |
 
 **Orientasi Ka'bah.** Atlas memakai mata angin sederhana. Model mengikuti kenyataan:
 
 | Unsur | Atlas | Kenyataan | Kepastian |
 |---|---|---|---|
-| Sudut Hajar Aswad | Tenggara | Sudut **timur**, mengarah ±105–110° | A untuk sudut, C untuk derajat |
-| Sudut lain | – | Iraqi di utara, Syami di barat, Yamani di selatan (±190°) | A |
-| Pintu | Sisi timur | Dinding **timur laut** (NE), menghadap ±59°, dekat ujung Hajar Aswad | A untuk dinding, C untuk derajat |
-| Hijr dan mizab | Utara | Dinding **barat laut** (NW), menghadap ±329° | A untuk dinding |
-| Sumbu panjang | – | ±149°/329° (ke arah terbitnya bintang Canopus) | C ✱ |
+| Sudut Hajar Aswad | Tenggara | Sudut **timur**, mengarah **105°** dari titik tengah | A (OSM) |
+| Sudut lain | – | Iraqi di utara (8°), Syami di barat (286°), Yamani di selatan (187°) | A (OSM) |
+| Pintu | Sisi timur | Dinding **timur laut** (NE), menghadap **56,3°**, dekat ujung Hajar Aswad. Ambang 2,22 m, lebar 1,9 m (tag OSM) | A (OSM) |
+| Hijr dan mizab | Utara | Dinding **barat laut** (NW), menghadap **326°** | A (OSM) |
+| Sumbu panjang | – | **146,3°/326,3°** (arah dinding NE dan SW) | A (OSM) |
 
-Kalau dibandingkan, atlas sama dengan bangunan nyata yang diputar ±30° searah jarum jam. **Wajib dicek dengan OpenStreetMap atau foto udara di tahap 2**, sebelum layout dikunci.
+Kalau dibandingkan, atlas sama dengan bangunan nyata yang diputar ±30° searah jarum jam. **Sudah dicek ke OpenStreetMap (tahap 2):** keempat sudut Ka'bah, pintu, Hijr, dan Maqam di OSM cocok dengan BRIEF. Halaman Utsmani dan bukaan mataf kini justru menghadap kira-kira ke mata angin (diputar 9,4°), jadi Ka'bah tampak miring ±35° terhadap halaman. Angka ini dipakai di `source/lib/plan.py`.
 
 Akibatnya untuk tawaf: dilihat dari atas, jamaah bergerak berlawanan arah jarum jam. Kalau kamera di timur laut memandang ke barat daya, jamaah di depan Ka'bah bergerak dari kiri ke kanan layar.
 
@@ -86,7 +86,7 @@ Mesin era membaca tabel ini. Setiap objek menyimpan `t_in` dan `t_out` dalam det
 | SE (Hajar Aswad → Yamani) | 10,18 m | |
 | NW (Iraqi → Syami) | 9,90 m | Hijr, mizab |
 
-Denahnya bukan persegi panjang sempurna. Sudut-sudut perkiraan dari titik tengah (C), dengan x timur dan y utara: Hajar Aswad (+7,36, −2,50), Iraqi (+1,34, +7,51), Syami (−7,32, +2,72), Yamani (−1,37, −7,74). Sudut-sudut ini dihitung ulang setelah orientasi dicek ke OSM.
+Denahnya bukan persegi panjang sempurna. Sudut-sudut dari titik tengah menurut OSM (A), dengan x timur dan y utara: Hajar Aswad (+7,50, −2,05), Iraqi (+1,03, +7,64), Syami (−7,54, +2,22), Yamani (−0,91, −7,76). Panjang dinding di OSM: NE 11,65 m, SW 11,99 m, SE 10,16 m, NW 10,14 m. Tiga yang pertama cocok dengan tabel di atas dalam 5 cm; dinding NW lebih panjang 24 cm. Model memakai sudut OSM (`source/lib/coords.py`).
 
 Kaki marmer miring (*syadzarwan*) adalah benda terpisah di tiga sisi; sisi Hijr tidak memilikinya. Tinggi 25–50 cm, lebar 40–90 cm, dengan cincin kuningan untuk mengikat kiswah (B ✱).
 
@@ -232,7 +232,7 @@ Satu jalur kontinu, tanpa potongan. Usulan ini diturunkan dari atlas dan cuplika
 **Membaca foto senja HD** (`refs/img/senja_acuan_pengguna_hd.jpg`, 2000×1498, tanpa data GPS, waktu, atau lensa):
 - Mas'a tampak sebagai deret lengkung lurus yang memanjang dari kiri atas (ujung Safa, dekat istana di Abu Qubais) ke kanan bawah (ujung Marwah). Bukit batu Abu Qubais dan Khandama ada di kiri bawah, gedung perluasan utara di kanan, dan menara kembar Jabal Omar di kanan atas.
 - Dari Menara Jam terlihat dua muka: muka kanan hampir lurus menghadap kamera, muka kiri sangat miring. Kalau muka jam menghadap mata angin, muka kanan adalah muka utara.
-- Kesimpulan sementara (C): kamera berada di **utara–timur laut sampai timur laut** Ka'bah (bearing ±20–45°) dan memandang ke **selatan–barat daya sampai barat daya** (±200–225°). Ka'bah terlihat ±24° di bawah garis mendatar kamera. Jarak miringnya ±1,3–2 km.
+- **Hasil matchmove tahap 2** (`tools/matchmove_senja.py`, 10 titik: Ka'bah, bulan sabit dan muka jam Menara Jam, 7 puncak menara masjid dari OSM; galat rata-rata 10 px pada gambar 2000 px): kamera di **(807, 1283, 777)**, yaitu bearing **32°** dari Ka'bah, jarak datar **1.516 m**, tinggi **777 m** di atas mataf. Arah pandang **213°**, menunduk **20,9°**, roll 0,5°, lensa setara **26 mm** (sensor 36 mm). Dalam 16:9 lebar bidang pandang dipertahankan; atas dan bawah foto terpotong.
 - Matahari 20 Desember terbenam di azimut ±245°, yaitu 20–45° di kanan pusat bingkai. Ini cocok dengan sisa jingga di kanan atas.
 - Foto ini juga memperlihatkan derek dan bagian yang masih dibangun di sisi utara. Bagian itu tidak disalin; film memakai keadaan selesai.
 
@@ -263,7 +263,7 @@ Angka pastinya (posisi, tinggi, lensa, tanggal) dicari dengan matchmove di tahap
 | 64 | Plaza | 250 m | 450 m | 35 mm | |
 | 67 | Bukit dan kota | 500 m | 900 m | 35 mm | |
 | 69,8 | Menara mendominasi | 750 m | 1.300 m | 35 mm | |
-| 71 → 80 | Senja | ±900 m | ±1.800 m | dari matchmove | Gerak melambat sampai hampir diam pada 77–80 dtk |
+| 71 → 80 | Senja | 777 m | 1.516 m | 26 mm (matchmove) | Gerak melambat sampai hampir diam pada 77–80 dtk |
 
 **Ukuran satu piksel di 4K** (sensor 36 mm, lebar 3840 px). Detail yang lebih kecil dari ±2 piksel tidak perlu dimodelkan.
 
@@ -300,7 +300,7 @@ Angka di bawah dihitung dengan algoritme NOAA ([`tools/sun.py`](../tools/sun.py)
 Matahari terbit 06:54 dan terbenam 17:44. Akhir film jatuh di senja sipil, dengan matahari 3–4° di bawah cakrawala: langit belum hitam, jingga tertahan, lampu kota menyala.
 
 **Pemeriksaan di tahap 2:**
-- Apakah matahari pukul 08:15 sudah melewati punggung bukit timur (Abu Qubais dan Khandama, ±15–27° di atas cakrawala dari mataf)? Hitung dari DEM. Kalau belum, mulai film lebih siang, atau terima pelataran yang masih teduh dengan cahaya tepi di atap rumah.
+- **Matahari pukul 08:15 sudah melewati punggung bukit (dicek dari DEM).** Dari mataf, cakrawala ke arah matahari pagi (azimut 124–139°) hanya setinggi 10–11,5°, sedangkan matahari 15,8°. Puncak Abu Qubais (370 m dpl, 320 m di timur) setinggi ±16°, tapi ada di azimut 89°, bukan di arah matahari. Jadi pelataran sudah terang sejak detik 0. Puncak lain dari DEM: Khandama 544 m (1,5 km, azimut 99°), Hindi/Qu'ayqi'an 371 m (930 m, 325°), Bulbul 349 m (400 m, 228°), Jabal al-Nour 776 m (5 km, 70°).
 - Saat babak 5–6, matahari ada di depan-kiri kamera timur laut. Periksa silau dan cahaya dari belakang objek; bila perlu, kamera bergeser ke timur atau tenggara.
 
 **Haze:** belum diriset. Usulan: pagi dan siang bening dengan sedikit debu; sore makin keruh; senja dengan lapisan bukit biru kelabu yang memudar ke cakrawala, sesuai arahan atlas.
@@ -394,7 +394,7 @@ Agen builder dan agen reviewer selalu terpisah.
 |---|---|---|---|
 | Elevasi ±30 m, permukaan tahun 2000 | AWS Terrain Tiles (SRTM, Februari 2000; Bulbul masih ada, Jabal Omar belum rata) | Bisa diunduh dari sesi ini | Domain publik / atribusi |
 | Elevasi ±30 m, permukaan 2011–15 dengan bangunan | Copernicus GLO-30 (AWS) | Bisa diunduh | Lisensi Copernicus, bebas |
-| Tapak bangunan, jalan, tinggi | OpenStreetMap (Overpass) | **Diblokir. Izin akses diminta di awal tahap 2** | ODbL, atribusi "© OpenStreetMap contributors" |
+| Tapak bangunan, jalan, tinggi | OpenStreetMap (Overpass dan API utama) | Sudah diunduh (`source/data/fetch_osm.py`). Cakupan bangunan tipis: ±2.600 bangunan dalam 3 km, ±900 bertinggi | ODbL, atribusi "© OpenStreetMap contributors" |
 | Tapak tambahan | Microsoft Building Footprints, Overture | Cadangan | ODbL |
 | Foto acuan | `refs/` | Ada | Lihat `refs/README.md` |
 
@@ -402,9 +402,9 @@ Agen builder dan agen reviewer selalu terpisah.
 
 | # | Hal | Dibutuhkan di | Cara memeriksa |
 |---|---|---|---|
-| 1 | Orientasi Ka'bah (±59° untuk dinding pintu) | Tahap 2 | Tapak Ka'bah di OSM atau foto udara |
-| 2 | Ketinggian lantai mataf, profil punggung bukit timur | Tahap 2 | DEM |
-| 3 | Posisi kamera akhir dan lensa | Tahap 2–3 | Matchmove foto senja HD (`lens.py`, `pick.py`) terhadap model kotak abu-abu: Menara Jam 601 m, mataf, Mas'a, menara Jabal Omar |
+| 1 | ~~Orientasi Ka'bah~~ **Selesai:** dinding pintu menghadap 56,3° (OSM) | Tahap 2 | – |
+| 2 | Ketinggian lantai mataf (DEM tidak bisa, tetap 277 m); ~~profil punggung bukit timur~~ **selesai** | Tahap 2 | Ketinggian mataf: sumber resmi |
+| 3 | ~~Posisi kamera akhir dan lensa~~ **Selesai (galat 10 px):** dicek lagi terhadap render kotak abu-abu Menara Jam dan mataf di tahap 3 | Tahap 2–3 | – |
 | 4 | Tinggi Ka'bah 13,1 atau 14 m; tinggi Hajar Aswad | Gelombang 1 | Saudipedia, situs resmi Dua Masjid Suci |
 | 5 | Ukuran kiswah dan sabuk; cara kiswah diikat | Gelombang 1 | Saudipedia "Al-Kaaba's Kiswa", Arab News |
 | 6 | Bangunan Zamzam dan Maqam masa Utsmani; tiang lampu | Gelombang 2 | Saudipedia, Burton, Snouck Hurgronje, foto 1880 |
