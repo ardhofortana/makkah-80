@@ -41,7 +41,7 @@ BEATS = [
     (22.0, P(60, 260, 150),    (0, 0, 0),          35),   # ruang baru (Abbasiyah)
     (25.5, P(70, 110, 45),     (-10, -10, 4),      35),   # deret lengkung
     (28.7, P(58, 45, 15),      (0, 0, 7.0),        50),   # kain hitam, depan dinding pintu
-    (31.0, P(80, 60, 4),       (0, 0, 9),          27),   # rendah di halaman, naik sambil berbelok
+    (31.0, P(80, 52, 4),       (0, 0, 9),          27),   # rendah di halaman, naik sambil berbelok (melintas serambi timur ±13,6 m)
     (34.0, P(95, 150, 55),     (0, 0, 0),          35),   # kubah terbaca
     (39.5, P(80, 260, 130),    (0, 0, 0),          35),   # batas serambi utuh
     (42.0, P(55, 250, 150),    (0, 0, 6),          35),   # sudut tinggi di atas permukiman (Ka'bah tak tertutup)
