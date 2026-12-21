@@ -53,6 +53,15 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
     ch = read_exr(f'{d}/beauty_{f:04d}.exr')
     c = chan(ch, 'Combined'); al = chan(ch, 'Denoising Albedo'); nr = chan(ch, 'Denoising Normal')
     mist = chan(ch, 'Mist')[..., 0]
+    # Sinar kamera yang terhambur atau diredam volume (debu physika) tidak menulis mist: debu terbaca 20 km atau
+    # langit. 'Denoising Depth' menyimpan jarak interaksi pertama dan sama dengan mist di permukaan. Langit tidak
+    # tersentuh: dd = 0 atau jauh lebih besar dari mist.
+    try:
+        dd = chan(ch, 'Denoising Depth')[..., 0]
+        vol = (dd > 0) & (mist * cam['mist'] > dd * 1.02 + 1.0)
+        mist = np.where(vol, dd / cam['mist'], mist).astype(np.float32)
+    except KeyError:
+        pass
     try: em = chan(ch, 'Emission')
     except KeyError: em = np.zeros_like(c)
     del ch
