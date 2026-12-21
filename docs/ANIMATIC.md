@@ -34,7 +34,7 @@ Data yang diunduh (`cache/`, tidak masuk repo): DEM SRTM 2000 dari AWS Terrain T
 | `crowd` | Jamaah sesuai tabel atlas (387 → 32.000) lewat Geometry Nodes: tawaf berlawanan jarum jam di luar Hijr, pelataran, sai, galeri | 0–80 |
 | `pigeons` | 7 kawanan, 67 ekor sesuai jadwal atlas, kepak 8,6 Hz, pengikut tertinggal 0,33–0,38 dtk | sesuai jadwal |
 
-Medan: DEM dengan tapak Haram kini rata; bukit Bulbul turun 63–65 dan Jabal Omar 66–69,5. Matahari 20 Desember 08:15 → 18:00. Kamera: satu jalur kontinu (`source/lib/camera.py`), akhir berangkat dari matchmove foto senja HD lalu didongakkan supaya langit lebih lapang.
+Medan: DEM dengan tapak Haram kini rata; bukit Bulbul turun 63–65 dan Jabal Omar 66–69,5. Matahari 20 Desember 08:15 → 18:00 (sejak tahap 4 film dimulai 06:58, saat matahari terbit; lihat BRIEF 11). Kamera: satu jalur kontinu (`source/lib/camera.py`), akhir berangkat dari matchmove foto senja HD lalu didongakkan supaya langit lebih lapang.
 
 ## Versi
 

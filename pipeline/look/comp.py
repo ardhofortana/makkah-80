@@ -57,15 +57,38 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
     except KeyError: em = np.zeros_like(c)
     del ch
     t0 = time.time()
-    x = (dn or OIDN()).beauty(np.minimum(c, 80), np.clip(al, 0, 1), nr)
+    x = np.minimum(c, 80); del c
     h, w = mist.shape
-    dist = mist * cam['mist']
-    sky_mask = np.clip((mist - 0.6) / 0.399, 0, 1); sky_mask = sky_mask * sky_mask * (3 - 2 * sky_mask)
+    # Piksel tepi siluet (anti-aliasing) berisi campuran langit dan benda. Bila langit diredupkan dengan mengalikan
+    # piksel campuran, warna benda ikut teredam salah dan sisa langit terang tertinggal: garis terang di punggung bukit
+    # dan tepi atap. Piksel dalam 2 px dari langit murni mendapat cakupan langit (mist - min5)/(1 - min5). Bagian
+    # langit piksel (cakupan x radiance langit murni terdekat) diolah dengan mengurangkan selisihnya, tanpa membagi,
+    # supaya galat cakupan kecil tidak menjadi bintik. Langkah ini dikerjakan SEBELUM OIDN: pada render mentah, warna
+    # dan mist tepi tercampur dengan filter piksel yang sama, sedangkan OIDN mengubah profil warna tepi.
+    # Jarak haze piksel tepi = benda terdekat di sekitarnya (min 5x5).
+    pure = mist >= 0.999
+    ramp = np.clip((mist - 0.6) / 0.399, 0, 1); ramp = ramp * ramp * (3 - 2 * ramp)
+    mn5 = ni.minimum_filter(mist, size=5)
+    edge = (ni.maximum_filter(mist, size=5) >= 0.999) & ~pure
+    cov = np.clip((mist - mn5) / np.maximum(1 - mn5, 1e-3), 0, 1)
+    sky_mask = np.where(pure, 1.0, np.where(edge, np.maximum(cov, ramp), ramp)).astype(np.float32)
+    dist = np.where(pure, mist, np.where(edge, mn5, mist)) * cam['mist']
     P_sky, P_haze, P_grade = look('sky', t), look('haze', t), look('grade', t)
     dirs = rays(cam, w, h)
-    x = x * (1 - sky_mask[..., None] * (1 - P_sky.get('sky_gain', 1.0)))       # langit Blender terlalu terang di siang hari
+    if pure.any() and not pure.all():
+        iy, ix = ni.distance_transform_edt(~pure, return_indices=True)[1]
+        xs = x[iy, ix]                                                 # radiance langit murni terdekat
+        del iy, ix
+    else:
+        xs = x
     tw = skylib.twilight(dirs, cam['sun_alt'], cam['sun_az'], P_sky)
-    x = x * (1 - sky_mask[..., None] * P_sky.get('replace', 0.0) * float(tw.max() > 0)) + tw * sky_mask[..., None]
+    k = P_sky.get('sky_gain', 1.0)                                     # langit Blender terlalu terang di siang hari
+    if tw.max() > 0:
+        k *= 1 - P_sky.get('replace', 0.0)
+    m = sky_mask[..., None]
+    x = np.maximum(x - m * xs * (1 - k), 0) + m * tw
+    del xs
+    x = (dn or OIDN()).beauty(x, np.clip(al, 0, 1), nr)
     x = skylib.horizon_fill(x, dirs, sky_mask, P_sky)                 # pita langit di bawah 0° (medan berakhir 9 km)
     Tp = np.ones_like(dist)
     if not nohaze:

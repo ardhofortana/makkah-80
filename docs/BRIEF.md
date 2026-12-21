@@ -287,8 +287,9 @@ Angka di bawah dihitung dengan algoritme NOAA ([`tools/sun.py`](../tools/sun.py)
 
 | Detik | Jam | Tinggi | Azimut |
 |---|---|---|---|
-| 0 | 08:15 | 15,8° | 124° |
-| 10 | 08:50 | 22,4° | 129° |
+| 0 | 06:58 | 0,6° | 115° |
+| 7,3 | 07:40 | 8,9° | 120° |
+| 10 | 08:10 | 14,9° | 123° |
 | 20 | 09:50 | 32,5° | 139° |
 | 30 | 11:00 | 41,3° | 156° |
 | 40 | 12:20 | 45,2° | 181° |
@@ -299,10 +300,10 @@ Angka di bawah dihitung dengan algoritme NOAA ([`tools/sun.py`](../tools/sun.py)
 | 78,5 | 17:52 | −2,7° | 246° |
 | 80 | 18:00 | −4,4° | 247° |
 
-Matahari terbit 06:54 dan terbenam 17:44. Akhir film jatuh di senja sipil, dengan matahari 3–4° di bawah cakrawala: langit belum hitam, jingga tertahan, lampu kota menyala.
+Matahari terbit 06:54 dan terbenam 17:44. **Film dimulai saat matahari baru terbit** (keputusan pengguna, 21 Desember): detik 0 pukul 06:58, lalu jam dipercepat sampai 08:10 di detik 10 dan kembali ke jadwal lama dari detik 20. Akhir film jatuh di senja sipil, dengan matahari 3–4° di bawah cakrawala: langit belum hitam, jingga tertahan, lampu kota menyala.
 
 **Pemeriksaan di tahap 2:**
-- **Matahari pukul 08:15 sudah melewati punggung bukit (dicek dari DEM).** Dari mataf, cakrawala ke arah matahari pagi (azimut 124–139°) hanya setinggi 10–11,5°, sedangkan matahari 15,8°. Puncak Abu Qubais (370 m dpl, 320 m di timur) setinggi ±16°, tapi ada di azimut 89°, bukan di arah matahari. Jadi pelataran sudah terang sejak detik 0. Puncak lain dari DEM: Khandama 544 m (1,5 km, azimut 99°), Hindi/Qu'ayqi'an 371 m (930 m, 325°), Bulbul 349 m (400 m, 228°), Jabal al-Nour 776 m (5 km, 70°).
+- **Sinar pertama di Ka'bah sekitar detik 7,3 (dicek dari DEM).** Dari mataf, cakrawala ke arah matahari terbit (azimut 115–120°) setinggi 10,1° turun ke 8,8°, sedangkan matahari baru melewatinya pukul ±07:40. Jadi detik 0–7 pelataran ada dalam bayangan bukit timur dan diterangi langit saja, sementara puncak bukit barat dan atap tinggi kena cahaya lebih dulu. Sinar langsung pertama menyentuh Ka'bah saat kain putih turun (detik 7–9), dan runtuhan berdebu di detik 8,0–8,4 kena cahaya rendah dari timur-tenggara. Puncak Abu Qubais (370 m dpl, 320 m di timur) setinggi ±16°, tapi ada di azimut 89°, bukan di arah matahari. Puncak lain dari DEM: Khandama 544 m (1,5 km, azimut 99°), Hindi/Qu'ayqi'an 371 m (930 m, 325°), Bulbul 349 m (400 m, 228°), Jabal al-Nour 776 m (5 km, 70°).
 - Saat babak 5–6, matahari ada di depan-kiri kamera timur laut. Periksa silau dan cahaya dari belakang objek; bila perlu, kamera bergeser ke timur atau tenggara.
 
 **Haze:** belum diriset. Usulan: pagi dan siang bening dengan sedikit debu; sore makin keruh; senja dengan lapisan bukit biru kelabu yang memudar ke cakrawala, sesuai arahan atlas.

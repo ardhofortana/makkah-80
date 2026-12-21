@@ -5,7 +5,9 @@ from sun import sunpos, local   # tools/sun.py (NOAA)
 
 DATE = dt.date(2026, 12, 20)
 # detik film -> jam lokal (menit sejak tengah malam), interpolasi linear
-CLOCK = [(0, 8*60+15), (10, 8*60+50), (20, 9*60+50), (30, 11*60), (40, 12*60+20), (50, 13*60+50),
+# dtk 0 = matahari terbit 06:58; bukit timur menahan sinar sampai +-07:40, jadi cahaya langsung pertama menyentuh
+# Ka'bah sekitar dtk 7,3, saat kain putih turun (tools/sun.py + medan cache/terrain_scene.npz)
+CLOCK = [(0, 6*60+58), (8, 7*60+44), (10, 8*60+10), (20, 9*60+50), (30, 11*60), (40, 12*60+20), (50, 13*60+50),
          (60, 15*60+20), (70, 16*60+45), (75, 17*60+30), (78.5, 17*60+52), (80, 18*60)]
 
 def clock(t):
