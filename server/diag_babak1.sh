@@ -10,6 +10,9 @@ git pull --ff-only -q || true
 D="$WORK/diag"; rm -rf "$D"; mkdir -p "$D"
 echo "== 1. Log rakit"
 grep '^\[physika' "$WORK/babak1/log/build.log" | tail -12
+echo "== 1b. Waktu beauty per frame (debu = +-2,5x lebih lambat) dan memori GPU"
+grep -oE '^\[pass\] beauty f0(1[5-9][0-9]|2[0-4][0-9]) t=[0-9.]+ [0-9]+ dtk' "$WORK/babak1/log/beauty.log" | awk 'NR%6==1'
+sort -t, -k1 -n "$WORK/babak1/log/gpu.csv" 2>/dev/null | tail -1 | sed 's/^/memori GPU maks (MiB), util: /'
 echo "== 2. Isi adegan"
 "$BLENDER" -b cache/babak1.blend --python tools/diag_physika.py 2>&1 | grep '^\[diag\]'
 echo "== 3. dtk 9,0 dirender sendiri (960 px)"
