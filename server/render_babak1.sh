@@ -11,6 +11,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"; cd "$REPO"
 OUT="$WORK/babak1"; LOG="$OUT/log"; mkdir -p "$OUT" "$LOG"
 W=${W:-3840}; SPP=${SPP:-256}; NW=${NW:-2}; RANGE=${RANGE:-1-241}
 export PHYSIKA_FX_QUALITY=${PHYSIKA_FX_QUALITY:-final}
+export PHYSIKA_FX_STRICT=${PHYSIKA_FX_STRICT:-1}   # bake gagal = berhenti, jangan render 241 frame tanpa runtuhan
 REP="$OUT/laporan.txt"
 say() { echo; echo "== $(date -u '+%H:%M') $*"; }
 note() { echo "$*" | tee -a "$REP"; }
