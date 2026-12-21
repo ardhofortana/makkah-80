@@ -64,6 +64,8 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
         pass
     try: em = chan(ch, 'Emission')
     except KeyError: em = np.zeros_like(c)
+    try: zp = chan(ch, 'Depth')[..., 0]
+    except KeyError: zp = None
     del ch
     t0 = time.time()
     x = np.minimum(c, 80); del c
@@ -74,29 +76,76 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
     # langit piksel (cakupan x radiance langit murni terdekat) diolah dengan mengurangkan selisihnya, tanpa membagi,
     # supaya galat cakupan kecil tidak menjadi bintik. Langkah ini dikerjakan SEBELUM OIDN: pada render mentah, warna
     # dan mist tepi tercampur dengan filter piksel yang sama, sedangkan OIDN mengubah profil warna tepi.
-    # Jarak haze piksel tepi = benda terdekat di sekitarnya (min 5x5).
+    # Pita campuran bisa jauh lebih lebar dari anti-aliasing: bukit di latar yang buram oleh depth of field (fokus di
+    # Ka'bah) atau blur gerak memberi pita +-12 px di 4K (3 px di 960 px). Jarak benda penutup diambil dari pass Depth
+    # (satu sampel per piksel: benda atau langit; diubah ke jarak sepanjang sinar), dari piksel bersampel benda terdekat
+    # bila sampel piksel itu langit; cakupan langit = (mist - penutup) / (1 - penutup) di seluruh pita dekat langit.
+    # Tanpa pass Depth: jendela 5x5 seperti sebelumnya. Jarak haze piksel pita: campuran log benda penutup dan langit.
     pure = mist >= 0.999
     ramp = np.clip((mist - 0.6) / 0.399, 0, 1); ramp = ramp * ramp * (3 - 2 * ramp)
-    mn5 = ni.minimum_filter(mist, size=5)
-    edge = (ni.maximum_filter(mist, size=5) >= 0.999) & ~pure
-    cov = np.clip((mist - mn5) / np.maximum(1 - mn5, 1e-3), 0, 1)
-    sky_mask = np.where(pure, 1.0, np.where(edge, np.maximum(cov, ramp), ramp)).astype(np.float32)
-    dist = np.where(pure, mist, np.where(edge, mn5, mist)) * cam['mist']
+    if zp is not None and pure.any() and not pure.all():
+        fl = cam['lens'] / cam['sensor']
+        xx = ((np.arange(w) + .5) / w - .5) / fl; yy = (.5 - (np.arange(h) + .5) / h) / fl * h / w
+        sec = np.sqrt(1 + xx[None, :] ** 2 + yy[:, None] ** 2).astype(np.float32)
+        zsky = zp >= 1e9
+        fin = ~zsky & ~pure
+        occ = np.where(fin, zp * sec / cam['mist'], 1.0).astype(np.float32); del sec
+        # hanya piksel yang punya sampel langit di dekatnya: campuran dua benda (tepi atap Ka'bah di depan bukit) juga
+        # memberi mist di antara keduanya, tetapi tanpa satu pun sampel langit
+        near_sky = ni.maximum_filter(zsky | pure, size=2 * max(1, round(w / 640)) + 1) & ~pure
+        q = near_sky & ~fin
+        if fin.any() and q.any():
+            # sampel piksel ini langit: benda TERJAUH yang mungkin (jarak <= mist piksel ini) di jendela sekitarnya;
+            # bila tidak ada, benda bersampel terdekat
+            dpx, (iy, ix) = ni.distance_transform_edt(~fin, return_indices=True)
+            qy, qx = np.nonzero(q)
+            fb = np.where(dpx[qy, qx] <= max(2.0, w / 160), occ[iy[qy, qx], ix[qy, qx]], 1.0); del dpx, iy, ix
+            r = max(1, round(w / 1280))
+            oy, ox = np.mgrid[-r:r + 1, -r:r + 1]
+            ny = np.clip(qy[:, None] + oy.ravel(), 0, h - 1); nx = np.clip(qx[:, None] + ox.ravel(), 0, w - 1)
+            cand = np.where(fin[ny, nx] & (occ[ny, nx] <= mist[qy, qx][:, None] + 1e-4), occ[ny, nx], -1.0)
+            best = cand.max(1); del ny, nx, cand
+            occ[qy, qx] = np.where(best >= 0, best, fb); del fb, best
+        occ = np.minimum(occ, mist)
+        cov = np.clip((mist - occ) / np.maximum(1 - occ, 1e-3), 0, 1)
+        cov = np.where(near_sky, np.clip((cov - 0.02) / 0.98, 0, 1), 0.0)
+        # tidak lebih dari bagian sampel langit di sekitarnya (pita blur mulus: keduanya hampir sama; campuran tepi atap +
+        # bukit dengan satu-dua sampel langit di dekatnya tidak menjadi bintik gelap)
+        rs = 2 * max(1, round(w / 640)) + 1
+        cov = np.minimum(cov, ni.uniform_filter((zsky | pure).astype(np.float32), size=rs) * 1.5 + 0.05)
+        sky_mask = np.where(pure, 1.0, np.maximum(cov, ramp)).astype(np.float32)
+        # jarak haze piksel pita: campuran log antara benda penutup dan langit menurut cakupan (haze ~ 1 - e^(-sd),
+        # jadi interpolasi log mendekati campuran linear kedua bagian); tanpa ini bagian langit di pita kurang haze
+        dh = np.maximum(occ, 1e-5) * cam['mist']
+        dist = np.where(pure, mist * cam['mist'],
+                        np.where(cov > 0, np.exp((1 - cov) * np.log(dh) + cov * np.log(cam['mist'])), mist * cam['mist']))
+        del occ, fin, near_sky, zsky, q, dh
+    else:
+        mn5 = ni.minimum_filter(mist, size=5)
+        edge = (ni.maximum_filter(mist, size=5) >= 0.999) & ~pure
+        cov = np.clip((mist - mn5) / np.maximum(1 - mn5, 1e-3), 0, 1)
+        sky_mask = np.where(pure, 1.0, np.where(edge, np.maximum(cov, ramp), ramp)).astype(np.float32)
+        dist = np.where(pure, mist, np.where(edge, mn5, mist)) * cam['mist']
+    del zp
     P_sky, P_haze, P_grade = look('sky', t), look('haze', t), look('grade', t)
     dirs = rays(cam, w, h)
     if pure.any() and not pure.all():
         iy, ix = ni.distance_transform_edt(~pure, return_indices=True)[1]
         xs = x[iy, ix]                                                 # radiance langit murni terdekat
+        als = al[iy, ix]
         del iy, ix
     else:
-        xs = x
+        xs = x; als = al
     tw = skylib.twilight(dirs, cam['sun_alt'], cam['sun_az'], P_sky)
     k = P_sky.get('sky_gain', 1.0)                                     # langit Blender terlalu terang di siang hari
     if tw.max() > 0:
         k *= 1 - P_sky.get('replace', 0.0)
     m = sky_mask[..., None]
     x = np.maximum(x - m * xs * (1 - k), 0) + m * tw
-    del xs
+    # pass albedo Cycles untuk latar = radiance langit render: ikut diganti, supaya panduan OIDN cocok dengan langit
+    # baru (tanpa ini pita tepi siluet yang lebar menjadi kekuningan)
+    al = np.maximum(al - m * als * (1 - k), 0) + m * tw
+    del xs, als
     x = (dn or OIDN()).beauty(x, np.clip(al, 0, 1), nr)
     x = skylib.horizon_fill(x, dirs, sky_mask, P_sky)                 # pita langit di bawah 0° (medan berakhir 9 km)
     Tp = np.ones_like(dist)

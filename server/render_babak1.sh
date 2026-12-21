@@ -3,13 +3,13 @@
 #   bash ~/makkah/makkah-80/server/render_babak1.sh                  # semua 241 frame, lalu video
 #   RANGE=193-216 bash ~/makkah/makkah-80/server/render_babak1.sh    # sebagian frame saja (uji), tanpa video
 # Bisa diulang atau dilanjutkan: frame yang sudah dirender atau dikomposit dilewati.
-# Pilihan: W (3840), SPP (256), NW (2 worker komposit), PHYSIKA_FX_QUALITY (final), REBUILD=1 (rakit ulang adegan).
+# Pilihan: W (3840), SPP (256), NW (3 worker komposit), PHYSIKA_FX_QUALITY (final), REBUILD=1 (rakit ulang adegan).
 # Hasil: ~/makkah/babak1/comp/comp_FFFF.png (16 bit), babak1_4k.mp4, babak1_1080p.mp4, laporan.txt.
 set -euo pipefail
 . "$HOME/makkah/env.sh"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"; cd "$REPO"
 OUT="$WORK/babak1"; LOG="$OUT/log"; mkdir -p "$OUT" "$LOG"
-W=${W:-3840}; SPP=${SPP:-256}; NW=${NW:-2}; RANGE=${RANGE:-1-241}
+W=${W:-3840}; SPP=${SPP:-256}; NW=${NW:-3}; RANGE=${RANGE:-1-241}
 export PHYSIKA_FX_QUALITY=${PHYSIKA_FX_QUALITY:-final}
 export PHYSIKA_FX_STRICT=${PHYSIKA_FX_STRICT:-1}   # bake gagal = berhenti, jangan render 241 frame tanpa runtuhan
 REP="$OUT/laporan.txt"
