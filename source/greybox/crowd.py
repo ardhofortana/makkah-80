@@ -207,6 +207,25 @@ def hide_rects(fp):
     return out
 
 
+T_PUING_HABIS = 11.2      # puing rumah physika babak 1 tenggelam habis pada dtk 11,12 (detail.physika_fx)
+PUING_M = 1.2             # puing melorot keluar dari tapak rumah
+
+
+def physika_rects():
+    """Rumah yang runtuh di babak 1 (objek berlabel physika='runtuh_debu', dari modul early) sebagai persegi
+    tersembunyi untuk jamaah: dari awal film sampai puingnya habis, tapak lokal + PUING_M."""
+    out = []
+    for o in sorted((o for o in bpy.data.objects if o.get('physika') == 'runtuh_debu'), key=lambda o: o.name):
+        xs = [c[0] for c in o.bound_box]; ys = [c[1] for c in o.bound_box]
+        mw = o.matrix_world
+        cen = mw @ __import__('mathutils').Vector(((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, 0.0))
+        ax = mw.to_3x3().col[0]; sx = ax.length; sy = mw.to_3x3().col[1].length
+        ang = math.atan2(ax.y, ax.x)
+        out.append((o.name, float(cen.x), float(cen.y), ang, (max(xs) - min(xs)) / 2 * sx + PUING_M,
+                    (max(ys) - min(ys)) / 2 * sy + PUING_M, -1.0, T_PUING_HABIS))
+    return out
+
+
 def _hidden(x, y, t, rects, m=HIDE_M):
     """Replika numpy penyembunyian tapak di node group (titik di z < 3 m)."""
     h = np.zeros(np.shape(x), bool)
@@ -596,9 +615,10 @@ def early_epochs():
     """Halaman sebelum masjid Abbasiyah selesai (fungsi x, y -> bool), untuk lajur radial PATHS (dtk 0-26)."""
     P = plan
     court = lambda d, ins=1.0: (lambda x, y: _ellm(x, y, d['rx'] - ins, d['ry'] - ins) <= 1.0)
-    return [(0.0, P.UMAR_638['t'], court(P.COURT_630)),
-            (P.UMAR_638['t'], P.UTSMAN_646['t'], court(P.UMAR_638, 1.3)),
-            (P.UTSMAN_646['t'], P.ZUBAIR_684['t'], court(P.UTSMAN_646, 1.3)),
+    # halaman Umar/Utsman baru dimasuki jamaah setelah puing rumah physika habis (dtk 11,2); sebelumnya puing dan debu
+    t_umar = max(P.UTSMAN_646['t'], T_PUING_HABIS)
+    return [(0.0, t_umar, court(P.COURT_630)),
+            (t_umar, P.ZUBAIR_684['t'], court(P.UTSMAN_646, 1.3)),
             (P.ZUBAIR_684['t'], P.WALID_709['t'], court(P.ZUBAIR_684, 1.3)),
             (P.WALID_709['t'], P.ABBASID['t_mansur'] + 1.0, court(P.WALID_709, 1.3)),
             (P.ABBASID['t_mansur'] + 1.0, T_GATE_A, lambda x, y: _rect(x, y, P.OUTER, 1.8))]
@@ -1371,7 +1391,8 @@ def build(scene):
     t0 = time.time()
     coll = geo.coll(NAME)
     rng = np.random.default_rng(SEED)
-    fp = footprints(); rects = hide_rects(fp)
+    fp = footprints(); rects = hide_rects(fp) + physika_rects()
+    print(f'[crowd] rumah runtuh disembunyikan dari jamaah: {len(rects) - len(hide_rects(fp))}', flush=True)
     B = boundary_table(); F = Field(B, fp)
     cam = lambda t: camera.at(t)[0]
     tw = tawaf(rng, F, cam, rects)
