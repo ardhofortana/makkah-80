@@ -59,7 +59,7 @@ uji() {   # uji <nama> <times>
   local peak; peak=$(sort -n "$vram" | tail -1)
   note ""
   note "[$nama] dtk $times, $((SECONDS-t0)) dtk total, keluar $rc"
-  note "  perangkat: $(grep -m1 -oE 'perangkat: .*' "$LOG/$nama.log" || echo '?')"
+  note "  $(grep -m1 -oE 'perangkat: .*' "$LOG/$nama.log" || echo 'perangkat: ?')"
   note "  memori GPU puncak: ${peak:-?} MiB"
   grep -E '^\[pass\] (sunmap|beauty) f[0-9]+' "$LOG/$nama.log" | sed 's/^/  /' | tee -a "$REP" >/dev/null || true
   grep -E '^\[comp\] f[0-9]+ ' "$LOG/$nama.log" | sed 's/^/  /' | tee -a "$REP" >/dev/null || true

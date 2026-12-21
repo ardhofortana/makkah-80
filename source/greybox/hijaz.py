@@ -827,7 +827,8 @@ def schedule(lots, rng, cap_t):
         ul, vl = plan.to_local(x, y)
         if plan.OUTER['u1'] - 3.0 < ul < plan.OUTER['u1'] + 40.0 and plan.OUTER['v0'] - 10.0 < vl < plan.OUTER['v1'] + 10.0:
             L['n_tall'] = min(L['n_tall'], 3)     # sisi Mas'a: toko dan rumah rendah, muka timur & 4 pintunya terbaca
-        L['mat_low'] = rng.choices(('stone_dark', 'mud', 'plaster'), (0.55, 0.35, 0.10) if t_in < 15 else (0.45, 0.2, 0.35))[0]
+        # rumah yang sudah berdiri sebelum dtk 15 tanpa plester kapur (BRIEF 7: kapur baru abad ke-10); satu random() per pilihan, tata letak tetap
+        L['mat_low'] = rng.choices(('stone_dark', 'mud', 'plaster'), (0.6, 0.4, 0.0) if t_in < 15 else (0.45, 0.2, 0.35))[0]
         L['mat_tall'] = 'plaster' if rng.random() < 0.6 else 'stone_dark'
         L['roof'] = rng.random() < 0.3
         L['low'] = L['tall'] = None

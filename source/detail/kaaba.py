@@ -533,18 +533,22 @@ def zubair_body(coll):
     return ob
 
 
-def hijr_mesh(name, coll, mat, z_side=1.02, h=1.3):
+def hijr_mesh(name, coll, mat, z_side=1.02, h=1.3, flat=False):
     """Dinding Hijr sebagai sapuan penampang (sisi tegak, puncak membulat) di sepanjang garis tengah huruf U.
     Tapak = cincin OSM 315911894 (dihaluskan), sama dengan kotak abu-abu."""
     pts = osm.way_xy(315911894)[:-1]
     inner, outer = pts[:11], pts[11:][::-1]           # lengkung dalam (dekat Ka'bah) dan luar, dari ujung timur
     N = 64
     A, B = _resample(inner, N), _resample(outer, N)
-    prof = [(0.0, 0.0), (0.0, z_side)]
-    for k in range(1, 8):
-        th = math.pi * k / 8
-        prof.append((0.5 - 0.5 * math.cos(th), z_side + (h - z_side) * math.sin(th)))
-    prof += [(1.0, z_side), (1.0, 0.0)]
+    if flat:   # dinding batu awal: sisi tegak, puncak datar dengan tepi sedikit dipangkas
+        c = 0.06
+        prof = [(0.0, 0.0), (0.0, h - c), (c, h), (1.0 - c, h), (1.0, h - c), (1.0, 0.0)]
+    else:      # marmer: puncak membulat
+        prof = [(0.0, 0.0), (0.0, z_side)]
+        for k in range(1, 8):
+            th = math.pi * k / 8
+            prof.append((0.5 - 0.5 * math.cos(th), z_side + (h - z_side) * math.sin(th)))
+        prof += [(1.0, z_side), (1.0, 0.0)]
     m = len(prof)
     vs = []
     for i in range(N):
@@ -553,7 +557,7 @@ def hijr_mesh(name, coll, mat, z_side=1.02, h=1.3):
     f = [(i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j) for i in range(N - 1) for j in range(m - 1)]
     f += [tuple(reversed(range(m))), tuple((N - 1) * m + j for j in range(m))]
     b = Buf(); b.add(vs, f, 0)
-    ob = b.obj(name, [mat], coll, origin=(0, 0, 0), smooth=True)
+    ob = b.obj(name, [mat], coll, origin=(0, 0, 0), smooth=not flat)
     return ob
 
 
@@ -649,8 +653,8 @@ def build(scene):
     # --- Hajar Aswad (semua zaman) ---
     hajar_aswad(coll)
     # --- Hijr: batu sampai dtk 23, lalu marmer; tapak sama ---
-    hb = hijr_mesh('hijr_batu', coll, M('stone_dark')); gk._key_vis(hb, None, T_HIJR_MARMER)
-    hm = bpy.data.objects.new('hijr', hb.data); coll.objects.link(hm)
+    hb = hijr_mesh('hijr_batu', coll, M('stone_dark'), h=1.1, flat=True); gk._key_vis(hb, None, T_HIJR_MARMER)
+    hm = hijr_mesh('hijr', coll, M('marble'))
     hm.material_slots[0].link = 'OBJECT'; hm.material_slots[0].material = M('marble')
     gk._key_vis(hm, T_HIJR_MARMER, None)
     # --- Maqam Ibrahim ---
