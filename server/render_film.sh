@@ -8,6 +8,8 @@
 # laporan.txt.
 set -euo pipefail
 . "$HOME/makkah/env.sh"
+exec 8>"$WORK/.render_film.lock"   # satu render pratinjau sekaligus (antrian bisa terpanggil dua kali)
+flock -n 8 || { echo "Pratinjau film sedang dirender oleh proses lain; tidak dijalankan dua kali."; exit 0; }
 REPO="$(cd "$(dirname "$0")/.." && pwd)"; cd "$REPO"
 OUT="${OUT:-$WORK/film_pratinjau}"; LOG="$OUT/log"; mkdir -p "$OUT" "$LOG"
 W=${W:-1280}; SPP=${SPP:-64}; NW=${NW:-3}; RANGE=${RANGE:-1-1921}; SUNW=${SUNW:-1024}
