@@ -65,3 +65,82 @@ jadi Ka'bah dan figur sebagian besar dilihat dengan cahaya dari samping kiri-bel
 
 `TIMES=0.5,2.5,4.5,7.5,8.6,9.6` (bawaan `pipeline/act1.sh`). Bidikan pahlawan breakdown dtk 9,0 juga disimpan di
 `arsip/` saat tahap 4 selesai (`tools/arsip.py`).
+
+## Tahap 5: detail untuk seluruh film (dtk 0-80)
+
+Tahap 4 hanya mendetailkan babak 1. Tahap 5 mendetailkan semua yang tampak sampai dtk 80, dalam tiga gelombang:
+
+| Gelombang | Berkas (satu pemilik per berkas) | Rentang |
+|---|---|---|
+| 1 | `kaaba.py`; `kiswah.py`; `early.py` + `early_parts.py`; `arcades.py` (baru); `crowd.py` + `figures.py` | dtk 0-66 |
+| 2 | `halaman.py`, `hijaz.py`, `terrain_detail.py`/bukit, galeri Saudi pertama | dtk 22-66 |
+| 3 | perluasan Saudi 2-3, `abraj.py`, `city.py`, lalu lintas, lampu malam | dtk 60-80 |
+
+Aturan tambahan tahap 5:
+
+- **Satu pemilik per berkas.** Hanya ubah berkas milikmu. Berkas bersama (`materials.py`, `lib/`, `greybox/`, `pipeline/`,
+  `docs/`) tidak diubah. Butuh perubahan di sana: tulis di laporan, pemimpin build yang mengerjakan. Bahan khusus dibuat
+  lokal di modulmu dengan awalan `<nama>_`; sebelum membuat, lihat dulu `F(nama)` di `materials.py` (marble, teak,
+  dome_white, lime_plaster, stone_yellow, saudi_stone, gold, dll.).
+- **Waktu, denah, dan massa tidak berubah.** Impor jadwal, denah, dan jumlah dari `greybox.<nama>` dan `lib.plan`, bukan
+  menyalin angkanya. Animatic sudah disetujui pengguna: siluet dari kamera harus tetap sama, yang bertambah adalah detail.
+- **Pengganti penuh.** Modul detail menggantikan modul kotak abu-abunya untuk seluruh film, jadi tidak boleh ada bagian
+  yang hilang. Yang belum didetailkan boleh memakai pembuat kotak abu-abu.
+- **Yang tidak pernah tampak tidak dibangun detail.** Hitung jarak terdekat dan ukuran piksel di 4K dari `lib/camera.py`
+  (`camera.at(t)`); bagian yang < 2 piksel cukup lewat bahan atau bump.
+- **Instancing untuk semua yang berulang** (tiang, lengkung, kubah, lampu, rawashin, blok). Anggaran seluruh film < 12 GB
+  memori GPU di 4K. Laporkan jumlah segitiga unik, jumlah instans, dan ukuran .blend modulmu.
+- **Jangan bergantung pada frame handler atau berkas luar.** Animasi lewat keyframe, shape key, atau Geometry Nodes, karena
+  render berjalan di server lain dari .blend saja.
+- **Bukti:** render still di waktu yang disebut di tugasmu lewat `pipeline/act1.sh` (960 px atau lebih, 16-32 sampel), lihat
+  gambarnya sendiri di piksel 1:1, perbaiki, ulangi. Bandingkan dengan foto acuan di `refs/img/` untuk zaman itu.
+- **Mesin ini dipakai bersama** (4 CPU, 15 GB RAM): `blender -t 1`, adegan uji kecil (modulmu + yang perlu), tulis ke
+  `cache/<nama>_*`, hapus .blend uji lama. Jangan menjalankan film penuh. Jangan mematikan proses milik agen lain.
+- **Laporan akhir** (maks. 300 kata): berkas yang diubah, apa yang dibuat, waktu still yang sudah dilihat dan lokasinya,
+  angka memori dan waktu build, cacat yang masih ada, dan perubahan yang diminta di berkas bersama.
+
+Jalur kamera dan matahari seluruh film (dari `lib/camera.py` dan `lib/sun.py`; tabel babak 1 di atas memakai jadwal
+matahari lama, yang berlaku tabel ini):
+
+| dtk | kamera (x, y, z) | jarak datar | bidik | lensa | matahari (tinggi, azimut) |
+|---|---|---|---|---|---|
+| 0 | (20, 7, 2) | 21 m | (0, 0, 2) | 26 mm | 1°, 115° |
+| 0,5 | (20, 7, 2) | 21 m | (0, 0, 2) | 26 mm | 1°, 116° |
+| 2 | (22, 11, 3) | 24 m | (0, 0, 4) | 28 mm | 3°, 116° |
+| 3 | (28, 16, 10) | 33 m | (-2, -2, 4) | 30 mm | 4°, 117° |
+| 4,5 | (42, 26, 25) | 50 m | (-5, -5, 4) | 35 mm | 6°, 118° |
+| 7,5 | (54, 45, 35) | 70 m | (0, 0, 6) | 35 mm | 9°, 120° |
+| 9,6 | (75, 83, 60) | 112 m | (0, 0, 0) | 35 mm | 14°, 122° |
+| 10,5 | (65, 69, 49) | 95 m | (0, 0, 1) | 35 mm | 16°, 124° |
+| 12 | (36, 45, 23) | 58 m | (-0, 0, 3) | 35 mm | 19°, 126° |
+| 13,5 | (13, 30, 7) | 33 m | (-1, 1, 6) | 35 mm | 21°, 128° |
+| 15,4 | (20, 28, 9) | 34 m | (0, 0, 6) | 40 mm | 25°, 131° |
+| 17,5 | (62, 58, 41) | 85 m | (0, 0, 3) | 37 mm | 28°, 134° |
+| 19,5 | (123, 103, 90) | 160 m | (0, 0, 0) | 35 mm | 32°, 138° |
+| 22 | (225, 130, 150) | 260 m | (0, 0, 0) | 35 mm | 35°, 142° |
+| 24 | (165, 80, 96) | 183 m | (-6, -6, 2) | 35 mm | 36°, 145° |
+| 25,5 | (103, 38, 45) | 110 m | (-10, -10, 4) | 35 mm | 38°, 148° |
+| 27,5 | (51, 27, 22) | 58 m | (-3, -3, 6) | 45 mm | 39°, 151° |
+| 28,7 | (38, 24, 15) | 45 m | (0, 0, 7) | 50 mm | 40°, 153° |
+| 30 | (41, 16, 7) | 44 m | (0, 0, 8) | 36 mm | 41°, 156° |
+| 31 | (51, 9, 4) | 52 m | (0, 0, 9) | 27 mm | 42°, 158° |
+| 32,5 | (98, -5, 24) | 98 m | (0, 0, 4) | 31 mm | 43°, 162° |
+| 34 | (149, -13, 55) | 150 m | (0, 0, 0) | 35 mm | 44°, 165° |
+| 36,6 | (216, 1, 92) | 216 m | (0, 0, 0) | 35 mm | 45°, 172° |
+| 39,5 | (256, 45, 130) | 260 m | (0, 0, 0) | 35 mm | 45°, 179° |
+| 42 | (205, 143, 150) | 250 m | (0, 0, 6) | 35 mm | 45°, 186° |
+| 44 | (157, 128, 131) | 203 m | (0, 0, 6) | 35 mm | 44°, 192° |
+| 46,5 | (119, 107, 105) | 160 m | (0, 0, 6) | 35 mm | 43°, 199° |
+| 49,5 | (180, 214, 150) | 280 m | (0, 0, 0) | 35 mm | 40°, 207° |
+| 52,5 | (172, 246, 160) | 300 m | (0, 0, 0) | 35 mm | 37°, 213° |
+| 55 | (169, 251, 158) | 303 m | (0, 0, 0) | 35 mm | 34°, 219° |
+| 57 | (163, 252, 150) | 300 m | (0, 0, 0) | 35 mm | 31°, 222° |
+| 59,5 | (108, 138, 88) | 175 m | (0, 0, 0) | 35 mm | 28°, 226° |
+| 61,5 | (88, 88, 32) | 125 m | (0, 0, 0) | 35 mm | 25°, 229° |
+| 63 | (146, 151, 89) | 211 m | (0, -20, 0) | 35 mm | 23°, 231° |
+| 64,5 | (257, 306, 210) | 400 m | (0, -60, 0) | 35 mm | 20°, 233° |
+| 67 | (477, 763, 500) | 900 m | (-20, -150, 40) | 35 mm | 16°, 236° |
+| 69,8 | (650, 1126, 720) | 1300 m | (-30, -200, 80) | 33 mm | 12°, 239° |
+| 72,5 | (735, 1232, 682) | 1434 m | (-73, -111, 184) | 31 mm | 7°, 242° |
+| 75 | (792, 1276, 623) | 1502 m | (-115, 28, 284) | 27 mm | 2°, 244° |
+| 78,5 | (804, 1279, 599) | 1511 m | (-129, 80, 318) | 26 mm | -3°, 246° |
