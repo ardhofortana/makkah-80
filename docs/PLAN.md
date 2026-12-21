@@ -87,7 +87,7 @@ Jamaah bertambah dari 387 figur sampai 32.000. Tujuh kawanan merpati, total 67 e
 | 1 | Riset → [`docs/BRIEF.md`](BRIEF.md): ukuran per zaman, tingkat kepastian, material, pembagian modul | Dokumen spesifikasi | **Selesai** (versi 1; daftar pemeriksaan di BRIEF bagian 16) |
 | 2 | Animatic kotak abu-abu 80 detik: medan, massa tiap zaman, kamera, matahari | Video 960 px. **Persetujuan pertama** | **Disetujui** (v4: kamera dtk 42–49,5 dinaikkan, kamera akhir dengan langit lebih lapang, masjid Utsmani timur–barat dengan 19 pintu; catatan di [`docs/ANIMATIC.md`](ANIMATIC.md)) |
 | 3 | Cahaya dan tampilan per babak, masih kotak abu-abu | 8 still | **Disetujui** ([`docs/LOOK.md`](LOOK.md)) |
-| 4 | Uji potongan penuh: babak 1 kualitas final + still senja dtk 78,5 dalam 4K | Bukti di dua ujung, ukuran memori GPU dan biaya agen | |
+| 4 | Uji potongan penuh: babak 1 kualitas final + still senja dtk 78,5 dalam 4K | Bukti di dua ujung, ukuran memori GPU dan biaya agen | **Berjalan.** Render 4K pertama di RTX 4090: beauty 21 dtk/frame, memori GPU puncak 3,4 GB dari 24 GB, komposit di CPU berjalan bersamaan, babak 1 ±$0,9. Ditemukan dan diperbaiki: garis terang di punggung bukit pada 4K, bake debu physika final melewati batas 512 MiB sehingga runtuhan tidak tampil, jamaah tumbuh dari tanah (kini memudar dan lahir di luar pandangan dekat). Film mulai saat matahari terbit. Render ulang babak 1 menunggu |
 | 5 | Build semua modul dalam 4 gelombang, banyak agen paralel | Preview tiap modul | |
 | 6 | Transisi: mesin era, simulasi kain, bake physika dengan debu | Klip transisi | |
 | 7 | Rakit per babak, review 4K per potongan dengan daftar penilaian A/B dari atlas | Daftar kesalahan dan perbaikannya | |
