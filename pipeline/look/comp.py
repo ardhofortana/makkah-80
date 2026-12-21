@@ -150,8 +150,7 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
     x = skylib.horizon_fill(x, dirs, sky_mask, P_sky)                 # pita langit di bawah 0° (medan berakhir 9 km)
     Tp = np.ones_like(dist)
     if not nohaze:
-        sp = f'{d}/sunmap_{f:04d}'
-        sun = atmos.Sun(sp) if os.path.exists(sp + '.json') else None
+        sun = atmos.sun_for(d, f)
         x, Tp = atmos.apply(x, dist, cam, sun, P_haze, P_sky, sky_mask)
     if P_haze.get('city', 0) > 0 and em.max() > 0:                  # lampu kota menerangi haze di sekitarnya
         s = w / 1920

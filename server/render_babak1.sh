@@ -49,7 +49,7 @@ FR=$(seq -s, "$A" "$B"); T=$("$PYTHON" -c "print(','.join(f'{(f-1)/24:.4f}' for 
 N=$((B - A + 1))
 
 say "3/5 Peta bayangan matahari ($N frame)"
-"$BLENDER" -b "$BLEND" --python source/render_pass.py -- sunmap --times "$T" --w 2048 --out "$OUT" \
+"$BLENDER" -b "$BLEND" --python source/render_pass.py -- sunmap --times "$T" --w 2048 --step "${SUNSTEP:-6}" --out "$OUT" \
   >"$LOG/sunmap.log" 2>&1 || { tail -20 "$LOG/sunmap.log"; exit 1; }
 
 say "4/5 Beauty di GPU + $NW worker komposit di CPU (pantau: tail -f $LOG/beauty.log)"

@@ -9,7 +9,7 @@ Diadaptasi dari cinematic-city-blender (source/pipeline/atmos.py, lisensi MIT). 
 - cahaya langit untuk haze bergantung azimut sinar: hangat ke arah matahari saat senja (sky.horizon_tint).
 Semua warna linear.
 """
-import json
+import json, os
 import numpy as np
 from scipy import ndimage as ni
 from common import read_exr
@@ -31,6 +31,24 @@ class Sun:
         ok = (u >= 0) & (v >= 0) & (u < s.res) & (v < s.res)
         z = np.full(u.shape, 1e6, np.float32); z[ok] = s.z[v[ok], u[ok]]
         return (-q[..., 2] < z + bias).astype(np.float32)
+
+class SunMix:
+    """Dua peta matahari yang mengapit satu frame (render_pass.py sunmap --step N): lit() dicampur menurut jarak waktu,
+    jadi berkas cahaya di haze berpindah halus tanpa menghitung peta di setiap frame."""
+    def __init__(s, a, b, w):
+        s.a, s.b, s.w = a, b, w; s.none = a.none and b.none
+    def lit(s, P, bias=1.0):
+        return s.a.lit(P, bias) * (1 - s.w) + s.b.lit(P, bias) * s.w
+
+def sun_for(d, f, gap=24):
+    """Peta matahari untuk frame f di folder d: peta frame itu sendiri, campuran dua peta yang mengapitnya (jarak
+    masing-masing <= gap frame), satu peta terdekat di ujung rentang, atau None bila tidak ada."""
+    if os.path.exists(f'{d}/sunmap_{f:04d}.json'): return Sun(f'{d}/sunmap_{f:04d}')
+    lo = next((k for k in range(f - 1, f - gap - 1, -1) if os.path.exists(f'{d}/sunmap_{k:04d}.json')), None)
+    hi = next((k for k in range(f + 1, f + gap + 1) if os.path.exists(f'{d}/sunmap_{k:04d}.json')), None)
+    if lo is None and hi is None: return None
+    if lo is None or hi is None: return Sun(f'{d}/sunmap_{(hi if lo is None else lo):04d}')
+    return SunMix(Sun(f'{d}/sunmap_{lo:04d}'), Sun(f'{d}/sunmap_{hi:04d}'), (f - lo) / (hi - lo))
 
 _N = None
 def noise3(n=64, seed=5):

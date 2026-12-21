@@ -1,7 +1,7 @@
 """Pass render untuk rantai tampilan (tahap 3 ke atas): beauty EXR dan peta bayangan matahari.
 
     blender -b cache/animatic.blend --python source/render_pass.py -- beauty --times 7.5,46.5 [--w 1920] [--spp 64] --out DIR
-    blender -b cache/animatic.blend --python source/render_pass.py -- sunmap --times 7.5,46.5 [--w 4096] --out DIR
+    blender -b cache/animatic.blend --python source/render_pass.py -- sunmap --times 7.5,46.5 [--w 4096] [--step N] --out DIR
 
 beauty_FFFF.exr: Combined, Denoising Albedo/Normal, Depth, Mist (jarak sinar, 0-20 km), Emit (lampu, untuk haze kota).
 cam_FFFF.json: matriks kamera, lensa, ukuran gambar, arah dan tinggi matahari, detik film; cukup untuk komposit tanpa Blender.
@@ -107,6 +107,10 @@ elif kind == 'sunmap':
     s.view_layers[0].use_pass_z = True
     exr('32')
     main_cam = s.camera
+    step = max(1, int(g('step', 1)))                # --step N: hanya tiap N frame (dan frame terakhir); komposit mencampur
+    if step > 1:                                    # dua peta yang mengapit (pipeline/look/atmos.py sun_for)
+        times = [t for i, t in enumerate(times) if i % step == 0 or i == len(times) - 1]
+        print(f'[pass] sunmap tiap {step} frame: {len(times)} peta', flush=True)
     for t in times:
         f = frame_of(t); p = f'{out}/sunmap_{f:04d}.exr'
         if os.path.exists(p) or os.path.exists(p[:-4] + '.json'): continue

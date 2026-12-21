@@ -47,7 +47,7 @@ N=$((B - A + 1))
 
 say "3/5 Peta bayangan matahari ($N frame, $SUNW px)"
 t0=$SECONDS
-"$BLENDER" -b "$BLEND" --python source/render_pass.py -- sunmap --times "$T" --w "$SUNW" --out "$OUT" \
+"$BLENDER" -b "$BLEND" --python source/render_pass.py -- sunmap --times "$T" --w "$SUNW" --step "${SUNSTEP:-6}" --out "$OUT" \
   >"$LOG/sunmap.log" 2>&1 || { tail -20 "$LOG/sunmap.log"; exit 1; }
 note "Peta matahari: $((SECONDS-t0)) dtk"
 
