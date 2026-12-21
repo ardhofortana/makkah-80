@@ -69,6 +69,20 @@ note "Selesai $(date -u '+%H:%M UTC'): $done_n dari $N frame terkomposit dalam $
 note "Beauty rata-rata: $(grep -oE '^\[pass\] beauty f[0-9]+ t=[0-9.]+ [0-9]+ dtk' "$LOG/beauty.log" | awk '{s+=$(NF-1); n++} END {printf "%.0f dtk/frame (%d frame dirender kali ini)", n ? s/n : 0, n}')"
 note "Komposit rata-rata: $(cat "$LOG"/comp_*.log | grep -oE '^\[comp\] f[0-9]+ t=[0-9.]+ [0-9]+ dtk' | awk '{s+=$(NF-1); n++} END {printf "%.0f dtk/frame per worker (%d frame)", n ? s/n : 0, n}')"
 note "Memori GPU puncak: $(cut -d, -f1 "$LOG/gpu.csv" | sort -n | tail -1) MiB"
+"$PYTHON" - "$OUT" "$A" "$B" <<'EOF' && note "Lembar kontak: $OUT/lembar_kontak.jpg"
+import os, sys
+from PIL import Image, ImageDraw
+d, a, b = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+fs = [f for f in range(a, b + 1) if os.path.exists(f'{d}/comp/comp_{f:04d}.png')]
+pick = [fs[round(i * (len(fs) - 1) / 11)] for i in range(12)] if len(fs) >= 12 else fs
+W, H = 960, 540; cols = 3; rows = (len(pick) + cols - 1) // cols
+sheet = Image.new('RGB', (W * cols, H * rows))
+for i, f in enumerate(pick):
+    im = Image.open(f'{d}/comp/comp_{f:04d}.png').convert('RGB').resize((W, H), Image.LANCZOS)
+    ImageDraw.Draw(im).text((8, 6), f'dtk {(f - 1) / 24:.2f}', fill=(255, 255, 0))
+    sheet.paste(im, ((i % cols) * W, (i // cols) * H))
+sheet.save(f'{d}/lembar_kontak.jpg', quality=90)
+EOF
 if [ "$done_n" -eq 241 ]; then
   ffmpeg -y -loglevel error -framerate 24 -start_number 1 -i "$OUT/comp/comp_%04d.png" \
     -c:v libx264 -preset slow -crf 14 -pix_fmt yuv420p -movflags +faststart "$OUT/babak1_4k.mp4"
