@@ -37,6 +37,12 @@ if [ ! -f "$BLEND" ] || [ -n "${REBUILD:-}" ]; then
   grep -E '^\[build\]|^\[physika' "$LOG/build.log" | tail -20
   note "Rakit: $((SECONDS-t0)) dtk"
 fi
+# runtuhan benar-benar terpasang? (render pertama lolos tanpa kepingan karena bake gagal diam-diam)
+if [ "$PHYSIKA_FX_QUALITY" != off ] && ! grep -qE '^\[physika_fx\] kepingan [1-9]' "$LOG/build.log" 2>/dev/null; then
+  grep -E 'physika' "$LOG/build.log" 2>/dev/null | tail -8
+  echo "Runtuhan physika tidak terpasang di $BLEND. Rakit ulang: REBUILD=1 bash $0"; exit 1
+fi
+note "Physika: $(grep -E '^\[physika_fx\] kepingan' "$LOG/build.log" | cut -c1-150)"
 
 A=${RANGE%-*}; B=${RANGE#*-}
 FR=$(seq -s, "$A" "$B"); T=$("$PYTHON" -c "print(','.join(f'{(f-1)/24:.4f}' for f in range($A, $B + 1)))")

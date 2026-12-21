@@ -50,8 +50,12 @@ QUALITY = {
     'draft': dict(COMMON, name='draft', size_ref=0.95, size_min=0.85, size_max=1.6,
                   voxel_near=0.2, voxel_far=0.3, dust_amount=2.5, dust_far=True,
                   substeps=8, iterations=10, threads=2),
+    # voxel debu final: physika membatasi gabungan grid debu satu frame 512 MiB (dust::Budget, tetap, tidak ikut RAM).
+    # 0,12/0,18 m melewatinya sekitar f269 ("Combined smoke allocation exceeds the available budget") sehingga bake
+    # final gagal dan render 4K pertama keluar tanpa runtuhan. Dari jumlah daun VDB draft (puncak 15.929 di f299),
+    # 0,15/0,22 m memakai sekitar 0,5x memori 0,12/0,18 (perkiraan puncak ~300 MiB).
     'final': dict(COMMON, name='final', size_ref=0.55, size_min=0.5, size_max=1.0,
-                  voxel_near=0.12, voxel_far=0.18, dust_amount=2.5, dust_far=True,
+                  voxel_near=0.15, voxel_far=0.22, dust_amount=2.5, dust_far=True,
                   substeps=20, iterations=20, threads=0),
 }
 NEAR_D = 105.0
@@ -1013,6 +1017,8 @@ def build(scene):
             me = ob.data; bpy.data.objects.remove(ob)
             if me is not None and not me.users: bpy.data.meshes.remove(me)
     if d is None:
+        if os.environ.get('PHYSIKA_FX_STRICT') == '1':
+            raise RuntimeError('bake physika gagal (PHYSIKA_FX_STRICT=1): lihat bake.log di cache/bake/physika_fx')
         log('tanpa hasil bake: rumah tetap memakai turun era (greybox)')
         geo.coll(NAME)
         return

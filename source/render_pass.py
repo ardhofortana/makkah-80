@@ -59,9 +59,33 @@ if kind == 'beauty':
     vl.use_pass_z = True; vl.use_pass_mist = True; vl.use_pass_emit = True; vl.cycles.denoising_store_passes = True
     m = s.world.mist_settings; m.start = 0; m.depth = MIST; m.falloff = 'LINEAR'
     exr('32')
+    # Runtuhan physika: ±12.000 kepingan dan volume debu yang muncul lewat hide_render berkunci, dengan motion blur.
+    # Kombinasi Persistent Data + motion blur + objek beranimasi punya riwayat bug Cycles, juga di OptiX (#95475,
+    # #99281), dan render GPU tidak bisa diuji di mesin pengembangan. Jaga-jaga: di jendela runtuhan (±100 frame)
+    # setiap frame disinkron ulang penuh (Persistent Data mati). PERSIST=1 memaksa nyala, PERSIST=0 mati di semua frame.
+    def _pfx_window():
+        col = bpy.data.collections.get('physika_fx')
+        if col is None: return None
+        fr = []
+        for ob in col.all_objects:
+            ad = ob.animation_data
+            if ad and ad.action:
+                for fc in getattr(ad.action, 'fcurves', None) or [fc for ly in ad.action.layers for st in ly.strips
+                                                                   for cb in st.channelbags for fc in cb.fcurves]:
+                    if fc.data_path == 'hide_render':      # hanya frame tempat visibilitas berganti
+                        kp = list(fc.keyframe_points)
+                        fr += [b.co.x for a_, b in zip(kp, kp[1:]) if a_.co.y != b.co.y]
+        for ob in s.objects:
+            if 'pfx_swap_frame' in ob: fr.append(float(ob['pfx_swap_frame']))
+        return (math.floor(min(fr)) - 2, math.ceil(max(fr)) + 2) if fr else None
+    persist_env = os.environ.get('PERSIST', '').strip()
+    win = _pfx_window()
+    if win: print(f'[pass] jendela physika f{win[0]}-f{win[1]}: Persistent Data mati di sana', flush=True)
     for t in times:
         f = frame_of(t); p = f'{out}/beauty_{f:04d}.exr'
         if os.path.exists(p): continue
+        want = persist_env == '1' or (persist_env != '0' and not (win and win[0] <= f <= win[1]))
+        if s.render.use_persistent_data != want: s.render.use_persistent_data = want
         t0 = time.time(); s.frame_set(f)
         s.render.filepath = f'{out}/.tmp_{f:04d}.exr'; bpy.ops.render.render(write_still=True); os.replace(s.render.filepath, p)
         json.dump(cam_info(t, f), open(f'{out}/cam_{f:04d}.json', 'w'), indent=1)
