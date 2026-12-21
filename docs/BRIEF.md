@@ -180,6 +180,8 @@ Kaki marmer miring (*syadzarwan*) adalah benda terpisah di tiga sisi; sisi Hijr 
 
 **Jumlah per detik:** ikuti tabel atlas di `atlas_data.json`, dari 387 menjadi 32.000 figur, dibagi tawaf, pelataran, dan galeri.
 
+**Muncul dan hilang** (revisi 21 Des 2026): figur tidak pernah tumbuh dari lantai atau tenggelam ke lantai; ukurannya selalu penuh. Figur baru muncul satu per satu dengan opasitas naik halus selama 1 dtk (bayangannya ikut), dan yang pergi memudar 1 dtk. Figur baru hanya boleh mulai muncul bila selama 1 dtk itu ia di luar bingkai atau kecil di layar (tinggi tubuh < 4% tinggi bingkai, artinya kamera jauh). Bila jumlah harus dikurangi, yang dipilih untuk pergi juga yang tidak tampak besar. Kepergian struktural (lingkar tawaf menyempit ke elips tiang lampu, tapak bangunan) dimajukan sampai 6 dtk ke saat kamera jauh bila ada; bila tidak ada, figur memudar pada waktunya. Ujung lajur pejalan hanya memudar. Figur yang sudah ada di detik 0 tidak memudar. Lihat `source/greybox/crowd.py` (Lensa, bahan_pudar).
+
 **Parameter gerak** (B ✱ dari studi tawaf; C untuk tabel turunan):
 
 | Parameter | Nilai |

@@ -13,7 +13,9 @@ Urutan build:
 
 Pembungkus (per bingkai, tanpa Python):
     A = inti(titik)                          -> instance kapsul; dari sini diambil posisi (Instances to Points),
-                                                 skala Z (= hs x tumbuh/susut/ujung lajur) dan yaw greybox,
+                                                 skala Z (= hs; ukuran tidak lagi berubah saat lahir/mati), yaw greybox
+                                                 dan atribut 'tembus' (pudar muncul/hilang dan ujung lajur, lihat
+                                                 greybox.crowd: Lensa, bahan_pudar),
     B = inti(titik, T dense/T free + DELTA)  -> hanya awan tawaf ('Arah tawaf'): posisi sedikit ke depan di lintasan
                                                  yang sama; arah jalan nyata = B - A (dicocokkan lewat pid dengan Sample
                                                  Nearest pada sumbu pid), jadi figur menghadap arah jalan juga saat
@@ -29,9 +31,12 @@ Pembungkus (per bingkai, tanpa Python):
              pose = floor(frac(siklus + g_ph) x NW) (+ NW bila v < V_SHORT: set langkah pendek); titik diam (lajur
              dengan fq = 0, galeri, pelataran berdiri) memakai salah satu dari NI pose diam (g_ph).
     LOD: titik lebih jauh dari LOD distance (60 m) dari kamera 'kamera' memakai mesh LOD1 (+-400-750 segitiga).
-    Instance on Points (Pick Instance dari koleksi figures.LIB_NAME), rotasi hanya yaw, skala = sc x fig_h / 1,70
-    (x sqrt(ws) mendatar), goyang naik-turun kapsul greybox dibuang (naik-turun panggul ada di pose).
+    Instance on Points (Pick Instance dari koleksi figures.LIB_NAME), rotasi hanya yaw, skala = (f_scz / hs) x fig_h / 1,70
+    (f_scz / hs = 1 selama hidup; x sqrt(ws) mendatar), goyang naik-turun kapsul greybox dibuang (naik-turun panggul ada di pose).
     Atribut instance 'id' = pid: ID tetap untuk motion blur (instance lahir/mati tidak menggeser pasangan bingkai).
+    Pudar: 'tembus' ikut dari titik inti ke instance figur (Instances to Points -> Instance on Points meneruskan atribut);
+    semua bahan pustaka figur diberi greybox.crowd.bahan_pudar (Transparent BSDF dengan faktor atribut instancer
+    'tembus'; tanpa atribut = buram), jadi figur dan bayangannya pudar masuk/keluar dengan ukuran penuh.
 """
 import math, os, time
 import numpy as np
@@ -212,6 +217,9 @@ def build(scene):
     GB.build(scene)
     t1 = time.time()
     lib = FG.library(CACHE, log=lambda m: print(m, flush=True))
+    mats = {m for ob in lib.objects if ob.type == 'MESH' for m in ob.data.materials if m is not None}
+    for m in sorted(mats, key=lambda m: m.name):
+        GB.bahan_pudar(m)
     ng = bpy.data.node_groups['crowd_gn']
     core = bpy.data.node_groups.get('crowd_gn_inti')
     if core is None:
