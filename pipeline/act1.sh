@@ -17,6 +17,8 @@ if [ ! -f "$BLEND" ] || [ -n "${REBUILD:-}" ]; then
   $BLENDER -b --python source/build_animatic.py -- --modules "$MODULES" --detail "$DETAIL" --mats final --render final \
     --out "$BLEND" 2>&1 | tee "$OUT/build.log" | grep -E '^\[build\]|^\[physika|Error|Traceback'
 fi
+# REBUILD hanya untuk langkah rakit di atas: look_test.sh akan merakit ulang film kotak abu-abu ke .blend yang sama
+unset REBUILD
 if [ -z "${FRAMES:-}" ]; then
   BLEND=$BLEND OUT=$OUT TIMES=$TIMES W=$W SPP=$SPP BLENDER=$BLENDER PY=$PY bash pipeline/look_test.sh
 else
