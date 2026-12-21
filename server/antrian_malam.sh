@@ -8,6 +8,9 @@ set -uo pipefail
 REPO="$HOME/makkah/makkah-80"
 LOGF="$HOME/makkah/antrian_malam.log"; mkdir -p "$HOME/makkah"
 say() { echo "== $(date -u '+%Y-%m-%d %H:%M UTC') $*" | tee -a "$LOGF"; }
+exec 9>"$HOME/makkah/.antrian.lock"
+flock -n 9 || { echo "Antrian lain sedang berjalan (lihat: tail ~/makkah/antrian_malam.log). Tidak dijalankan dua kali."; exit 1; }
+say "antrian mulai di $(hostname), uptime: $(uptime -p)"
 
 busy() { pgrep -f 'server/render_babak1.sh|server/setup.sh' >/dev/null; }
 if busy; then
