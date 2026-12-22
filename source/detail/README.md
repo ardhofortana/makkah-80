@@ -73,8 +73,14 @@ Tahap 4 hanya mendetailkan babak 1. Tahap 5 mendetailkan semua yang tampak sampa
 | Gelombang | Berkas (satu pemilik per berkas) | Rentang |
 |---|---|---|
 | 1 | `kaaba.py`; `kiswah.py`; `early.py` + `early_parts.py`; `arcades.py` (baru); `crowd.py` + `figures.py` | dtk 0-66 |
-| 2 | `halaman.py`, `hijaz.py`, `terrain_detail.py`/bukit, galeri Saudi pertama | dtk 22-66 |
-| 3 | perluasan Saudi 2-3, `abraj.py`, `city.py`, lalu lintas, lampu malam | dtk 60-80 |
+| 2 | `halaman.py`, `hijaz.py`, `terrain_detail.py`, `saudi.py` (semua perluasan Saudi) | dtk 20-80 |
+| 3 | `abraj.py`, `city.py` (kota modern, jalan, lalu lintas, lampu malam) | dtk 60-80 |
+
+Batas kepemilikan lantai di gelombang 2: **halaman** memegang semua lantai di dalam `plan.COURT` untuk dtk >= 22, termasuk
+pergantian ke marmer di sekitar dtk 55 dan lantai mataf modern sampai tepi bukaan mataf `saudi`. **terrain_detail**
+memegang semua tanah di luar itu, termasuk pengganti `lantai_marmer` bersama (sekarang cakram datar yang menembus medan,
+tepinya bergerigi dan menyilaukan di dtk 55-70). **saudi** memegang bangunannya sendiri dan plaza OSM.
+Kaki jamaah tetap di z 0 dan lantai serambi mengikuti `arcades.py`.
 
 Aturan tambahan tahap 5:
 
