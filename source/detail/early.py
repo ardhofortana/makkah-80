@@ -1,10 +1,11 @@
-"""Permukiman dan pagar awal, kualitas final (tahap 4): rumah abad ke-7 dan dinding Umar / serambi Utsman babak 1
-(dtk 0-10,5). Menggantikan greybox.early bila disebut di --detail.
+"""Permukiman, pagar dan serambi awal, kualitas final (tahap 4 dan 5): rumah abad ke-7, dinding Umar, serambi kayu
+Utsman, pagar Ibnu Zubair dan serambi al-Walid (dtk 0-26). Menggantikan greybox.early bila disebut di --detail.
 
-Denah, tapak rumah, masa hidup, jadwal pembongkaran, lorong (termasuk lorong kamera dtk 1,4-6) dan penjaga jalur
-kamera diambil utuh dari greybox.early (fungsi yang sama dipanggil dengan urutan acak yang sama, jadi rumahnya
-identik); modul ini hanya mengganti geometrinya (BRIEF 4, 6, 7):
+Denah, tapak rumah, masa hidup, jadwal pembongkaran, gerbang, lorong (termasuk lorong kamera dtk 1,4-6) dan penjaga
+jalur kamera diambil utuh dari greybox.early (fungsi yang sama dipanggil dengan urutan acak yang sama, jadi rumahnya
+identik); modul ini hanya mengganti geometrinya (BRIEF 4, 6, 7).
 
+Rumah babak 1 (tahap 4, disetujui; jangan ubah rupa atau waktunya):
 - dinding tebal berkisi: miring ke dalam (batter) dan sedikit condong per sisi, sudut membulat, permukaan tidak
   rata, alas batu (sebagian rumah bata lumpur), kaki dinding terkikis, sisa plester lumpur, parapet tidak sama
   tinggi dengan puncak aus, atap datar lumpur dengan lubang naik;
@@ -17,12 +18,22 @@ identik); modul ini hanya mengganti geometrinya (BRIEF 4, 6, 7):
 - perabot jalan jarang (kendi, keranjang, bangku batu, batu naik, tiang tambat), di-instans.
 Tingkat detail menurut jarak ke jalur kamera babak 1: < NEAR m penuh, selebihnya bentuk dan bukaan sederhana.
 
+Isi atap (tahap 5, _isi_atap): objek 'isi_atap_*' di atas rumah yang masih berdiri sesudah babak 1: lembar lumpur
+bertambal, naungan, jemuran, tikar kurma, tungku, sekat, kisi pelepah (instans). Rumah yang tampak di babak 1 baru
+mendapatnya di P.T_TUMBUH. Berbenih sendiri: urutan acak rumah tidak tersentuh.
+
+Pagar dan serambi (tahap 5): dinding Umar dtk 8,5 (batu kering, batu puncak, lampu minyak); serambi Utsman dtk 10,2
+(tiang batang kurma bercabang atau berkonsol, balok, kasau pelepah, atap pelepah dan lumpur melendut bertepi rumbai,
+tikar, gentong, lampu); pagar Ibnu Zubair dtk 12,5 (dinding berplester lumpur, serambi kayu persegi); serambi al-Walid
+dtk 20-22 per sektor (kolom marmer, lengkung bulat, mosaik geometris tanpa huruf dan tanpa makhluk, plafon jati).
+Bahan khusus modul ini ('early_*') di early_parts.SPECIAL; dinding cincin memakai UV sepanjang busur.
+
 Kontrak physika: rumah gelombang Umar (physika='runtuh_debu') satu objek per rumah, semua bagiannya mesh nyata
 (tanpa modifier), cangkang tertutup, asal di dasar, properti t_collapse (= t_out, detik film mulai hilang) dan
 house_h (tinggi mesh m); era.span sama dengan kotak abu-abu (drop). Perabot di sekitarnya di objek
-perabot_umar_<t> (tenggelam bersama rumahnya). Dinding Umar dtk 8,5 (lampu minyak di atasnya, instans), serambi
-kayu Utsman dtk 10,2 (tiang batang kurma, balok, kasau, atap pelepah dan lumpur). Serambi Ibnu Zubair dan al-Walid
-(sesudah babak 1) tetap kotak abu-abu (greybox.early).
+perabot_umar_<t> (tenggelam bersama rumahnya). Kunci bake physika_fx juga memuat muka mesh rumah lain dalam 7 m dan
+purwarupa perabot_umar: jangan ubah mesh rumah, 15 jenis pertama P.KINDS, atau tiang tambat rumah Umar; objek tambahan
+diberi ob['perabot'] = 1 dan nama selain perabot_umar_ supaya tidak ikut dihitung.
 """
 import math, random, time
 import numpy as np
@@ -320,7 +331,7 @@ def _hatch(acc, rng, roof, zr, upper_poly):
             a = rng.uniform(0, TAU); ax = (math.cos(a), math.sin(a), 0.0); ay = (-math.sin(a), math.cos(a), 0.0)
             P.box(acc, (x, y, zr + 0.04), ax, ay, (0, 0, 1), 0.42, 0.36, 0.045, 'palm_wood')
             P.box(acc, (x, y, zr + 0.05), ax, ay, (0, 0, 1), 0.3, 0.25, 0.045, 'early_gelap')
-            return
+            return x, y
 
 def _roof_items(put, rng, h, inner, zr, upper_poly, zcam, shade=True):
     """Ikat pelepah, kendi dan naungan pelepah di atap bawah."""
@@ -360,7 +371,7 @@ def _roof_items(put, rng, h, inner, zr, upper_poly, zcam, shade=True):
                 put('naungan', (p[0], p[1], zr), (0, 0, yaw), (s, s, rng.uniform(0.95, 1.08)))
                 break
 
-def _street_items(put, rng, ctx, info, ops, opn_e):
+def _street_items(put, rng, ctx, info, ops, opn_e, tambat=True):
     """Perabot jalan di samping pintu: kendi, keranjang, bangku batu, batu naik, tiang tambat."""
     wp = info['wall_pt']
     for o in ops:
@@ -401,11 +412,15 @@ def _street_items(put, rng, ctx, info, ops, opn_e):
             if a is not None:
                 ground_put('batu_naik', a, 0.36, math.atan2(d3[1], d3[0]))
         if o['opn'] >= 2.6 and rng.random() < 0.12:
-            ground_put('tiang_tambat', (o['a0'] + o['a1']) / 2 + rng.uniform(-1.5, 1.5), rng.uniform(1.0, 1.4), rng.uniform(0, TAU))
+            a, out, yaw = (o['a0'] + o['a1']) / 2 + rng.uniform(-1.5, 1.5), rng.uniform(1.0, 1.4), rng.uniform(0, TAU)
+            if tambat:                             # tahap 5: tiang di lorong ditiadakan kecuali perabot rumah physika (kunci bake)
+                ground_put('tiang_tambat', a, out, yaw)
 
 
 def _house(acc, perab, h, ctx, stats):
-    """Satu rumah ke acc (mesh) dan perab (perabot rumah physika; None = sama dengan acc sebagai instans)."""
+    """Satu rumah ke acc (mesh) dan perab (perabot rumah physika; None = sama dengan acc sebagai instans).
+    Mencatat bidang atap dan halaman di h['atap'] = [(poligon, z, rintangan, jenis)] dan benda yang sudah ada di
+    h['isi'] = [(x, y, r)] untuk _isi_atap."""
     rng = random.Random(SEED * 1000 + h['idx'])
     near = h['near']; phys = h['wave'] == 'umar'
     side = perab if perab is not None else acc
@@ -414,8 +429,12 @@ def _house(acc, perab, h, ctx, stats):
             acc.put(P.part(kind), pos, rot, scl)
         else:
             acc.inst(P.K[kind], pos, rot, scl)
+    h['atap'], h['isi'] = [], []
     def put_side(kind, pos, rot=(0, 0, 0), scl=(1, 1, 1)):       # lepas dari rumah: selalu instans
         side.inst(P.K[kind], pos, rot, scl)
+        if kind in ('naungan', 'pelepah', 'kendi_b'):
+            e = 1.2 if kind == 'pelepah' else 0.0
+            h['isi'].append((pos[0] + e * math.cos(rot[2]), pos[1] + e * math.sin(rot[2]), {'naungan': 1.7, 'pelepah': 1.2}.get(kind, 0.4)))
     z0, h1, top = h['z0'], h['h1'], h['top']
     q = h['quad']; cw = _area(q) < 0
     up = h['upper']
@@ -464,7 +483,7 @@ def _house(acc, perab, h, ctx, stats):
             if o['kind'] != 'win' and o['opn'] >= 2.0 and rng.random() < 0.2 and o['zt'] + 0.45 < h['zcam'] - CAM_CLEAR:
                 _awning(perab if phys else acc, info, o, rng)
                 stats['awnings'] += 1
-        _street_items(put_side, rng, ctx, info, ops, opn)
+        _street_items(put_side, rng, ctx, info, ops, opn, tambat=phys or h['idx'] % 4 == 0)
     # badan atas
     upper_poly = None
     if up:
@@ -495,10 +514,15 @@ def _house(acc, perab, h, ctx, stats):
         _decorate(acc, put_body, infu, opsu, Su, near, rng, th * 0.85, Su['mat'])
         if near:
             _beam_ends(put_body, infu, rng, zru - 0.2)
+        h['atap'].append((infu['roof'], zru, None, 'atas'))
+    if not full_up:
+        h['atap'].append((info['roof'], zr, upper_poly, 'bawah'))
     # atap bawah: lubang atap, pelepah, kendi, naungan; tangga
     if (near or h['dist'] < MID_ROOF) and not full_up and par_h > 0:
         if rng.random() < 0.35:
-            _hatch(acc, rng, info['roof'], zr, upper_poly)
+            p = _hatch(acc, rng, info['roof'], zr, upper_poly)
+            if p:
+                h['isi'].append((*p, 0.8))
         _roof_items(put_side, rng, h, info['roof'], zr, upper_poly, h['zcam'],
                     shade=near)
     if near and not full_up:
@@ -516,6 +540,7 @@ def _house(acc, perab, h, ctx, stats):
                         _ladder(put_side, info, e, a, g, reach, rng); stats['ladders'] += 1
                         break
     if yard:
+        h['atap'].append((P.inset_poly(_ccw([Qf(0, f), Qf(1, f), tuple(q[2]), tuple(q[3])]), 0.6), h['zg'], None, 'halaman'))
         _yard(acc, rng, h, q, f, near, cw, ctx, S['mat'])
         stats['yards'] += 1
 
@@ -574,137 +599,412 @@ def _yard(acc, rng, h, q, f, near, cw, ctx, mw):
 
 # ---------------------------------------------------------------------------------------------------- pagar dan serambi
 
-def _runs(ths, ok):
-    """Potong sudut-sudut berurutan menjadi rangkaian yang tidak dilewati (siklik)."""
-    n = len(ths)
-    if all(ok):
-        return [list(range(n))], True
-    i0 = next(i for i in range(n) if not ok[i])
-    runs, cur = [], []
-    for k in range(1, n + 1):
-        i = (i0 + k) % n
-        if ok[i]:
-            cur.append(i)
-        elif cur:
-            runs.append(cur); cur = []
-    if cur:
-        runs.append(cur)
-    return runs, False
+class Ring:
+    """Garis dinding `key` sebagai lintasan berparameter busur s (m, berlawanan jarum jam): titik, normal luar, pintu."""
 
-def _lumpy(rng, amp):
-    """Derau halus 2D (sudut th, baris profil m) untuk muka dinding yang bergelombang tak rata."""
-    ph = [rng.uniform(0, TAU) for _ in range(6)]
-    def f(th, m):
-        return amp * (0.5 * math.sin(31 * th + ph[0] + 0.9 * m) + 0.3 * math.sin(83 * th + ph[1] - 1.7 * m)
-                      + 0.2 * math.sin(151 * th + ph[2] + 2.9 * m))
-    return f
+    def __init__(self, L, key, gates, n=2880):
+        self.key = key; self.th = np.linspace(0, TAU, n + 1)
+        r = np.asarray(L.r_wall(key, self.th), float); a = self.th + gb.ROT
+        X = np.stack([r * np.cos(a), r * np.sin(a)], 1); X[-1] = X[0]
+        T = np.roll(X[:-1], -1, axis=0) - np.roll(X[:-1], 1, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True)
+        N = np.stack([T[:, 1], -T[:, 0]], 1)
+        self.X, self.N = X, np.concatenate([N, N[:1]])
+        self.s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(X, axis=0), axis=1))]); self.len = float(self.s[-1])
+        skip = gb._wall_skip(L, key, gates); no = np.array([skip(float(t)) for t in self.th[:-1]])
+        st = [i for i in range(n) if no[i] and not no[i - 1]]
+        self.gates = []                                   # (s awal, s akhir) bukaan pintu
+        for i in st:
+            j = i
+            while no[j % n]:
+                j += 1
+            self.gates.append((float(self.s[i]), float(self.s[j % n]) + (self.len if j >= n else 0.0)))
 
-def _arc_wall(acc, L, key, skip, prof, zb_f, zt_f, mat_f, step, jit_f):
-    """Dinding lengkung mengikuti garis dinding `key`, terputus di gerbang. mat_f(th, m, z) -> bahan segmen profil m;
-    jit_f(th, m) -> geser offset titik profil m (None = rata)."""
-    ths = np.linspace(0, TAU, int(TAU * float(L.r_wall(key, 0.0)) / step), endpoint=False)
-    ok = [not skip(t) for t in ths]
-    runs, closed = _runs(ths, ok)
-    for run in runs:
-        if len(run) < 2:
-            continue
-        tt = [float(ths[i]) for i in run]
-        path = [np.array(gb._polar(float(L.r_wall(key, t)), t)) for t in tt]
-        nr = P.miter_normals(path, closed=closed)
-        zb = [zb_f(t) for t in tt]; zt = [zt_f(t) for t in tt]
-        def zprof(j, m):
-            o, mode, dz = prof[m]
-            return (zb[j] + dz) if mode == 'b' else (zt[j] + dz) if mode == 't' else (zb[j] + dz * (zt[j] - zb[j]))
-        mm = [(lambda j, m=m: mat_f(tt[j], m, 0.5 * (zprof(j, m) + zprof(j, (m + 1) % len(prof))))) for m in range(len(prof))]
-        jit = (lambda j, m: jit_f(tt[j], m)) if jit_f else None
-        P.loft(acc, path, nr, prof, zb, zt, mm, closed=closed, jit=jit)
+    def at(self, s):
+        q = np.mod(s, self.len)
+        x = np.stack([np.interp(q, self.s, self.X[:, k]) for k in (0, 1)], -1); m = np.stack([np.interp(q, self.s, self.N[:, k]) for k in (0, 1)], -1)
+        return x, m / np.linalg.norm(m, axis=-1, keepdims=True)
+
+    def xyz(self, s, v, z):
+        """Titik (I x J x 3) dari busur s (I), geseran keluar v dan tinggi z (I x J)."""
+        x, n = self.at(s); v = np.broadcast_to(v, (len(s), np.shape(v)[-1])); z = np.broadcast_to(z, v.shape)
+        return np.concatenate([x[:, None, :] + n[:, None, :] * v[..., None], z[..., None]], -1)
+
+    def one(self, s, v):
+        """(titik, arah singgung, normal luar) satu tempat."""
+        x, n = self.at(np.array([s])); n = n[0]; return x[0] + n * v, np.array([-n[1], n[0]]), n
+
+    def s_of(self, th):
+        return float(np.interp(th % TAU, self.th, self.s))
+
+    def s_near(self, c, v):
+        """s dengan garis geser v paling dekat ke titik c."""
+        q = self.X + self.N * v; return float(self.s[int(np.argmin((q[:, 0] - c[0]) ** 2 + (q[:, 1] - c[1]) ** 2))])
+
+    def walls(self, s0, s1):
+        """Potongan [s0, s1] tanpa bukaan pintu; s1 boleh melewati panjang lingkar."""
+        cut = sorted((a + k * self.len, b + k * self.len) for a, b in self.gates for k in (-1, 0, 1, 2))
+        out, s = [], s0
+        for a, b in cut:
+            if b <= s or a >= s1:
+                continue
+            if a > s: out.append((s, a))
+            s = max(s, b)
+        if s < s1: out.append((s, s1))
+        return [(a, b) for a, b in out if b - a > 0.05]
+
+    def gate_dist(self, s):
+        return min(abs((s - (a + b) / 2 + self.len / 2) % self.len - self.len / 2) for a, b in self.gates)
+
+def _yaw(v):
+    return math.atan2(v[1], v[0])
+
+def _dinding(acc, R, s0, s1, st, seed, zb=-0.1, ds=0.34):
+    """Ruas dinding tertutup: muka tak rata berlapis, alas menonjol, puncak membulat tak sama tinggi.
+    st: t2 (tebal/2), top(s, x, y) -> z, alas (tinggi alas), bat (kemiringan), amp (relief m), bahan (alas, badan, puncak)."""
+    I = max(2, int(math.ceil((s1 - s0) / ds)) + 1); s = np.linspace(s0, s1, I); x, n = R.at(s)
+    zt = np.asarray(st['top'](s, x[:, 0], x[:, 1]), float); t2, bat, al = st['t2'], st['bat'], st['alas']
+    z_m = float(zt.mean()); body = np.arange(al + 0.05, z_m - 0.28, st.get('dz', 0.42))
+    lev = [(zb, 'b')] + ([(al * 0.55, 'b'), (al, 'b')] if zb < al else []) + [(z, 'b') for z in body if z > zb + 0.05] + [(-0.15, 't'), (-0.04, 't')]
+    m_al, m_bd, m_pk = st['bahan']; amp = st['amp']
+    def side(sg, sd):
+        V, Z, mats = [], [], []
+        for k, (z, md) in enumerate(lev):
+            zz = np.full(I, z) if md == 'b' else zt + z
+            o = t2 + (0.045 if (md == 'b' and z <= al + 1e-6) else 0.0) - bat * np.maximum(zz, 0) - (0.03 if z == -0.04 else 0.0)
+            j = amp * (0.6 * P.vnoise(s, zz * 1.4, 0.9, sd) + 0.4 * P.vnoise(s, zz * 1.6, 0.36, sd + 1)) * (0.4 if zb < al and k == 0 else 1.0)
+            V.append(sg * (o + j)); Z.append(zz)
+        return V, Z
+    Vo, Zo = side(1, seed); Vi, Zi = side(-1, seed + 7)
+    V = np.stack(Vo + [Vo[-1] * 0.4] + Vi[::-1], 1); Z = np.stack(Zo + [zt + 0.02] + Zi[::-1], 1); J = V.shape[1]; nl = len(lev)
+    bh = []
+    for j in range(J - 1):
+        q = j if j < nl - 1 else (nl - 1 if j <= nl else J - 2 - j)          # nomor lapis (simetris luar-dalam)
+        lo = lev[q][0] if q < nl - 1 else 9
+        bh.append(m_pk if q >= nl - 2 else (m_al if (zb < al and q < nl - 1 and lev[q][1] == 'b' and lo < al - 1e-6) else m_bd))
+    U = np.stack([np.repeat(s[:, None], J, 1), Z], -1); U[:, nl - 1:nl + 2, 1] = Z[:, nl - 1:nl + 2] + V[:, nl - 1:nl + 2]
+    b = len(acc.V); acc.sheet(R.xyz(s, V, Z), bh, U, smooth=False)
+    acc.f(tuple(b + j for j in range(J)), m_bd); acc.f(tuple(b + (I - 1) * J + j for j in reversed(range(J))), m_bd)
+    if zb > 0:                                                                 # ruas di atas pintu: sisi bawah
+        for i in range(I - 1):
+            acc.f((b + i * J, b + i * J + J - 1, b + (i + 1) * J + J - 1, b + (i + 1) * J), m_bd)
+    return s, zt
+
+def _batu_puncak(acc, R, s, zt, rng, p=0.72, step=0.46):
+    """Batu tak beraturan di puncak dinding (instans)."""
+    q = s[0] + 0.3
+    while q < s[-1] - 0.25:
+        if rng.random() < p:
+            x, t, n = R.one(q, rng.uniform(-0.09, 0.09)); k = rng.uniform(0.75, 1.15)
+            acc.inst(P.K[f'batu_puncak{rng.randrange(3)}'], (x[0], x[1], float(np.interp(q, s, zt)) + rng.uniform(-0.03, 0.035)),
+                     (rng.uniform(-0.1, 0.1), rng.uniform(-0.1, 0.1), _yaw(t) + rng.uniform(-0.3, 0.3)), (k, k, k * rng.uniform(0.8, 1.2)))
+        q += step * rng.uniform(0.75, 1.3)
+
+def _finish(acc, name, coll, wave, span):
+    ob = acc.to_object(name, coll); z = np.array([v[2] for v in acc.V])
+    t_in, t_out, d_in, d_out = span
+    era.span(ob, t_in, t_out, 'grow', 'sink', d_in, d_out, height=float(z.max() - z.min())); ob['wave'] = wave
+    return ob
 
 def _umar(L, gates, coll, rng):
-    """Dinding rendah Umar 1,5-1,8 m: batu kasar berplester kasar (muka bergelombang, bercak plester lepas
-    memperlihatkan batu), alas batu, puncak membulat, lampu minyak kecil di atasnya (instans)."""
-    W = gb.UMAR_WALL; skip = gb._wall_skip(L, 'umar', gates)
-    ph = [rng.uniform(0, TAU) for _ in range(2)]
-    ztop = lambda th: W['h'] + W['dh'] * float(L.wall_h(th)) + 0.03 * math.sin(41 * th + ph[0]) + 0.02 * math.sin(113 * th + ph[1])
+    """Dinding rendah Umar 1,5-1,8 m: batu setempat berplester lumpur kasar, alas batu, puncak membulat dengan batu lepas,
+    pilar batu di kiri-kanan pintu, lampu minyak kecil di atasnya (instans; letak dari kotak abu-abu)."""
+    W = gb.UMAR_WALL; R = Ring(L, 'umar', gates); skip = gb._wall_skip(L, 'umar', gates); ph = [rng.uniform(0, TAU) for _ in range(2)]
+    def ztop(th):
+        return W['h'] + W['dh'] * L.wall_h(th) + 0.03 * np.sin(41 * th + ph[0]) + 0.02 * np.sin(113 * th + ph[1])
+    st = dict(t2=W['th'] / 2, top=lambda s, x, y: ztop(np.interp(np.mod(s, R.len), R.s, R.th)), alas=0.42, bat=0.03, amp=0.035, dz=0.36,
+              bahan=('early_ring_batu', 'early_ring_lumpur', 'early_ring_lumpur'))
     acc = P.Acc()
-    t2 = W['th'] / 2
-    outer = [(t2, 'b', 0.0), (t2 + 0.015, 'b', 0.36), (t2 - 0.005, 'b', 0.42), (t2 - 0.015, 'f', 0.45), (t2 - 0.025, 'f', 0.62),
-             (t2 - 0.035, 'f', 0.78), (t2 - 0.045, 't', -0.16), (t2 - 0.11, 't', -0.03), (0.09, 't', 0.0)]
-    prof = outer + [(-o, md, dz) for o, md, dz in reversed(outer)]
-    n = len(prof)
-    lump_o, lump_i = _lumpy(rng, 0.035), _lumpy(rng, 0.035)
-    def jit(th, m):
-        if 2 <= m <= 7:
-            return lump_o(th, m)
-        if n - 8 <= m <= n - 3:
-            return -lump_i(th, m)
-        return 0.0
-    def mat(th, m, z):                             # plester LUMPUR kasar (BRIEF 7: kapur baru abad ke-10), alas batu
-        return 'stone_dark' if m in (0, 1, n - 3, n - 2, n - 1) else 'mud'
-    _arc_wall(acc, L, 'umar', skip, prof, lambda t: -0.1, ztop, mat, 0.45, jit)
+    a0 = R.gates[0][1]
+    for k, (a, b) in enumerate(R.walls(a0, a0 + R.len)):
+        s, zt = _dinding(acc, R, a, b, st, 638 + 20 * k); _batu_puncak(acc, R, s, zt, rng, 0.4, 0.55)
+        for q in (a, b):                                                       # pilar pintu: tumpukan batu besar
+            x, t, n = R.one(q, 0.0)
+            for i in range(4):
+                P.rock(acc, (x[0], x[1], 0.16 + 0.40 * i), 0.36 - 0.015 * i, 0.38 - 0.015 * i, 0.215, 900 + 11 * k + i + int(q), yaw=_yaw(t), n=8)
     for c, t, th in gb._along(L, 'umar', 0.0, W['lamp_step'], skip=skip):
-        acc.inst(P.K['lampu'], (c[0], c[1], ztop(th) - 0.005), (0, 0, math.atan2(t[1], t[0]) + rng.uniform(-0.3, 0.3)))
-    ob = acc.to_object('umar_dinding', coll)
-    H = max(v[2] for v in acc.V) - min(v[2] for v in acc.V)
+        acc.inst(P.K['lampu'], (c[0], c[1], float(ztop(th)) + 0.012), (0, 0, _yaw(t) + rng.uniform(-0.3, 0.3)))
     t_in, d_in, t_out, d_out = gb.T_UMAR_WALL
-    era.span(ob, t_in, t_out, 'grow', 'sink', d_in, d_out, height=H)
-    ob['wave'] = 'umar'
-    return ob
+    return _finish(acc, 'umar_dinding', coll, 'umar', (t_in, t_out, d_in, d_out))
+
+
+# Gaya serambi kayu. dz: selisih tinggi terhadap Utsman; rusak: peluang tambalan/aus per petak; rumbai: panjang juntaian.
+KAYU = {
+    'utsman': dict(dz=0.0, tiang=[f'tiang_u{i}' for i in range(6)], h_tiang=3.31, balok=['balok_u0', 'balok_u1', 'balok_u2'], goyang=0.065,
+                   rusak=1.0, rumbai=1.0, bahan=('early_ring_batu', 'early_ring_batu', 'early_ring_lumpur'), amp=0.042, puncak=0.75, lampu=2),
+    'zubair': dict(dz=0.20, tiang=['tiang_z0', 'tiang_z1'], h_tiang=3.51, balok=['balok_z0', 'balok_z1'], goyang=0.02,
+                   rusak=0.7, rumbai=0.7, bahan=('early_ring_batu', 'early_ring_plester', 'early_ring_lumpur'), amp=0.022, puncak=0.35, lampu=2),
+}
+
+def _posts(L, R, key):
+    """Tiang sama dengan kotak abu-abu: [(titik, s, sudut)] seluruh lingkar."""
+    Pp = gb.PORTICO[key]; v = -Pp['depth'] + 0.05
+    return [(np.array(c), R.s_near(c, v), th) for c, t, th in gb._along(L, key, v, Pp['post'])]
+
+def _serambi_kayu(L, R, key, parts, coll, rng, span_of):
+    """Serambi beratap satu baris: dinding batu, tiang dan balok kayu, kasau, pelepah, lumpur. parts: [(nama, s0, s1)];
+    satu potongan = satu objek. Semua acak per petak dibuat untuk seluruh lingkar supaya sambungan antarpotongan pas."""
+    Pp = gb.PORTICO[key]; dep = Pp['depth']; G = KAYU[key]; dz = G['dz']; sd = {'utsman': 646, 'zubair': 684}[key]
+    posts = _posts(L, R, key); n = len(posts); sp = np.array([p[1] for p in posts]); o = np.argsort(sp); posts = [posts[i] for i in o]; sp = sp[o]
+    hz = np.array([rng.uniform(-1, 1) * G['goyang'] for _ in posts]); sg = np.array([rng.uniform(0.03, 0.10) * (1 if key == 'utsman' else 0.45) for _ in posts])
+    se = np.concatenate([[sp[-1] - R.len], sp, [sp[0] + R.len]]); he = np.concatenate([hz[-1:], hz, hz[:1]]); ge = np.concatenate([sg[-1:], sg, sg[:1]])
+    def front(s):
+        """Selisih tinggi tepi depan: naik-turun kepala tiang dan lendut di antara tiang."""
+        q = np.mod(s, R.len); i = np.clip(np.searchsorted(se, q, side='right') - 1, 0, len(se) - 2)
+        f = (q - se[i]) / (se[i + 1] - se[i]); return he[i] * (1 - f) + he[i + 1] * f - ge[i] * np.sin(np.pi * f)
+    # tambalan, bagian aus, petak tanpa lumpur: elips (s, u) seluruh lingkar; u = 0 dinding .. 1 tepi depan
+    ev = []; k = 0
+    while k < n:
+        w = sp[(k + 1) % n] - sp[k] + (R.len if k == n - 1 else 0); c = sp[k] + w / 2; r = rng.random()
+        if r < 0.13 * G['rusak']:
+            ev.append(('aus', c + rng.uniform(-0.5, 0.5), 0.55, w * rng.uniform(0.42, 0.62), 0.75, 1.0, 6))           # petak pelepah terbuka
+        elif r < 0.42:
+            ev.append(('tambal', c, 0.5, w * rng.uniform(0.5, 1.0), 0.72, rng.random(), 6))                            # petak dilumpur ulang
+        for _ in range(rng.choice((0, 1, 1, 2))):
+            ev.append(('tambal', c + rng.uniform(-1.5, 1.5), rng.uniform(0.1, 0.9), rng.uniform(0.35, 1.1), rng.uniform(0.14, 0.34), rng.random(), 2))
+        if rng.random() < 0.40 * G['rusak']:
+            ev.append(('aus', c + rng.uniform(-1.5, 1.5), rng.uniform(0.80, 1.05), rng.uniform(0.35, 0.95), rng.uniform(0.12, 0.30), 1.0, 2))
+        if rng.random() < 0.16 * G['rusak']:
+            ev.append(('aus', c + rng.uniform(-1.5, 1.5), rng.uniform(0.2, 0.7), rng.uniform(0.25, 0.6), rng.uniform(0.07, 0.16), 1.0, 2))
+        k += 1
+    def fields(s, u):
+        A = {'tambal': np.zeros(u.shape), 'aus': np.zeros(u.shape), 'tamwarna': np.full(u.shape, 0.5)}
+        for kind, c, uc, rs, ru, val, pw in ev:
+            d = (s - c + R.len / 2) % R.len - R.len / 2
+            if not (np.abs(d) < rs * 1.05).any(): continue
+            f = np.clip(1.0 - ((np.abs(d / rs) ** pw)[:, None] + np.abs((u - uc) / ru) ** pw), 0, 1)
+            if kind == 'tambal':
+                w = f > A['tambal']; A['tamwarna'][w] = val
+            A[kind] = np.maximum(A[kind], f)
+        return A
+    zw = Pp['clear'] + Pp['roof'] + 0.3
+    st = dict(t2=0.4, top=lambda s, x, y: zw + 0.05 * P.vnoise(x, y, 1.9, sd) + 0.02 * P.vnoise(x, y, 0.5, sd + 1), alas=0.5, bat=0.012,
+              amp=G['amp'], bahan=G['bahan'])
+    kas = []; q = 0.25                                                         # kasau seluruh lingkar
+    while q < R.len - 0.15:
+        kas.append((q, rng.randrange(3), rng.uniform(0.18, 0.55), rng.uniform(-0.05, 0.05), rng.uniform(-0.01, 0.012))); q += rng.uniform(0.42, 0.60)
+    objs = []
+    for pi, (nm, s0, s1) in enumerate(parts):
+        acc = P.Acc(); closed = s1 - s0 > R.len - 1e-3
+        def mine(s, s0=s0):
+            return (s - s0) % R.len < (s1 - s0) - 1e-9 or closed
+        a0 = R.gates[0][1] if closed else s0
+        for k, (a, b) in enumerate(R.walls(a0, a0 + (s1 - s0))):
+            s, zt = _dinding(acc, R, a, b, st, sd + 20 * k + 200 * pi); _batu_puncak(acc, R, s, zt, rng, G['puncak'])
+        for a, b in R.gates:                                                   # pintu: kusen batang kurma, tiga balok ambang, dinding di atasnya
+            if not mine((a + b) / 2): continue
+            s, zt = _dinding(acc, R, a, b, dict(st, alas=0.0, amp=0.02), sd + 5, zb=2.86); _batu_puncak(acc, R, s, zt, rng, G['puncak'])
+            x0, t0, n0 = R.one(a, 0.0); x1, _, _ = R.one(b, 0.0); d = (x1 - x0) / np.linalg.norm(x1 - x0)
+            for v in (-0.26, 0.0, 0.26):
+                acc.inst(P.K[G['balok'][0]], (x0[0] + n0[0] * v, x0[1] + n0[1] * v, 2.76), (rng.uniform(-0.3, 0.3), 0, _yaw(d)),
+                         (float(np.linalg.norm(x1 - x0)) / 3.0, 1.15, 1.15))
+            for e, x in ((0.10, x0), (-0.10, x1)):
+                for v in (-0.24, 0.24):
+                    acc.inst(P.K['kasau_u0'], (x[0] + d[0] * e + n0[0] * v, x[1] + d[1] * e + n0[1] * v, -0.05), (0, -math.pi / 2, rng.uniform(0, TAU)), (2.72 / 3.75, 1.7, 1.7))
+        # atap
+        I = max(3, int(round((s1 - s0) / 0.17)) + 1); s = np.linspace(s0, s1, I); x, nn = R.at(s); fr = front(s)
+        xf, yf = x[:, 0] - nn[:, 0] * dep, x[:, 1] - nn[:, 1] * dep
+        rag = 0.17 * P.vnoise(xf, yf, 1.5, sd + 2) + 0.09 * P.vnoise(xf, yf, 0.45, sd + 3) + 0.04 * P.vnoise(xf, yf, 0.18, sd + 4)
+        vf = -(dep + 0.17) + rag; J = 23; u = np.concatenate([np.linspace(0, 0.97, J - 1), [1.0]]); U = np.repeat(u[None], I, 0)
+        A = fields(s, U); V = -0.33 + (vf[:, None] + 0.33) * U; X = R.xyz(s, V, 0 * V); px, py = X[..., 0], X[..., 1]
+        wear = np.clip((A['aus'] - 0.25) / 0.5, 0, 1)
+        gel = 0.042 * P.vnoise(px, py, 2.1, sd + 5) + 0.018 * P.vnoise(px, py, 0.62, sd + 6) + 0.006 * np.cos(TAU * s / 0.51)[:, None]
+        Z = 3.785 + dz + fr[:, None] * U + gel - 0.055 * U + 0.022 * np.clip(A['tambal'] * 3 - 1, 0, 1) - 0.075 * wear + 0.07 * np.clip(1 - U / 0.06, 0, 1)
+        zf = Z[:, -1]                                                          # tepi depan: membulat, turun ke lapis pelepah
+        V2 = np.concatenate([V, np.stack([vf - 0.035, vf - 0.03, vf + 0.10], 1)], 1); Z2 = np.concatenate([Z, np.stack([zf - 0.035, zf - 0.10, zf - 0.17], 1)], 1)
+        ext = lambda a: np.concatenate([a, np.repeat(a[:, -1:], 3, 1)], 1); UV = np.stack([np.repeat(s[:, None], J + 3, 1), V2 - (Z2 - 3.8) * (np.arange(J + 3) >= J)], -1)
+        acc.sheet(R.xyz(s, V2, Z2), 'early_atap_lumpur', UV, True, {k: ext(a) for k, a in A.items()})
+        vp = vf - 0.10 - 0.09 * (1 + P.vnoise(xf, yf, 0.5, sd + 8))              # lapis pelepah: atas, tepi, bawah
+        wp = np.array([0.0, 0.35, 0.7, 1.0]); Vt = -0.31 + (vp[:, None] + 0.31) * wp; Zt = 3.615 + dz + fr[:, None] * wp - 0.02 * wp
+        V3 = np.concatenate([Vt, Vt[:, ::-1]], 1); Z3 = np.concatenate([Zt, Zt[:, ::-1] - 0.055], 1)
+        acc.sheet(R.xyz(s, V3, Z3), 'early_anyam', np.stack([np.repeat(s[:, None], 8, 1), V3], -1), False)
+        if not closed:                                                         # penampang potong di batas sektor
+            for i in (0, I - 1):
+                q = [acc.v(p) for p in R.xyz(s[i:i + 1], np.concatenate([V2[i:i + 1], V3[i:i + 1, 4:]], 1), np.concatenate([Z2[i:i + 1], Z3[i:i + 1, 4:]], 1))[0]]
+                acc.f(tuple(q if i == 0 else q[::-1]), 'early_anyam')
+        # rumbai, kasau, tiang, balok
+        q = s0 + 0.3
+        while q < s1 - 0.1:
+            i = min(int((q - s0) / (s1 - s0) * (I - 1)), I - 1); xx, t, m = R.one(q, float(vp[i]) + 0.10); k = G['rumbai'] * rng.uniform(0.55, 1.25)
+            acc.inst(P.K[f'rumbai{rng.randrange(3)}'], (xx[0], xx[1], 3.60 + dz + float(fr[i]) - rng.uniform(0.0, 0.03)), (rng.uniform(-0.12, 0.06), 0, _yaw(t) + rng.uniform(-0.12, 0.12)), (1.0, k, k))
+            q += rng.uniform(0.50, 0.85)
+        for q, kd, out, dy, dzz in kas:
+            if not mine(q): continue
+            xx, t, m = R.one(q, -dep - out); f = float(front(np.array([q]))[0]); L0 = dep + out - 0.2
+            acc.inst(P.K[f'kasau_u{kd}'], (xx[0], xx[1], 3.475 + dz + f + dzz), (rng.uniform(0, TAU), math.atan2(f, L0), _yaw(m) + dy), (L0 / 3.75, 1, 1))
+        for k, (c, sk, th) in enumerate(posts):
+            if not mine(sk): continue
+            c2 = posts[(k + 1) % n][0]; d = c2 - c; Lb = float(np.linalg.norm(d)); d /= Lb; h1, h2 = hz[k], hz[(k + 1) % n]
+            acc.inst(P.K[rng.choice(G['tiang'])], (c[0], c[1], 0.0), (rng.uniform(-1, 1) * G['goyang'] * 0.35, rng.uniform(-1, 1) * G['goyang'] * 0.35, _yaw(d) + (math.pi if rng.random() < 0.5 else 0) + rng.uniform(-0.06, 0.06)),
+                     (1, 1, (G['h_tiang'] + h1) / G['h_tiang']))
+            lat = (0.045 if k % 2 else -0.045) if key == 'utsman' else 0.0; m = np.array([d[1], -d[0]])
+            acc.inst(P.K[rng.choice(G['balok'])], (c[0] + m[0] * lat, c[1] + m[1] * lat, 3.31 + dz + h1 + (0.008 if k % 2 else 0.0)), (rng.uniform(-0.12, 0.12), -math.atan2(h2 - h1, Lb), _yaw(d)), (Lb / 3.0, 1, 1))
+            # isi: lampu gantung, tikar, gentong; jalur di depan pintu dibiarkan bebas
+            sm = sk + Lb / 2; gd = R.gate_dist(sm); g = lambda x: float(terrain.height(x[0], x[1]))
+            if k % G['lampu'] == 0:
+                xx, t, m = R.one(sm, -dep * 0.52); acc.inst(P.K['lampu_gantung'], (xx[0], xx[1], 3.42 + dz), (0, 0, rng.uniform(0, TAU)))
+            if gd > 4.0:
+                q = sm - Lb / 2 + rng.uniform(0.2, 0.7)
+                while q < sm + Lb / 2 - 0.4:
+                    if rng.random() < 0.72:
+                        xx, t, m = R.one(q, rng.uniform(-2.35, -1.75)); acc.inst(P.K[f'tikar{rng.randrange(2)}'], (xx[0], xx[1], g(xx) + 0.05), (0, 0, _yaw(t) + rng.uniform(-0.10, 0.10) + (math.pi if rng.random() < 0.5 else 0)), (1, rng.uniform(0.9, 1.1), 1))
+                    q += rng.uniform(1.18, 1.5)
+                r = rng.random()
+                if r < 0.16:
+                    for e in range(rng.randint(1, 3)):
+                        xx, t, m = R.one(sm + 0.75 * e - 0.6, -0.82); acc.inst(P.K['gentong'], (xx[0], xx[1], g(xx)), (0, 0, rng.uniform(0, TAU)), (1, 1, rng.uniform(0.9, 1.05)))
+                elif r < 0.34:
+                    xx, t, m = R.one(sm, -0.72); acc.inst(P.K['tikar_gulung'], (xx[0], xx[1], g(xx) + 0.03), (0, 0, _yaw(m) + rng.uniform(-0.1, 0.1)))
+        # di atas atap: ikat pelepah untuk perbaikan, batu pemberat di tepi, talang
+        q = s0 + rng.uniform(1, 6)
+        while q < s1 - 2:
+            r = rng.random(); i = min(int((q - s0) / (s1 - s0) * (I - 1)), I - 1)
+            if r < 0.35:
+                j = rng.randint(6, 13); xx = R.xyz(s[i:i + 1], V[i:i + 1, j:j + 1], Z[i:i + 1, j:j + 1])[0, 0]; _, t, m = R.one(q, 0)
+                acc.inst(P.K['pelepah_ikat'], (xx[0], xx[1], xx[2] + 0.01), (0, 0, _yaw(t) + rng.uniform(-0.35, 0.35) + math.pi * rng.randrange(2)), (rng.uniform(0.8, 1.05), 1.2, 1))
+            elif r < 0.75:
+                for e in range(rng.randint(2, 5)):
+                    ii = min(I - 1, i + int(e * rng.uniform(1.5, 3.5))); j = rng.randint(19, 21); xx = R.xyz(s[ii:ii + 1], V[ii:ii + 1, j:j + 1], Z[ii:ii + 1, j:j + 1])[0, 0]
+                    kk = rng.uniform(0.45, 0.75); acc.inst(P.K[f'batu_puncak{rng.randrange(3)}'], (xx[0], xx[1], xx[2] + 0.03), (0, 0, rng.uniform(0, TAU)), (kk, kk, kk))
+            else:
+                xx, t, m = R.one(q, float(vf[i]) + 0.45); acc.inst(P.K['talang'], (xx[0], xx[1], float(Z[i, -2]) + 0.0), (0, 0.10, _yaw(-m)), (1.05, 1.3, 1.3))
+            q += rng.uniform(2.5, 6.5)
+        objs.append(_finish(acc, nm, coll, key, span_of(pi)))
+    return objs
+
+def _sektor(R, s):
+    """Busur sektor s (batas sudut sama dengan kotak abu-abu)."""
+    a = R.s_of(gb.TH_SECT0 + TAU * s / gb.N_SECT); b = R.s_of(gb.TH_SECT0 + TAU * (s + 1) / gb.N_SECT)
+    return a, b if b > a else b + R.len
 
 def _utsman(L, gates, coll, rng):
-    """Serambi kayu Utsman: dinding batu, tiang batang kurma dengan bantalan, balok depan, kasau, tikar pelepah dan
-    lapisan lumpur (dalam 3,5 m, tinggi bersih +-3,2 m di bawah balok)."""
-    Pp = gb.PORTICO['utsman']; skip = gb._wall_skip(L, 'utsman', gates); dep = Pp['depth']
-    acc = P.Acc()
-    z_top = 3.80
-    outer = [(0.4, 'b', 0.0), (0.42, 'b', 0.45), (0.395, 'b', 0.5), (0.385, 'f', 0.4), (0.375, 'f', 0.65), (0.365, 't', -0.12),
-             (0.3, 't', 0.0)]
-    prof = outer + [(-o, md, dz) for o, md, dz in reversed(outer)]
-    n = len(prof)
-    lump_o, lump_i = _lumpy(rng, 0.03), _lumpy(rng, 0.03)
-    jit = lambda th, m: lump_o(th, m) if 2 <= m <= 5 else (-lump_i(th, m) if n - 6 <= m <= n - 3 else 0.0)
-    def mat(th, m, z):                             # batu berspesi lumpur, puncak ditutup lumpur
-        return 'mud' if m in (5, 6, 7) else 'stone_dark'
-    _arc_wall(acc, L, 'utsman', skip, prof, lambda t: -0.1, lambda t: z_top + 0.3 + 0.03 * math.sin(37 * t), mat, 0.5, jit)
-    # atap: lapisan lumpur dan tikar pelepah, cincin tertutup (melintasi gerbang seperti kotak abu-abu)
-    ths = np.linspace(0, TAU, int(TAU * float(L.r_wall('utsman', 0.0)) / 0.5), endpoint=False)
-    path = [np.array(gb._polar(float(L.r_wall('utsman', t)), t)) for t in ths]
-    nr = P.miter_normals(path, closed=True)
-    jr = [rng.uniform(-0.06, 0.06) for _ in ths]; jf = [rng.uniform(-0.1, 0.06) for _ in ths]
-    zz = [0.0] * len(ths)
-    mud = [(-0.25, 'b', 3.60), (-0.25, 'b', 3.80), (-dep - 0.15, 'b', 3.78), (-dep - 0.28, 'b', 3.70), (-dep - 0.28, 'b', 3.60)]
-    P.loft(acc, path, nr, mud, zz, zz, ['mud'] * 5, closed=True, jit=lambda j, m: jr[j] if m >= 2 else 0.0)
-    frond = [(-0.3, 'b', 3.54), (-0.3, 'b', 3.60), (-dep - 0.45, 'b', 3.60), (-dep - 0.45, 'b', 3.53)]
-    P.loft(acc, path, nr, frond, zz, zz, ['palm_frond'] * 4, closed=True, jit=lambda j, m: jf[j] if m >= 2 else 0.0)
-    # kasau dari depan ke dinding
-    for c, t, th in gb._along(L, 'utsman', -dep - 0.38, 0.55):
-        n = (t[1], -t[0]); yaw = math.atan2(n[1], n[0])
-        acc.inst(P.K['kasau'], (c[0], c[1], 3.47 + rng.uniform(-0.01, 0.01)),
-                 (rng.uniform(0, TAU), rng.uniform(-0.01, 0.01), yaw + rng.uniform(-0.03, 0.03)), (dep + 0.38 - 0.1, 0.07, 0.065))
-    # tiang dan balok depan (sama letaknya dengan kotak abu-abu)
-    posts = gb._along(L, 'utsman', -dep + 0.05, Pp['post'])
-    for k, (c, t, th) in enumerate(posts):
-        acc.inst(P.K['tiang_serambi'], (c[0], c[1], 0.0),
-                 (rng.uniform(-0.012, 0.012), rng.uniform(-0.012, 0.012), math.atan2(t[1], t[0]) + rng.uniform(-0.1, 0.1)))
-        c2 = posts[(k + 1) % len(posts)][0]
-        dv = np.array(c2) - np.array(c); Lb = float(np.linalg.norm(dv)); dv /= Lb
-        acc.inst(P.K['kasau'], (c[0] - dv[0] * 0.16, c[1] - dv[1] * 0.16, 3.31), (rng.uniform(-0.2, 0.2), 0.0, math.atan2(dv[1], dv[0])),
-                 (Lb + 0.32, 0.12, 0.095))
-    ob = acc.to_object('utsman_serambi', coll)
-    H = max(v[2] for v in acc.V) - min(v[2] for v in acc.V)
-    t_in, d_in, t_out, d_out = gb.T_UTSMAN
-    era.span(ob, t_in, t_out, 'grow', 'sink', d_in, d_out, height=H); ob['wave'] = 'utsman'
-    return ob
+    R = Ring(L, 'utsman', gates); t_in, d_in, t_out, d_out = gb.T_UTSMAN
+    return _serambi_kayu(L, R, 'utsman', [('utsman_serambi', 0.0, R.len)], coll, rng, lambda k: (t_in, t_out, d_in, d_out))
 
-def _later_porticos(L, gates, coll):
-    """Serambi Ibnu Zubair dan al-Walid per sektor: kotak abu-abu (sesudah babak 1), nama dan waktu sama."""
+def _zubair(L, gates, coll, rng):
+    R = Ring(L, 'zubair', gates); parts = [(f'zubair_serambi_{s}', *_sektor(R, s)) for s in range(gb.N_SECT)]
+    return _serambi_kayu(L, R, 'zubair', parts, coll, rng, lambda k: (gb.T_ZUBAIR_IN[0], gb.T_WALID0 + gb.T_WALID_STEP * k - 0.3, gb.T_ZUBAIR_IN[1], 0.4))
+
+def _walid(L, gates, coll, rng):
+    """Serambi al-Walid (709): kolom marmer pakai ulang, lengkung bulat dengan mosaik abstrak menghadap halaman, langit-langit
+    dan atap papan jati, dinding batu Syumaisi berpilaster. Kolom di tempat tiang kotak abu-abu, tinggi atap sama (4,3 m)."""
+    Pp = gb.PORTICO['walid']; dep = Pp['depth']; R = Ring(L, 'walid', gates); posts = sorted(_posts(L, R, 'walid'), key=lambda p: p[1]); n = len(posts)
+    zw = Pp['clear'] + Pp['roof'] + 0.3; z1 = Pp['clear'] + Pp['roof']
+    st = dict(t2=0.4, top=lambda s, x, y: zw - 0.05 + 0.006 * P.vnoise(x, y, 1.5, 709), alas=0.55, bat=0.004, amp=0.008, dz=0.8,
+              bahan=('early_ring_kuning', 'early_ring_kuning', 'early_ring_plester'))
     for s in range(gb.N_SECT):
-        keep = lambda th, s=s: gb._sector(th) == s
-        ts = gb.T_WALID0 + gb.T_WALID_STEP * s
-        ob, H = gb._mesh(f'zubair_serambi_{s}', gb._portico_parts(L, 'zubair', gates, keep), coll)
-        era.span(ob, gb.T_ZUBAIR_IN[0], ts - 0.3, 'grow', 'sink', gb.T_ZUBAIR_IN[1], 0.4, height=H); ob['wave'] = 'zubair'
-        ob, H = gb._mesh(f'walid_serambi_{s}', gb._portico_parts(L, 'walid', gates, keep), coll)
-        era.span(ob, ts, gb.T_WALID_OUT0 + gb.T_WALID_OUT_STEP * s, 'grow', 'sink', gb.D_WALID_IN, gb.D_WALID_OUT, height=H)
-        ob['wave'] = 'walid'
+        s0, s1 = _sektor(R, s); ts = gb.T_WALID0 + gb.T_WALID_STEP * s; acc = P.Acc()
+        mine = lambda q, s0=s0, s1=s1: (q - s0) % R.len < (s1 - s0) - 1e-9
+        for k, (a, b) in enumerate(R.walls(s0, s1)):
+            _dinding(acc, R, a, b, st, 709 + 20 * k + 200 * s, ds=0.5)
+            m = max(1, int(round((b - a) / 6.0)))
+            for i in range(m + 1):
+                xx, t, nn = R.one(a + 0.36 + (b - a - 0.72) * i / m, 0.42); acc.inst(P.K['pilaster'], (xx[0], xx[1], 0.0), (0, 0, _yaw(-t)))
+        for a, b in R.gates:
+            if not mine((a + b) / 2): continue
+            _dinding(acc, R, a, b, dict(st, alas=0.0), 709, zb=3.02, ds=0.5)
+            x0, _, _ = R.one(a, 0); x1, _, _ = R.one(b, 0); d = x1 - x0; acc.inst(P.K['ambang'], (*((x0 + x1) / 2), 2.62), (0, 0, _yaw(d)), (float(np.linalg.norm(d)) / 3.62, 1, 1))
+        I = max(3, int(round((s1 - s0) / 0.5)) + 1); q = np.linspace(s0, s1, I)      # papan atap (atas) dan papan langit-langit (bawah)
+        V = np.repeat(np.array([[-0.34, -1.3, -2.3, -dep - 0.12, -dep - 0.12, -0.34]]), I, 0); x, nn = R.at(q)
+        lift = 0.012 * P.vnoise(x[:, 0], x[:, 1], 2.3, 710)[:, None]
+        Z = np.concatenate([z1 + 0.03 + lift - np.array([[0.0, 0.01, 0.02, 0.03]]), np.full((I, 2), 4.05)], 1)
+        acc.sheet(R.xyz(q, V, Z), ['early_jati_atap', 'early_jati_atap', 'early_jati_atap', 'early_jati_atap', 'early_jati_atap'], np.stack([np.repeat(q[:, None], 6, 1), V], -1), False)
+        for i in (0, I - 1):
+            f = [acc.v(p) for p in R.xyz(q[i:i + 1], V[i:i + 1], Z[i:i + 1])[0]]; acc.f(tuple(f if i == 0 else f[::-1]), 'early_jati')
+        for k, (c, sk, th) in enumerate(posts):
+            if not mine(sk): continue
+            c2 = posts[(k + 1) % n][0]; d = c2 - c; Lb = float(np.linalg.norm(d)); d /= Lb; yaw = _yaw(-d); mid = (c + c2) / 2
+            acc.inst(P.K['kolom'], (c[0], c[1], 0.0), (0, 0, yaw + (math.pi / 2) * rng.randrange(4)))
+            acc.inst(P.K['lengkung'], (mid[0], mid[1], 0.0), (0, 0, yaw), (Lb / 3.0 + 0.004, 1, 1))
+            m = np.array([d[1], -d[0]]); acc.inst(P.K['plafon'], (mid[0] + m[0] * 0.2, mid[1] + m[1] * 0.2, 4.05), (0, 0, yaw), (Lb / 3.0, (dep - 0.6) / 3.2, 1))
+            if k % 2 == 0:
+                xx, t, nn = R.one(sk + Lb / 2, -dep * 0.52); acc.inst(P.K['lampu_gantung'], (xx[0], xx[1], 3.98), (0, 0, rng.uniform(0, TAU)), (1, 1, 1.25))
+            if R.gate_dist(sk + Lb / 2) > 4.0:
+                for e in (0.55, 1.75):
+                    if rng.random() < 0.7:
+                        xx, t, nn = R.one(sk + e, -1.95); acc.inst(P.K[f'tikar{rng.randrange(2)}'], (xx[0], xx[1], float(terrain.height(xx[0], xx[1])) + 0.05), (0, 0, _yaw(t) + rng.uniform(-0.05, 0.05)))
+        i0 = int(math.ceil(s0 / 0.9)); 
+        for i in range(i0, int(math.ceil(s1 / 0.9))):                          # bilah penutup sambungan papan
+            xx, t, nn = R.one(0.9 * i, -0.4); acc.inst(P.K['bilah'], (xx[0], xx[1], z1 + 0.028), (0, 0, _yaw(-nn)), (dep - 0.32, 1, 1))
+        _finish(acc, f'walid_serambi_{s}', coll, 'walid', (ts, gb.T_WALID_OUT0 + gb.T_WALID_OUT_STEP * s, gb.D_WALID_IN, gb.D_WALID_OUT))
+
+
+# ---------------------------------------------------------------------------------------------------- isi atap (dtk 10-26)
+
+# benda di atap: (jenis, bobot, jari-jari ruang m); 'halaman' = juga di halaman rumah
+ISI_ATAP = [('naungan_kain', 0.7, 2.0), ('naungan_b', 0.9, 2.2), ('naungan', 0.6, 1.6), ('jemuran', 1.1, 1.5), ('kurma_jemur', 1.1, 1.0), ('tikar0', 1.3, 1.0),
+            ('tikar1', 1.0, 1.0), ('kayu_bakar', 0.9, 0.8), ('pelepah_ikat', 1.2, 1.3), ('tannur', 0.4, 0.7), ('sekat', 0.9, 1.6), ('tumpuk_bata', 0.7, 0.7),
+            ('gentong', 0.6, 0.5), ('kendi_b', 1.3, 0.4), ('kendi', 0.9, 0.35), ('keranjang', 1.2, 0.4), ('lubang', 1.0, 1.0), ('tikar_gulung', 0.5, 0.7)]
+DI_TANAH = ('naungan_kain', 'naungan_b', 'jemuran', 'kayu_bakar', 'pelepah_ikat', 'tannur', 'gentong', 'kendi_b', 'keranjang', 'tumpuk_bata', 'tikar0')
+
+def _tampak(t, h, m=1.06):
+    """True bila kotak rumah h (dengan isi atap setinggi 2,2 m) menyentuh bingkai kamera film pada detik t."""
+    pos, aim, lens = camera.at(float(t)); pos = np.array(pos); fw = np.array(aim) - pos; fw /= np.linalg.norm(fw)
+    rt = np.cross(fw, (0, 0, 1.0)); rt /= np.linalg.norm(rt); up = np.cross(rt, fw); pts = []
+    Q = [np.array(p, float) for p in h['poly']]; Q += [(a + b) / 2 for a, b in zip(Q, Q[1:] + Q[:1])]
+    for p in Q:
+        for z in (h['z0'], h['top'] + 2.2):
+            d = np.array([p[0], p[1], z]) - pos; w = float(d @ fw)
+            if w > 0.5: pts.append((float(d @ rt) / w * lens / 18.0, float(d @ up) / w * lens / 18.0 * 16 / 9))
+    if not pts: return False
+    x, y = zip(*pts); return min(x) < m and max(x) > -m and min(y) < m and max(y) > -m
+
+def _isi_atap(houses, asal, coll):
+    """Lembar lumpur bertambal dan perabot atap (instans) untuk rumah yang masih berdiri sesudah babak 1, supaya atapnya
+    terbaca dari 100-260 m. Objek terpisah 'isi_atap_*' dengan asal dan jadwal tenggelam yang sama dengan objek rumahnya.
+    Babak 1 tidak berubah: rumah yang pernah tampak di dtk 0-10,2 baru mendapat isi sesudahnya; lembar lumpur memudar
+    masuk dan bendanya tumbuh satu per satu selama P.T_TUMBUH. ob['perabot'] = 1: bukan penabrak physika_fx, jadi kunci
+    bake tidak berubah."""
+    t1 = np.arange(0.0, 10.21, 0.1); T0, T1 = P.T_TUMBUH; grup = {}; n_it = 0
+    nama = [k for k, _, _ in ISI_ATAP]; bobot = [w for _, w, _ in ISI_ATAP]; jari = {k: r for k, _, r in ISI_ATAP}
+    for h in houses:
+        if h['wave'] in ('umar', 'utsman'): continue
+        tumbuh = any(_tampak(t, h) for t in t1)
+        if tumbuh and h['t_out'] < T1 + 1.0: continue
+        acc = grup.setdefault((h['key'], tumbuh), P.Acc()); rng = random.Random(SEED * 77 + h['idx'])
+        rona = rng.random(); pas = list(h['isi'])
+        for poly, z, rintang, jenis in h['atap']:
+            poly = _ccw([tuple(p) for p in poly]); A = abs(_area(poly))
+            if A < 4: continue
+            q = [np.array(p) for p in poly]; tanah = jenis == 'halaman'
+            if not tanah:                                                      # lembar lumpur
+                lu, lv = np.linalg.norm(q[1] - q[0]), np.linalg.norm(q[3] - q[0]); I, J = max(4, int(lu / 0.6)), max(4, int(lv / 0.6))
+                U, V = np.meshgrid(np.linspace(0, 1, I + 1), np.linspace(0, 1, J + 1), indexing='ij'); e = 0.985
+                U2, V2 = 0.5 + (U - 0.5) * e, 0.5 + (V - 0.5) * e
+                XY = ((1 - V2) * (1 - U2))[..., None] * q[0] + ((1 - V2) * U2)[..., None] * q[1] + (V2 * U2)[..., None] * q[2] + (V2 * (1 - U2))[..., None] * q[3]
+                x, y = XY[..., 0], XY[..., 1]; tam, aus, wrn = np.zeros(x.shape), np.zeros(x.shape), np.full(x.shape, 0.5)
+                for _ in range(rng.randint(2, 5) + int(A / 45)):
+                    cx, cy = rng.random(), rng.random(); ru, rv = rng.uniform(0.5, 2.6) / lu, rng.uniform(0.5, 2.2) / lv
+                    f = np.clip(1 - ((U - cx) / ru) ** 2 - ((V - cy) / rv) ** 2, 0, 1); w = f > tam; wrn[w] = rng.random(); tam = np.maximum(tam, f)
+                for _ in range(rng.choice((0, 1, 1, 2))):
+                    cx, cy = rng.random(), rng.random(); ru, rv = rng.uniform(0.3, 1.2) / lu, rng.uniform(0.3, 1.0) / lv; aus = np.maximum(aus, np.clip(1 - ((U - cx) / ru) ** 2 - ((V - cy) / rv) ** 2, 0, 1))
+                Z = z + 0.05 + 0.012 * P.vnoise(x, y, 1.4, h['idx']) + 0.05 * np.clip(1 - np.minimum(np.minimum(U, 1 - U) * lu, np.minimum(V, 1 - V) * lv) / 0.35, 0, 1)
+                acc.sheet(np.stack([x, y, Z], -1), 'early_atap_rumah_t' if tumbuh else 'early_atap_rumah', np.stack([U * lu, V * lv], -1), True, dict(tambal=tam, aus=aus, tamwarna=wrn, rona=np.full(x.shape, 0.02 + 0.96 * rona)))
+            xs, ys = [p[0] for p in poly], [p[1] for p in poly]; k = int(round(A / rng.uniform(9, 17))) + rng.randint(0, 2); sudah = {}
+            for _ in range(min(k, 16)):
+                kind = rng.choices(nama, bobot)[0]
+                if (tanah and kind not in DI_TANAH) or (kind in ('naungan', 'naungan_b', 'naungan_kain') and (A < 28 or z + 2.3 > h['zcam'] - CAM_CLEAR or sudah.get('teduh'))) or sudah.get(kind, 0) >= 3: continue
+                r = jari[kind]
+                for _ in range(14):
+                    x, y = rng.uniform(min(xs), max(xs)), rng.uniform(min(ys), max(ys)); g = min(r * 0.8, 1.5)
+                    if not _in_poly(poly, x, y, g) or (rintang and gb._inside(rintang, x, y, g)) or any(math.hypot(x - a, y - b) < r + c for a, b, c in pas): continue
+                    pas.append((x, y, r)); e = q[1] - q[0]; yaw = _yaw(e) + rng.choice((0, math.pi / 2, math.pi, -math.pi / 2)) + rng.uniform(-0.12, 0.12)
+                    zz = float(terrain.height(x, y)) if tanah else z + 0.055; s = rng.uniform(0.88, 1.08); acc.inst(P.K[kind], (x, y, zz), (0, 0, yaw), (s, s, s)); n_it += 1
+                    sudah[kind] = sudah.get(kind, 0) + 1; sudah['teduh'] = sudah.get('teduh') or kind.startswith('naungan'); break
+            if not tanah and rng.random() < 0.30 and z + 1.7 < h['zcam'] - CAM_CLEAR:                       # kisi pelepah sepanjang satu sisi parapet
+                i = rng.randrange(4); a, b = q[i], q[(i + 1) % 4]; L = float(np.linalg.norm(b - a)); d = (b - a) / max(L, 1e-6); nn = np.array([-d[1], d[0]]); m = int((L - 0.6) / 2.25)
+                if m >= 1 and not (rintang and gb._inside(rintang, *((a + b) / 2 + nn * 0.4), 0.3)):
+                    for j in range(rng.randint(1, m)):
+                        c = a + d * (1.45 + 2.25 * j) + nn * 0.10; acc.inst(P.K['pagar_pelepah'], (c[0], c[1], z + 0.05), (rng.uniform(-0.05, 0.05), 0, _yaw(d)), (1, 1, rng.uniform(0.95, 1.25))); n_it += 1
+    n = 0; seg = 0
+    for (key, tumbuh), acc in sorted(grup.items(), key=lambda kv: (str(kv[0][0]), kv[0][1])):
+        rumah = asal.get(key)
+        if rumah is None or not (acc.F or acc.IP): continue
+        r2 = random.Random(SEED + len(acc.IP)); mulai = [era.frame(T0) + (T1 - T0 - 0.5) * era.FPS * r2.random() for _ in acc.IP] if tumbuh else None
+        ob = acc.to_object('isi_atap_' + rumah.name.replace('rumah_', '') + ('_t' if tumbuh else ''), coll, origin=rumah.location, mulai=mulai)
+        h0 = next(h for h in houses if h['key'] == key)
+        era.span(ob, T0 if tumbuh else None, h0['t_out'], mode_in='pop', mode_out=h0['mode'], dur_out=h0['dur'], height=_height(acc) + 0.2); ob['wave'] = h0['wave']; ob['perabot'] = 1
+        n += 1; seg += len(acc.F)
+    print(f'[early] isi atap: {n} objek, {n_it} benda (instans), {seg} muka lembar atap', flush=True)
 
 
 # ---------------------------------------------------------------------------------------------------- build
@@ -729,7 +1029,7 @@ def build(scene):
     groups = {}
     for h in houses:
         groups.setdefault(h['key'], []).append(h)
-    n_obj = 0; phys = []
+    n_obj = 0; phys = []; asal = {}
     for key, hs in sorted(groups.items(), key=lambda kv: (kv[1][0]['t_out'], str(kv[0]))):
         h0 = hs[0]
         nm = f'rumah_{h0["wave"]}_{h0["t_out"]:05.2f}' + (f'_s{key[1]}' if h0['wave'] == 'walid' else '')
@@ -755,12 +1055,14 @@ def build(scene):
                 _house(acc, None, h, ctx, stats)
             ob = acc.to_object(nm, coll)
             era.span(ob, None, h0['t_out'], mode_out=h0['mode'], dur_out=h0['dur'], height=_height(acc) + 0.2)
-            ob['wave'] = h0['wave']; ob['n_rumah'] = len(hs)
+            ob['wave'] = h0['wave']; ob['n_rumah'] = len(hs); asal[key] = ob
             n_obj += 1
+    _isi_atap(houses, asal, coll)
     rng2 = random.Random(SEED + 638)
     _umar(L, gates, coll, rng2)
     _utsman(L, gates, coll, rng2)
-    _later_porticos(L, gates, coll)
+    _zubair(L, gates, coll, random.Random(SEED + 684))
+    _walid(L, gates, coll, random.Random(SEED + 709))
     waves = {}
     for h in houses:
         waves[h['wave']] = waves.get(h['wave'], 0) + 1
