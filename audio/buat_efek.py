@@ -1,10 +1,13 @@
 """Buat efek suara dengan ElevenLabs ke audio/efek/<id>_<varian>.mp3 (yang sudah ada dilewati).
   python3 audio/buat_efek.py            # hanya hitung perkiraan kredit
-  python3 audio/buat_efek.py --ya       # buat; berhenti bila sisa kredit tidak cukup
+  python3 audio/buat_efek.py --ya       # buat (3 sekaligus); berhenti bila kredit tidak cukup atau habis
+  python3 audio/buat_efek.py --ya --satu  # satu berkas terpendek saja
 """
-import json, os, sys, urllib.request
+import json, os, sys, urllib.error, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 D = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, D)
 from efek import EFEK
+FORMAT = os.environ.get('FORMAT', 'mp3_44100_192')       # paket gratis: mp3_44100_128
 API, PER_DTK = 'https://api.elevenlabs.io/v1', 40        # kredit per detik (bila durasi ditentukan)
 
 def minta(jalur, data=None):
@@ -13,12 +16,26 @@ def minta(jalur, data=None):
 
 O = os.path.join(D, 'efek'); os.makedirs(O, exist_ok=True)
 perlu = [(i, v, *EFEK[i]) for i in EFEK for v in range(EFEK[i][2]) if not os.path.exists(f'{O}/{i}_{v}.mp3')]
-s = json.loads(minta('/user/subscription')); sisa = s['character_limit'] - s['character_count']
 total = sum(q[3] for q in perlu) * PER_DTK
-print(f'{len(perlu)} berkas perlu dibuat, {sum(q[3] for q in perlu):.0f} dtk, perkiraan {total:.0f} kredit; sisa kredit {sisa}')
+try:
+    s = json.loads(minta('/user/subscription')); sisa = s['character_limit'] - s['character_count']
+except urllib.error.HTTPError as e:                       # key tanpa izin User (Read): tetap jalan, berhenti bila kredit habis
+    if b'user_read' not in e.read(): raise
+    sisa = None
+print(f'{len(perlu)} berkas perlu dibuat, {sum(q[3] for q in perlu):.0f} dtk, perkiraan {total:.0f} kredit; sisa kredit {"tidak terbaca" if sisa is None else sisa}')
+
+habis = []
+def buat(q):
+    i, v, teks, dur, _, loop = q
+    if habis: return
+    try:
+        b = minta('/sound-generation?output_format=' + FORMAT, dict(text=teks, duration_seconds=dur, prompt_influence=0.45, loop=loop, model_id='eleven_text_to_sound_v2'))
+    except urllib.error.HTTPError as e:
+        habis.append(f'{i}_{v}: {e.code} {e.read()[:300].decode(errors="replace")}'); return
+    open(f'{O}/{i}_{v}.mp3.tmp', 'wb').write(b); os.replace(f'{O}/{i}_{v}.mp3.tmp', f'{O}/{i}_{v}.mp3'); print('jadi', i, v, len(b), flush=True)
+
 if '--ya' in sys.argv:
-    if total > sisa: sys.exit('Kredit tidak cukup; tidak ada yang dibuat.')
-    for i, v, teks, dur, _, loop in perlu:
-        b = minta('/sound-generation?output_format=mp3_44100_192', dict(text=teks, duration_seconds=dur, prompt_influence=0.45, loop=loop,
-                                                                      model_id='eleven_text_to_sound_v2'))
-        open(f'{O}/{i}_{v}.mp3.tmp', 'wb').write(b); os.replace(f'{O}/{i}_{v}.mp3.tmp', f'{O}/{i}_{v}.mp3'); print('jadi', i, v, len(b), flush=True)
+    if sisa is not None and total > sisa: sys.exit('Kredit tidak cukup; tidak ada yang dibuat.')
+    if '--satu' in sys.argv: perlu = [min(perlu, key=lambda q: q[3])]          # uji izin dan mutu dengan satu berkas terpendek
+    with ThreadPoolExecutor(3) as ex: list(ex.map(buat, perlu))
+    if habis: sys.exit('berhenti: ' + habis[0])
