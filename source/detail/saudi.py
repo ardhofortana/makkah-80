@@ -63,8 +63,96 @@ class Site:
             if P:
                 c = (sum(p[0] for p in P) / len(P), sum(p[1] for p in P) / len(P), k.bz)
                 obs.append(AP.points_object('inst_' + k.nama, P, ng, coll, c))
+            g = _gelombang(k)
             for ob in obs:
-                era.span(ob, t_in=k.t, t_out=k.t_out, mode_in=k.mi, mode_out=k.mo, dur_in=k.d, dur_out=k.do)
+                era.span(ob, t_in=k.t, t_out=k.t_out, mode_in='pop' if g else k.mi, mode_out=k.mo, dur_in=k.d, dur_out=k.do)
+                if g:
+                    _naik(ob, k, *g)
+
+
+# ================================================================================================= bangunan naik bergelombang
+
+def _gelombang(k):
+    """(tunda(x, y), jeda) untuk bagian yang luas: bangunan naik sebagai gelombang yang berjalan sepanjang ruasnya, bukan satu
+    lempeng atap yang muncul sekaligus di tanah. jeda = beda waktu ujung ke ujung (dtk); lama naik = k.d - jeda, jadi waktu
+    selesai tidak berubah. None = naik serempak (objek kecil)."""
+    def sudut(a0, a1, jeda, c=C):                               # dari sudut a0 (dulu) ke a1 (akhir) di sekitar c, derajat
+        m, h = (a0 + a1) / 2, (a1 - a0) / 2
+        def f(x, y):
+            d = (math.degrees(math.atan2(y - c[1], x - c[0])) - m + 180.0) % 360.0 - 180.0
+            return jeda * min(max(0.5 + 0.5 * d / h, 0.0), 1.0)
+        return f, jeda
+    def utara(y0, y1, jeda):
+        return (lambda x, y: jeda * min(max((y - y0) / (y1 - y0), 0.0), 1.0)), jeda
+    n = k.nama; ekor = n.rsplit('_', 1)[-1]; P = GB.polar(); ys, ym = MS['y_safa'], MS['y_marwah']
+    if n.startswith('galeri1_') and n != 'galeri1_muka_safa':
+        a, b = next((a, b) for nama, a, b in GB.SEGS1 if n.endswith('_' + nama))
+        return sudut(b, a, GB.DT_SEG1)
+    if n.startswith('fahd_sayap_'):
+        a, b, _ = GB._fahd_parts(P)[int(ekor)]; return sudut(b, a, 0.4)
+    if n == 'fahd_atap_kubah':
+        return sudut(P.kfc, P.kfa, 0.35)
+    if n.startswith('gedung_utara_') and ekor.isdigit():        # dari sisi masjid ke luar: irisan yang mulai bersamaan tetap menyatu
+        r = [math.hypot(*q) for q in GB._clean(osm.multipolygon_outers('1472531')[2 if 'luar' in n else 1])]; r0, r1 = min(r), max(r)
+        return (lambda x, y: 0.45 * min(max((math.hypot(x, y) - r0) / (r1 - r0), 0.0), 1.0)), 0.45
+    if n == 'gedung_utara_atap':
+        return sudut(75, 178, 0.45, (0.0, 0.0))
+    if n.startswith('masa_2lantai_'):
+        i = int(ekor); return utara(ys + (ym - ys) * i / 6, ys + (ym - ys) * (i + 1) / 6, 0.25)
+    if n.startswith('masa_4lantai_'):
+        i = int(ekor); return utara(ys + (ym - ys) * (i + 1) / 4, ys + (ym - ys) * i / 4, 0.35)
+    return None
+
+
+def _grup_naik(titik):
+    """Node: z' = z * naik(t - t_in - tunda) dan 3 m di bawah tanah sebelum gilirannya; titik=True juga menskala 'scl' instans."""
+    nama = 'saudi_naik_titik' if titik else 'saudi_naik'; ng = bpy.data.node_groups.get(nama)
+    if ng:
+        return ng
+    ng = bpy.data.node_groups.new(nama, 'GeometryNodeTree'); N, Lk = ng.nodes, ng.links
+    ng.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')
+    for q in ('t_in', 'lama'):
+        ng.interface.new_socket(q, in_out='INPUT', socket_type='NodeSocketFloat')
+    ng.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
+    gi, go = N.new('NodeGroupInput'), N.new('NodeGroupOutput')
+    def m(op, a, b):
+        n = N.new('ShaderNodeMath'); n.operation = op
+        for i, v in enumerate((a, b)):
+            if isinstance(v, (int, float)):
+                n.inputs[i].default_value = v
+            else:
+                Lk.new(v, n.inputs[i])
+        return n.outputs[0]
+    def attr(name, typ):
+        a = N.new('GeometryNodeInputNamedAttribute'); a.data_type = typ; a.inputs['Name'].default_value = name
+        return a.outputs['Attribute']
+    tm = N.new('GeometryNodeInputSceneTime'); t = m('DIVIDE', m('SUBTRACT', tm.outputs['Frame'], 1.0), era.FPS)
+    d = m('SUBTRACT', m('SUBTRACT', t, gi.outputs['t_in']), attr('tunda', 'FLOAT'))
+    u = m('MINIMUM', m('MAXIMUM', m('DIVIDE', d, gi.outputs['lama']), 0.0), 1.0)
+    f = m('MAXIMUM', m('MULTIPLY', m('MULTIPLY', u, u), m('SUBTRACT', 3.0, m('MULTIPLY', 2.0, u))), 0.001)
+    off = m('MULTIPLY', m('MINIMUM', m('MAXIMUM', m('DIVIDE', m('MULTIPLY', d, -1.0), 0.04), 0.0), 1.0), -3.0)
+    ps = N.new('GeometryNodeInputPosition'); sp = N.new('ShaderNodeSeparateXYZ'); Lk.new(ps.outputs[0], sp.inputs[0])
+    cb = N.new('ShaderNodeCombineXYZ'); Lk.new(sp.outputs[0], cb.inputs[0]); Lk.new(sp.outputs[1], cb.inputs[1]); Lk.new(m('ADD', m('MULTIPLY', sp.outputs[2], f), off), cb.inputs[2])
+    st = N.new('GeometryNodeSetPosition'); Lk.new(gi.outputs['Geometry'], st.inputs['Geometry']); Lk.new(cb.outputs[0], st.inputs['Position']); akhir = st.outputs[0]
+    if titik:
+        s1 = N.new('ShaderNodeSeparateXYZ'); Lk.new(attr('scl', 'FLOAT_VECTOR'), s1.inputs[0])
+        c1 = N.new('ShaderNodeCombineXYZ'); Lk.new(s1.outputs[0], c1.inputs[0]); Lk.new(s1.outputs[1], c1.inputs[1]); Lk.new(m('MULTIPLY', s1.outputs[2], f), c1.inputs[2])
+        sa = N.new('GeometryNodeStoreNamedAttribute'); sa.data_type = 'FLOAT_VECTOR'; sa.domain = 'POINT'; sa.inputs['Name'].default_value = 'scl'
+        Lk.new(gi.outputs['Geometry'], sa.inputs['Geometry']); Lk.new(c1.outputs[0], sa.inputs['Value']); Lk.new(sa.outputs[0], st.inputs['Geometry'])
+    Lk.new(akhir, go.inputs[0])
+    return ng
+
+
+def _naik(ob, k, tunda, jeda):
+    """Pasang gelombang pada satu objek denah atau titik instans."""
+    me = ob.data; L = ob.location; titik = 'scl' in me.attributes
+    me.attributes.new('tunda', 'FLOAT', 'POINT').data.foreach_set('value', [tunda(v.co.x + L.x, v.co.y + L.y) for v in me.vertices])
+    mod = ob.modifiers.new('naik', 'NODES'); mod.node_group = _grup_naik(titik)
+    ids = {i.name: i.identifier for i in mod.node_group.interface.items_tree if i.in_out == 'INPUT'}
+    for q, v in (('t_in', k.t), ('lama', max(k.d - jeda, 0.2))):
+        getattr(mod.properties.inputs, ids[q]).value = float(v)
+    if titik:
+        ob.modifiers.move(len(ob.modifiers) - 1, 0)             # sebelum titik diganti instans
 
 
 # ================================================================================================= tepi dan petak fasad

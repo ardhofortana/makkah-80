@@ -6,13 +6,16 @@
   sewa.py sewa TIPE NAMA [--ya]          # sewa 1 VM; cloud-init memasang pekerja.py yang mendaftar ke PINTU. Tanpa --ya: hanya cek
   sewa.py matikan ID                     # hentikan VM (semua berkasnya hilang)
 PINTU=https://... (alamat Worker) wajib untuk sewa. VM baru muncul di `pintu/admin.py daftar` dan harus diizinkan dengan kodenya."""
-import json, os, sys, urllib.error, urllib.request
+import json, os, sys, time, urllib.error, urllib.request
 def api(jalur, data, v='2026-10-12'):
     r = urllib.request.Request('https://api.cloudrift.ai/api/v1/' + jalur, data=json.dumps({'version': v, 'data': data}).encode(),
                                headers={'content-type': 'application/json', 'user-agent': 'makkah-80/1'})
     try:
         with urllib.request.urlopen(r, timeout=60) as f: return json.loads(f.read() or b'{}').get('data')
-    except urllib.error.HTTPError as e: sys.exit(f'{jalur}: {e.code} {e.read()[:400].decode(errors="replace")}')
+    except urllib.error.HTTPError as e:
+        b = e.read()[:400].decode(errors='replace')
+        if 'unsupported version' in b and v != '~upcoming': return api(jalur, data, '~upcoming')    # versi API berbeda per jalur
+        sys.exit(f'{jalur}: {e.code} {b}')
 def menyala():
     st = ['Initializing', 'Active', 'Deactivating']
     return api('instances/list', {'selector': {'ByStatus': {'statuses': st}}}, '~upcoming')['instances']
@@ -59,4 +62,8 @@ elif a[0] == 'sewa':
 elif a[0] == 'matikan':
     if a[1] not in [i['id'] for i in menyala()]: sys.exit('tidak ada VM menyala dengan id itu')
     print('dimatikan', [t.get('id', t) if isinstance(t, dict) else t for t in api('instances/terminate', {'selector': {'ById': [a[1]]}})['terminated']])
+    for _ in range(12):
+        time.sleep(5); sisa = [i['status'] for i in menyala() if i['id'] == a[1]]
+        if not sisa or sisa == ['Deactivating']: print('terkonfirmasi:', sisa or 'tidak ada di daftar'); break
+    else: sys.exit(f'BELUM MATI: status {sisa}; coba lagi atau matikan di dashboard')
 else: sys.exit(__doc__)
