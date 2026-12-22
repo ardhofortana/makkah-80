@@ -8,14 +8,17 @@ diplester, fondasi menjorok, atap datar, satu pintu jati di NE (ambang 1,94 m), 
 Ibnu Zubair (dtk 12,6 -> 18,3, bidikan dekat 33 m, 1 px 4K = 8-9 mm): susunan batu nyata dalam koordinat keliling
 (s, y, z): lapis bertinggi beragam, blok panjang, siar tidak segaris, batu sudut melipat di pojok, muka tiap blok
 kisi yang dipahat (gompal, tepi aus), spesi gipsum di balik siar. Tonjolan maks MUKA_MAKS = 2,4 cm. Dua pintu jati
-setinggi tanah di NE dan SW dengan balok ambang. Bagian di atas Z_BELAH beserta atap dan mizab NAIK (lokasi Z) 12,6 ->
+setinggi tanah di NE dan SW dengan balok ambang. Ujung NW (3,1 m lebih panjang) terdiri dari satu objek 'laci' per lapis:
+tiap lapis meluncur keluar begitu kelim kain putih melewatinya (selesai 13,5) dan sejak 18,3 masuk lagi 5 cm di balik
+kain merah. Jadwalnya dibaca dari simulasi kain di detail.kiswah (_kain_ujung), bukan angka salinan. Bagian di atas Z_BELAH beserta atap dan mizab NAIK (lokasi Z) 12,6 ->
 13,6, tidak diregangkan, jadi batu tidak melar; tinggi puncaknya sama dengan skala Z kotak abu-abu.
 Al-Hajjaj sampai kini (dtk 18,3 ->): 13,1 m, denah kini. Blok nyata hanya di pita yang bisa tampak (kaki dinding dan
 sekitar pintu NE); sisanya bidang spesi di balik kiswah. Atap marmer, tembok pembatas berpelipit, balok pengikat
-kiswah dengan gelang, tingkap tangga, syadzarwan bergelang di tiga sisi (bukan sisi Hijr).
+kiswah dengan gelang, tingkap tangga, syadzarwan bergelang di tiga sisi (bukan sisi Hijr). Peralihan 18,3: ubin atap
+terpasang satu per satu di atas tanah liat (18,3 -> 19,7) dan syadzarwan naik dari tanah (18,3 -> 18,9).
 Pintu NE: jati berbesi (18,3) -> perak bersepuh (T_PINTU_LOGAM) -> emas (T_PINTU_EMAS); ornamen murni geometris.
 Hajar Aswad sejak 12,6: batu gelap abstrak di dalam bingkai perak lonjong di sudut timur. Mizab emas sejak 18,3.
-Hijr: batu (0 -> 23), marmer berpanel dengan puncak bulat dan lantai marmer (23 ->).
+Hijr: batu (0 -> 23; kedua ujungnya turun saat dinding NW memanjang dan naik lagi sesudah dinding itu mundur), marmer berpanel dengan puncak bulat dan lantai marmer (23 ->).
 Maqam: balok batu di atas lempeng (0 -> 30,5), bangunan milik modul halaman (30,5 -> 56), selubung kuningan-kaca (56 ->).
 Ka'bah, Hijr, dan Maqam tidak pernah masuk physika dan tidak punya pengubah tabrakan (aturan 13).
 """
@@ -439,10 +442,11 @@ def _atribut(t):
     return r, g, b, bk.outputs['Alpha'], s, z, tepi
 
 
-def mat_batu():
+def mat_batu(nama='kaaba_batu_pahat', redup=None):
     """Batu pahat Ka'bah (granit dan diorit abu-abu bukit Makkah): warna per blok dari sedikit jenis batu yang berdekatan,
     bercak mineral dan karat, bekas pahat runcing (alur 1,5 cm, arah berbeda per blok), tepi lebih terang karena aus,
-    sisa adukan di pinggir, debu di kaki dan di bibir atas. Atribut 'bk' dan 'pw' dari Kisi."""
+    sisa adukan di pinggir, debu di kaki dan di bibir atas. Atribut 'bk' dan 'pw' dari Kisi.
+    redup: warna pengali yang memudar menjadi 1 lewat node Value 'terang' (dikunci di build)."""
     def b_(t):
         nada, jenis, arah, kasar, s, z, tepi = _atribut(t)
         P = t.P(); Q = t.v('ADD', P, t.v('SCALE', (31.0, 17.0, 53.0), scale=t.add(jenis, t.mul(nada, 3.1))))
@@ -487,8 +491,11 @@ def mat_batu():
         debu = t.m('MAXIMUM', kaki, t.mul(t.ss(nz, 0.15, 0.75), t.mad(n1, 0.5, 0.12)))
         c = t.mix(debu, c, (0.31, 0.25, 0.175))
         h = t.add(t.mul(t.mul(alur, kasar), -0.0014), t.mul(t.mul(tumbuk, kasar), -0.0026), t.mul(lub, 0.0022), t.mul(rt, -0.0030), t.mul(n2, 0.0040), t.mul(ns, 0.0006))
+        if redup:
+            v = t.node('ShaderNodeValue'); v.name = v.label = 'terang'; v.outputs[0].default_value = 1.0
+            c = t.mix(v.outputs[0], t.cmul(c, redup), c)
         t.out(c, t.mad(n2, 0.12, 0.74), t.bump(h, 1.0), spec=0.38)
-    return _bahan('kaaba_batu_pahat', b_, (0.17, 0.17, 0.16))
+    return _bahan(nama, b_, (0.17, 0.17, 0.16))
 
 
 def mat_adukan():
@@ -547,7 +554,7 @@ def mat_perak_tua(sel=0.0):
 
 def mat_perak_aswad():
     """Perak bingkai Hajar Aswad: teroksidasi dan aus oleh sentuhan; cukup gelap supaya dari jauh tidak terbaca cincin putih."""
-    return mat_emas('kaaba_perak_aswad', (0.30, 0.29, 0.265), (0.075, 0.068, 0.058), 0.50)
+    return mat_emas('kaaba_perak_aswad', (0.150, 0.145, 0.132), (0.045, 0.041, 0.035), 0.66)
 
 
 def mat_kuningan():
@@ -601,11 +608,15 @@ def mat_atap(ax):
         P = t.P(); x, y, _ = t.sep(P); ca, sa = math.cos(ax), math.sin(ax)
         u, v = t.add(t.mul(x, ca), t.mul(y, sa)), t.add(t.mul(x, -sa), t.mul(y, ca))
         br = t.brick(t.comb(u, v, 0.0), 0.62, 0.62, 0.010, (0.50, 0.48, 0.435), (0.62, 0.60, 0.555), (0.20, 0.18, 0.15), smooth=0.2, offset=0.0)
-        sel = t.white(t.comb(t.m('FLOOR', t.m('DIVIDE', u, 0.62)), t.m('FLOOR', t.m('DIVIDE', v, 0.62)), 1.0)).outputs['Value']
+        v_ = v; sel = t.white(t.comb(t.m('FLOOR', t.m('DIVIDE', u, 0.62)), t.m('FLOOR', t.m('DIVIDE', v, 0.62)), 1.0)).outputs['Value']
         c = t.cmul(br.outputs['Color'], t.mad(sel, 0.20, 0.88))
         g = t.noise(P, 0.55, detail=5, rough=0.65).outputs[0]; k = t.noise(t.comb(t.mul(u, 1.8), t.mul(v, 0.35), 0.0), 1.0, detail=4, rough=0.6).outputs[0]
         c = t.mix(t.mul(t.ss(g, 0.38, 0.72), 0.50), c, (0.36, 0.30, 0.225)); c = t.cmul(c, t.mad(t.ss(k, 0.35, 0.65), 0.14, 0.90))
-        t.out(c, 0.62, t.bump(t.mul(br.outputs['Factor'], -0.004), 1.0), spec=0.35)
+        v = t.node('ShaderNodeValue'); v.name = v.label = 'ubin'; v.outputs[0].default_value = 1.05
+        urut = t.white(t.comb(t.m('FLOOR', t.m('DIVIDE', u, 0.62)), t.m('FLOOR', t.m('DIVIDE', v_, 0.62)), 7.0)).outputs['Value']
+        # tanah liat sampai ubin terpasang: linear, sama dengan bidang datar fin_mud, supaya atap tidak berubah warna pada 18,3
+        ada = t.m('GREATER_THAN', v.outputs[0], urut); c = t.mix(ada, t.cmul((0.243, 0.163, 0.087), t.mad(g, 0.3, 0.83)), c)
+        t.out(c, t.mixf(ada, 0.93, 0.62), t.bump(t.mul(t.mul(br.outputs['Factor'], ada), -0.004), 1.0), spec=0.35)
     return _bahan('kaaba_atap_marmer', b_, (0.55, 0.53, 0.48))
 
 
@@ -1056,38 +1067,168 @@ def dinding_zubair():
     return P, K, cs, lub, paksa
 
 
+def _batas_ujung(K):
+    """Rentang s badan tetap (sisi yang tidak memanjang) pada keliling Ibnu Zubair; di luarnya = ujung barat laut 3,1 m.
+    Sambungan 0,45 m di dalam sudut lama: kain putih di dekat sudut itu melengkung ke dalam sampai 0,36 m saat ditarik."""
+    return K.sc[1] + EXT + 0.45, K.P - EXT - 0.45
+
+
 def zubair_body(coll):
-    """Dua objek: bagian bawah (sampai Z_BELAH, diam) dan bagian atas dengan atap dan mizab, yang naik seperti teleskop dari
-    dalam bagian bawah 12,6 -> 13,6 (tinggi puncak tepat sama dengan skala Z kotak abu-abu, tetapi batu tidak pernah
-    memanjang atau memipih)."""
-    P, K, cs, lub, paksa = dinding_zubair(); rng = random.Random(684)
+    """Bangunan Ibnu Zubair sebagai badan tetap di tapak lama dan 'laci' per lapis untuk perpanjangan 3,1 m ke barat laut.
+    Badan: bagian bawah (sampai Z_BELAH, diam) dan bagian atas dengan atap yang naik seperti teleskop 12,6 -> 13,6 (tinggi
+    puncak sama dengan skala Z kotak abu-abu, batu tidak pernah melar). Laci: blok setiap lapis yang menyentuh perpanjangan
+    beserta adukan dan alasnya; meluncur keluar dan masuk menurut jadwal_ujung(). Pada kedudukan akhir semua batu tepat di
+    tempat yang sama dengan satu bangunan utuh (urutan acak sama).
+    Kembali: dict(bawah, inti0, gigi_bawah, atas, inti1, gigi_atas, laci, atap)."""
+    P, K, cs, lub, paksa = dinding_zubair(); rng = random.Random(684); Pn = plan('now')
     bl = susun(rng, K, cs, lub, paksa, batas=(Z_BELAH, H_NOW - 0.40))
     cen = (sum(p[0] for p in P) / 4, sum(p[1] for p in P) / 4)
     mats = [mat_batu(), mat_adukan(), M('mud')]
-    out = []
-    for nama, za, zb in (('kabah_zubair', 0.0, Z_BELAH), ('kabah_zubair_atas', Z_BELAH, H_NOW)):
-        ki = Kisi()
+    sa, sb = _batas_ujung(K); laci = [Kisi() for _ in cs]; badan = lambda b: b['s0'] >= sa - 1e-3 and b['s1'] <= sb + 1e-3
+    lap = lambda z: next(k for k, (a, b) in enumerate(cs) if a - 1e-3 <= z < b - 1e-3)
+    a0, _, _, _, n0 = walls(Pn)[0]                                     # bidang dinding NW lama (d = 0)
+    dal = lambda q: (q[0] - a0[0]) * n0[0] + (q[1] - a0[1]) * n0[1]
+    def temu(p, q, d=0.0):                                          # titik garis p-q pada jarak d dari bidang NW lama
+        u = (d - dal(p)) / (dal(q) - dal(p)); return (p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u)
+    out = {}; atap = Buf(); n1 = np.array([*walls(P)[1][4], 0.0])
+    for nama, ki_, ia, za, zb in (('kabah_zubair', 'bawah', 'inti0', 0.0, Z_BELAH), ('kabah_zubair_atas', 'atas', 'inti1', Z_BELAH, H_NOW)):
+        ki, gigi = Kisi(), Kisi()
         for b in bl:
             if za - 0.01 < b['z0'] < zb - 0.01:
-                hero = _di_dinding(K, b, (0, 1))
-                blok(K, ki, rng, b, halus=hero, ds=0.045 if hero else 0.5)
-        adukan(K, ki, za, zb, lub, ds=0.08)
+                hero = _di_dinding(K, b, (0, 1)); tj = ki if badan(b) else laci[lap(b['z0'])]
+                blok(K, tj, rng, b, halus=hero, ds=0.045 if hero else 0.5)
+                if tj is not ki and sa < b['s1'] < K.sc[2]:           # bagian blok panjang yang masuk ke badan: salinan tetap (2 mm lebih dalam)
+                    V, W_ = tj.V[-1], tj.W[-1]; F = tj.F[-1] - (tj.n - len(V)); F = F[W_[F, 0].mean(1) > sa]      # mengisi tempatnya selama laci meluncur
+                    if len(F):
+                        pakai, F = np.unique(F, return_inverse=True); gigi.add(V[pakai] - n1 * 0.002, F.reshape(-1, 4), 0, tj.B[-1][0], W_[pakai])
+        adukan(K, ki, za, zb, lub, ds=0.08, s0=sa, s1=sb)
+        b2 = Buf(); core = offset(P, -CORE_IN)
         if za:                                                     # puncak tembok pembatas: batu melintang, terlihat dari atas
             O, I = offset(P, -0.035), offset(P, -PARAPET_T)
             for i in range(4):
                 T = Puncak([O[i], O[(i + 1) % 4]], [I[i], I[(i + 1) % 4]], H_NOW - 0.010)
                 for c in susun(rng, T, [(0.0, T.lebar)], belah=0.0, sd=7 + i):
-                    c['tipe'] = 'biasa'; blok(T, ki, rng, c, halus=True, ds=0.12, gelombang=False)
-        ob = ki.obj(nama, mats, coll, origin=(cen[0], cen[1], 0.0))
-        b2 = Buf()
-        core = offset(P, -CORE_IN)
-        prism(b2, core, za - (1.0 if za else 0.0), Z_ROOF_Z if za else zb, 1, top=False, bottom=False)
-        if za:
-            ring_prism(b2, offset(P, -0.03), offset(P, -PARAPET_T), Z_ROOF_Z - 0.2, H_NOW - 0.034, 1)
-            roof_grid(b2, core, Z_ROOF_Z, slope_to=_wall_mid(P, 0, -CORE_IN), slope=0.05, rng=rng, mi=2)
-        inti = b2.obj(nama + '_inti', mats, coll, origin=(cen[0], cen[1], 0.0))
-        out.append((ob, inti))
+                    c['tipe'] = 'biasa'; tetap = i == 2 or (i == 1 and c['s0'] >= EXT) or (i == 3 and c['s1'] <= T.P - EXT)
+                    blok(T, ki if tetap else laci[-1], rng, c, halus=True, ds=0.12, gelombang=False)
+            # tembok pembatas (inti) dan atap: dipotong di bidang NW lama
+            O, I = offset(P, -0.03), offset(P, -PARAPET_T); O1, I1, O3, I3 = temu(O[1], O[2]), temu(I[1], I[2]), temu(O[3], O[0]), temu(I[3], I[0])
+            for bf, segi in ((b2, ((O1, O[2], I[2], I1), (O[2], O[3], I[3], I[2]), (O[3], O3, I3, I[3]))),
+                             (atap, ((O[0], O[1], I[1], I[0]), (O[1], O1, I1, I[1]), (O3, O[0], I[0], I3)))):
+                for q in segi:
+                    prism(bf, q, Z_ROOF_Z - 0.2, H_NOW - 0.034, 1)
+            ta = Buf(); roof_grid(ta, core, Z_ROOF_Z, slope_to=_wall_mid(P, 0, -CORE_IN), slope=0.05, rng=rng, mi=2)
+            for q in ta.f:
+                luar = dal(tuple(np.mean([ta.v[i][:2] for i in q], 0))) > -0.2
+                (atap if luar else b2).add([ta.v[i] for i in q], [(0, 1, 2, 3)], 2)
+        inti_ = [temu(core[3], core[0], -0.95), temu(core[1], core[2], -0.95), core[2], core[3]]          # di belakang laci yang menunggu
+        prism(b2, inti_, za - (1.0 if za else 0.0), Z_ROOF_Z - 0.1 if za else zb, 1, top=False, bottom=False)
+        out[ki_] = ki.obj(nama, mats, coll, origin=(cen[0], cen[1], 0.0))
+        out['gigi_' + ki_] = gigi.obj(nama + '_gigi', mats, coll, origin=(cen[0], cen[1], 0.0))
+        out[ia] = b2.obj(nama + '_inti', mats, coll, origin=(cen[0], cen[1], 0.0))
+    out['laci'] = []; A, B = offset(P, -0.03)[:2]; C, D = temu(B, offset(P, -0.03)[2], -0.35), temu(offset(P, -0.03)[3], A, -0.35)
+    for k, (z0, z1) in enumerate(cs):
+        adukan(K, laci[k], z0, z1, (), ds=0.08, s0=sb - K.P, s1=sa)
+        if k < len(cs) - 1:                                         # alas adukan di atas lapis: tampak selama lapis di atasnya belum keluar
+            u, v = np.meshgrid(np.linspace(0, 1, 41), np.linspace(0, 1, 15), indexing='ij'); A_, B_, C_, D_ = map(np.array, (A, B, C, D))
+            q = (A_ * (1 - u)[..., None] + B_ * u[..., None]) * (1 - v)[..., None] + (D_ * (1 - u)[..., None] + C_ * u[..., None]) * v[..., None]
+            zz = z1 - 0.022 + 0.014 * (vn(u * 24, v * 9, 300 + k) - 0.5) * 2
+            F = _grid_faces(41, 15); laci[k].add(np.concatenate([q, zz[..., None]], -1), F, 1, (0.5, 0.5, 0.5, 1.0), np.stack([u * 10, zz, 0 * u], -1))
+        ob = laci[k].obj(f'kabah_zubair_ujung_{k:02d}', mats, coll, origin=(cen[0], cen[1], 0.0))
+        out['laci'].append((ob, z0, z1, z0 > Z_BELAH - 0.01))
+    out['atap'] = atap.obj('kabah_zubair_ujung_atap', mats, coll, origin=(cen[0], cen[1], 0.0))
     return out
+
+
+# --- jadwal ujung barat laut: diambil dari hasil simulasi kain, bukan angka salinan ---
+
+T_RAPAT = 13.5                   # semua lapis sudah di tempat sebelum dinding ditahan untuk bidikan dekat
+
+
+def _kain_ujung():
+    """Kain di depan dinding NW per frame, langsung dari bake detail/kiswah.py (berkas cache yang sama dengan yang dipakai
+    modul kain, jadi jadwal ikut bila simulasinya berubah). Kembali: putih {frame: (z kelim terendah di sisi NW, z, d)},
+    merah {frame: (z, d)}; (z, d) = titik muka kain dengan d = jarak dari bidang dinding NW kini."""
+    from detail import kiswah as kw                                 # impor di sini: kiswah sendiri mengimpor modul ini
+    a, _, L, t, n = walls(plan('now'))[0]; f_out = era.frame(kw.T_W_OUT)
+    d_ = lambda x, y: (x - a[0]) * n[0] + (y - a[1]) * n[1]
+    w = kw.White(kw.Stripe()); A = w.arrays(); c0, h, _ = kw.white_frames(w, A); ca, f0, _ = kw.angkat_bake(w, A, c0[-1], h)
+    putih = {}; nw = np.isin(np.broadcast_to(w.ring.wall[None], (len(w.z), w.ring.N)).ravel()[A['used']], (0,))
+    for i, q in enumerate(ca):
+        x = (q[:, 0] - a[0]) * t[0] + (q[:, 1] - a[1]) * t[1]; m = (d_(q[:, 0], q[:, 1]) > -0.35) & (x > -0.6) & (x < L + 0.6)
+        if f0 + i < f_out:
+            putih[f0 + i] = (float(q[m, 2].min()) if m.any() else 99.0, q[nw, 2], d_(q[nw, 0], q[nw, 1]))
+    J, Q, _, (_, g0), _ = kw.merah_bake(); kol = J.ring.wall == 0; co = Q['pindah'][:, :, :, kol]
+    muka = J.alive[:, kol] & (d_(co[0, 0], co[0, 1]) > EXT + 0.01)        # tanpa baris yang terlipat ke balik tembok atap
+    return putih, {g0 + k: (q[2][muka], d_(q[0], q[1])[muka]) for k, q in enumerate(co)}
+
+
+def jadwal_ujung(laci, naik):
+    """Geseran ke dalam s (m, 0 = di tempat, EXT = di balik dinding lama) setiap laci per frame.
+    12,6 ->: lapis mulai keluar begitu kelim kain putih di sisi NW lewat di atasnya, dari tanah ke atas; naik(f) = turunnya
+    bagian atas (m). 18,3 ->: setiap lapis selalu 5 cm di balik muka kain merah pada tingginya sendiri.
+    Kembali: (keluar {frame: [s]}, masuk {frame: [s]}, kain merah)."""
+    putih, merah = _kain_ujung(); f0, f1, fr = era.frame(TQ), era.frame(T_ZUBAIR + 1.6), era.frame(T_RAPAT); n = len(laci)
+    mulai = []
+    for k, (_, z0, z1, atas) in enumerate(laci):
+        m = f0 + 1
+        for f in sorted(putih):
+            if putih[f][0] < z1 + (naik(f) if atas else 0.0) + 0.03:
+                m = f + 1
+        mulai.append(max(min(max(m - 1, f0 + 1), fr - 6), mulai[-1] if mulai else 0))
+    akhir = [min(m + 12 - 6 * k / (n - 1), fr) for k, m in enumerate(mulai)]
+    def sembunyi(k, f):                                            # selama masih tertutup: 4,5 cm di balik kain putih pada tingginya
+        _, z0, z1, atas = laci[k]; dz = naik(f) if atas else 0.0; _, z, d = putih.get(f, (0, np.zeros(1), np.ones(1)))
+        m = (z > z0 + dz - 0.08) & (z < z1 + dz + 0.08)
+        return EXT + (max(0.0, 0.045 - float(d[m].min())) if m.any() else 0.0)
+    keluar = {}; awal = [sembunyi(k, m) for k, m in enumerate(mulai)]
+    for f in range(f0, f1 + 1):
+        s = [sembunyi(k, f) if f <= m else awal[k] * (1 - float(_ss(f, m, e))) for k, (m, e) in enumerate(zip(mulai, akhir))]
+        for k, (_, z0, z1, atas) in enumerate(laci):                # lapis atas masih bersarang di dalam lapis bawah: jangan mendahului
+            if atas:
+                za, zb = z0 + naik(f), z1 + naik(f)
+                s[k] = max([s[k]] + [s[j] for j, (_, a, b, at) in enumerate(laci) if not at and a < zb and b > za])
+        keluar[f] = s
+    masuk, x = {}, [EXT] * n
+    for f in sorted(merah)[1:]:
+        z, d = merah[f]; zr = float(z.min())
+        for k, (_, z0, z1, atas) in enumerate(laci):
+            a, b = (z0 - 0.15, z1 - 0.10) if k == n - 1 else (z0 - 0.05, z1 + 0.05)
+            m = (z > a) & (z < b)
+            if not m.any():
+                m = z < zr + 0.4                                    # di bawah kelim yang terangkat: ikut tepi kelim
+            x[k] = max(min(x[k], float(d[m].min()) - 0.05), -0.03)
+        masuk[f] = [EXT - q for q in x]
+    return keluar, masuk, merah
+
+
+def _kunci_laci(ob, asal, keluar, masuk, naik, susut, turun_masuk=0.0, tambah=None, hilang=None, tertutup=False):
+    """Kunci lokasi dan skala per frame untuk satu laci. asal = titik asal objek; keluar/masuk {frame: s}. Selama meluncur laci
+    sedikit lebih ramping (3,8 cm; saat masuk 7 cm, di dalam kain) supaya mukanya di balik muka badan; tertutup = lapis yang
+    menunggu di balik kain putih: 26 cm lebih ramping, karena kain di kedua sudut melengkung ke dalam; susut(f) = skala bagian atas yang bersarang."""
+    P = plan('zubair'); od = np.array(_wall_mid(P, 0)); c = np.array([sum(p[i] for p in P) / 4 for i in (0, 1)]); n = np.array(walls(plan('now'))[0][4])
+    o = np.array(asal[:2]); jalur = {}
+    def pasang(f, s, su, dz, penuh):
+        si = 1 - (0.014 if penuh else 0.0075 * min(1.0, s / 0.08) + (0.045 * min(max(s - EXT + 0.25, 0.0) / 0.25, 1.0) if tertutup else 0.0))
+        q = c + su * (od + si * (o - od) - s * n - c); jalur[f] = (q[0], q[1], asal[2] + dz, su * si)
+    for f, s in keluar.items():
+        pasang(f, s, susut(f), naik(f) + (tambah(f) if tambah else 0.0), False)
+    if masuk:
+        f0 = min(masuk); pasang(f0 - 1, 0.0, 1.0, 0.0, False)
+        for f, s in masuk.items():
+            if hilang is None or f <= hilang:
+                pasang(f, s, 1.0, turun_masuk, True)
+    for f, (x, y, z, s) in sorted(jalur.items()):
+        ob.location = (x, y, z); ob.scale = (s, s, 1.0)
+        ob.keyframe_insert('location', frame=f); ob.keyframe_insert('scale', index=0, frame=f); ob.keyframe_insert('scale', index=1, frame=f)
+    for fc in era._fcurves(ob.animation_data.action):
+        if fc.data_path in ('location', 'scale'):
+            for kp in fc.keyframe_points:
+                kp.interpolation = 'LINEAR'
+
+
+def _tampak(ob, f0, f1):
+    """Seperti gk._key_vis, tetapi batasnya nomor frame (f1 = frame pertama yang tersembunyi)."""
+    gk._key_vis(ob, (f0 - 1) / era.FPS, (f1 - 1) / era.FPS)
 
 
 def pasir_kaki(coll):
@@ -1101,9 +1242,11 @@ def pasir_kaki(coll):
     h = (0.012 + 0.045 * vn(s * 0.9, 1.0, 5) ** 2 + 0.012 * vn(s * 4, 2.0, 6)) * pas; w = 0.08 + 0.22 * vn(s * 0.7, 3.0, 7)
     h[-1], w[-1] = h[0], w[0]; u = np.linspace(0, 1, 7)
     S, U = np.meshgrid(s, u, indexing='ij'); Y = -0.03 + (w[:, None] + 0.03) * U; Z = h[:, None] * (1 - _ss(U, 0, 1)) - 0.004 * U - 0.012 * (1 - pas[:, None])
-    V = K.at(S, Y, Z); F = _grid_faces(n + 1, 7)[:, ::-1]
-    ki.add(V, F, 0, (0.5, 0.5, 0.5, 0.0), np.stack([S, Z, 0 * S], -1))
-    return ki.obj('kabah_zubair_pasir', [M('sand')], coll)
+    V = K.at(S, Y, Z); F = _grid_faces(n + 1, 7)[:, ::-1]; sa, sb = _batas_ujung(K); out = []
+    m = S.ravel()[F].mean(1); m = (m > sa) & (m < sb)                       # ujung barat laut: tumbuh setelah lapis terbawah di tempat
+    for nama, F_ in (('kabah_zubair_pasir', F[m]), ('kabah_zubair_pasir_ujung', F[~m])):
+        ki = Kisi(); ki.add(V, F_, 0, (0.5, 0.5, 0.5, 0.0), np.stack([S, Z, 0 * S], -1)); out.append(ki.obj(nama, [M('sand')], coll))
+    return out
 
 
 # --- bagian pintu dalam koordinat lokal dinding (x sepanjang dinding, y keluar, z tinggi) ---
@@ -1657,7 +1800,7 @@ def _potong(A, B, ambil):
     return oa, ob
 
 
-def hijr_batu_detail(name, coll, A, B, h, seed, res=0.06):
+def hijr_batu_detail(name, coll, A, B, h, seed, res=0.06, bahan=None):
     """Dinding Hijr batu: susunan batu pahat kasar di kedua muka dan ujungnya, puncak ditutup batu pipih."""
     ring = list(B) + list(reversed(A))                            # dalam (timur -> barat) lalu luar kembali
     area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(ring, ring[1:] + ring[:1]))
@@ -1676,7 +1819,7 @@ def hijr_batu_detail(name, coll, A, B, h, seed, res=0.06):
     V = np.array([(*p, h - 0.045) for p in A] + [(*p, h - 0.045) for p in B])
     F = np.array([(i, i + 1, k + i + 1, k + i) for i in range(k - 1)])
     ki.add(V, F, 1, (0.5, 0.5, 0.5, 1.0), np.zeros((2 * k, 3)) + (0, 1, 0))
-    return ki.obj(name, [mat_batu(), mat_adukan()], coll)
+    return ki.obj(name, [bahan or mat_batu(), mat_adukan()], coll)
 
 
 def hijr_marmer(coll):
@@ -1833,6 +1976,13 @@ def _kunci(ob, jalur, idx, kunci, interp='BEZIER'):
         era._key(ob, jalur, idx, tt, v, interp)
 
 
+def _kunci_node(mat, nama, kunci):
+    """Kunci nilai node Value bernama nama di bahan mat: ((dtk, nilai), ...)."""
+    s = mat.node_tree.nodes[nama].outputs[0]
+    for tt, v in kunci:
+        s.default_value = v; s.keyframe_insert('default_value', frame=era.frame(tt))
+
+
 def build(scene):
     coll = geo.coll(NAME); vis = gk._key_vis
     # --- Quraisy (dtk 0 -> 12,6): tidak berubah sejak tahap 4 ---
@@ -1843,25 +1993,49 @@ def build(scene):
     mb = Buf(); mizab(mb, a, t, n, MIZAB['u'] * L, MIZAB['z0'], MIZAB['w'], MIZAB['h'], MIZAB['out'], MIZAB['inn'], MIZAB['tilt'])
     vis(teak(mb.obj('mizab_awal', [X('teak', 'wood')], coll), (n[0], n[1], 0.0)), None, TQ)
     # --- Ibnu Zubair (dtk 12,6 -> 18,3); bagian atas naik dari tinggi Quraisy ke 13,1 m (12,6 -> 13,6) ---
-    (bawah, inti0), (atas, inti1) = zubair_body(coll)
+    Z = zubair_body(coll); atas, inti1, laci = Z['atas'], Z['inti1'], Z['laci']; F = era.frame
     for o in door_zubair('pintu_zubair_timur', 1, 0.86, coll, 684) + door_zubair('pintu_zubair_barat', 3, 0.14, coll, 685):
         vis(o, TQ, TH)
     a, b, L, t, n = walls(plan('zubair'))[0]
     mb = Buf(); mizab(mb, a, t, n, 0.5 * L, Z_ROOF_Z - 0.06, MIZAB['w'], MIZAB['h'], MIZAB['out'], 0.4, MIZAB['tilt'])
-    mzz = teak(mb.obj('mizab_zubair', [mat_jati()], coll), (n[0], n[1], 0.0))
-    for o in (bawah, inti0, atas, inti1, mzz, pasir_kaki(coll)):
+    mzz = teak(mb.obj('mizab_zubair', [mat_jati()], coll), (n[0], n[1], 0.0)); ps, ps_ujung = pasir_kaki(coll)
+    for o in (Z['bawah'], Z['inti0'], atas, inti1, mzz, ps):
         vis(o, TQ, TH)
     turun = H_QURAISY - H_NOW
-    for o in (atas, inti1, mzz):
+    for o in (Z['gigi_bawah'], Z['gigi_atas']):
+        _tampak(o, F(TQ), F(T_ZUBAIR + 1.6) + 1)
+    for o in (atas, inti1, Z['gigi_atas']):
         _kunci(o, 'location', 2, ((TQ, o.location.z + turun), (T_ZUBAIR + 1.6, o.location.z)))
-    for o in (atas, inti1):                       # sedikit lebih ramping selama masih di dalam bagian bawah (muka tidak berimpit)
-        for i in (0, 1):
+        for i in (0, 1):                          # sedikit lebih ramping selama masih di dalam bagian bawah (muka tidak berimpit)
             _kunci(o, 'scale', i, ((TQ, 0.9925), (T_ZUBAIR + 1.42, 0.9925), (T_ZUBAIR + 1.6, 1.0)))
+    # ujung barat laut 3,1 m: keluar lapis demi lapis di bawah kelim kain putih, masuk bersama kain merah
+    kv = {(c.data_path, c.array_index): c for c in era._fcurves(atas.animation_data.action)}
+    naik, susut = (lambda f: kv['location', 2].evaluate(f)), (lambda f: kv['scale', 0].evaluate(f))
+    keluar, masuk, merah = jadwal_ujung(laci, naik); nl = len(laci); nol, satu = (lambda f: 0.0), (lambda f: 1.0)
+    hilang = [next((f for f in sorted(masuk) if EXT - masuk[f][k] <= 0.055), max(masuk)) for k in range(nl)]
+    for k, (ob, z0, z1, at) in enumerate(laci + [(Z['atap'], 0, 0, True)]):
+        j = min(k, nl - 1); puncak = j == nl - 1
+        _kunci_laci(ob, tuple(ob.location), {f: s[j] for f, s in keluar.items()}, {f: s[j] for f, s in masuk.items()}, naik if at else nol,
+                    susut if at else satu, turun_masuk=min(0.0, Z_ROOF_N - 0.06 - (z1 if not puncak else H_NOW)), hilang=hilang[j], tertutup=not puncak)       # masuk di bawah atap marmer
+        _tampak(ob, F(TQ), hilang[j])
+    # mizab kayu ikut lapis teratas; mulai di tempat talang Quraisy (21 cm lebih rendah)
+    _kunci_laci(mzz, (0.0, 0.0, 0.0), {f: s[-1] for f, s in keluar.items()}, {}, naik, susut, tambah=lambda f: -0.21 * (1 - float(_ss(f, F(TQ), F(T_RAPAT)))))
+    f_kaki = next(f for f in sorted(keluar) if keluar[f][0] < 0.01)              # lapis terbawah sudah di tempat
+    _tampak(ps_ujung, f_kaki, F(TH)); ps_ujung.scale.z = 0.02; ps_ujung.keyframe_insert('scale', index=2, frame=f_kaki)
+    ps_ujung.scale.z = 1.0; ps_ujung.keyframe_insert('scale', index=2, frame=f_kaki + 10)
     # --- al-Hajjaj sampai kini (dtk 18,3 ->) ---
     for o in kini_body(coll):
         vis(o, TH, None)
-    vis(syadzarwan(coll), TH, None)
-    vis(mizab_emas(coll), TH, None)
+    sy = syadzarwan(coll); vis(sy, TH, None); _kunci(sy, 'location', 2, ((TH, -0.37), (TH + 0.6, 0.0)))       # naik dari tanah
+    mz = mizab_emas(coll); vis(mz, TH, None); n = walls(plan('now'))[0][4]                                   # masuk bersama muka kain
+    for f in sorted(masuk):
+        d = max(EXT - masuk[f][-1], 0.0) if f < hilang[-1] else 0.0
+        mz.location = (n[0] * d, n[1] * d, 0.0); mz.keyframe_insert('location', frame=f)
+    for fc in era._fcurves(mz.animation_data.action):
+        if fc.data_path == 'location':
+            for kp in fc.keyframe_points:
+                kp.interpolation = 'LINEAR'
+    _kunci_node(mat_atap(math.atan2(walls(plan('now'))[1][3][1], walls(plan('now'))[1][3][0])), 'ubin', ((TH, 0.0), (TH + 1.4, 1.05)))
     for o in door_jati_kini(coll):
         vis(o, TH, T_PINTU_LOGAM)
     vis(door_logam('pintu_perak', coll, mat_perak_tua(), mat_sepuh(), mat_perak_tua(0.07), mat_marmer_tua(), (0.8, 1.7, 0.8), DOOR_N['z0'] + 0.02), T_PINTU_LOGAM, T_PINTU_EMAS)
@@ -1873,10 +2047,17 @@ def build(scene):
         vis(o, TQ, None)
     # --- Hijr: batu sampai dtk 23 (masa Ibnu Zubair: ujungnya dipendekkan, sebagian Hijr masuk ke bangunan), lalu marmer ---
     hb = hijr_mesh('hijr_batu', coll, M('stone_dark'), h=1.1, flat=True); vis(hb, None, TQ)
-    A, B = _garis_hijr(); az, bz, Lz, tz, nz = walls(plan('zubair'))[0]
+    A, B = _garis_hijr(); az, bz, Lz, tz, nz = walls(plan('zubair'))[0]; bh = mat_batu('kaaba_batu_hijr', (0.34, 0.29, 0.25))
+    _kunci_node(bh, 'terang', ((TQ, 0.0), (TQ + 1.2, 1.0)))                   # dari batu gelap lama ke batu Ibnu Zubair
     jarak = lambda p: (p[0] - az[0]) * nz[0] + (p[1] - az[1]) * nz[1] - 1.25                 # celah 1,25 m dari dinding NW yang baru
-    vis(hijr_batu_detail('hijr_batu_zubair', coll, *_potong(A, B, jarak), 1.1, 6851), TQ, TH)
-    vis(hijr_batu_detail('hijr_batu_hajjaj', coll, A, B, 1.1, 6931, res=0.12), TH, T_HIJR_MARMER)
+    vis(hijr_batu_detail('hijr_batu_zubair', coll, *_potong(A, B, jarak), 1.1, 6851, bahan=bh), TQ, T_HIJR_MARMER)
+    # kedua ujung kaki huruf U (1,4 m): tenggelam sebelum dinding baru tiba, naik lagi setelah dinding dan kain merah lewat
+    N_ = len(A) // 2; f_naik = next(f for f in sorted(merah) if merah[f][1][merah[f][0] < 1.6].size and merah[f][1][merah[f][0] < 1.6].max() < 2.7)
+    for i, (Ai, Bi) in enumerate(((A[:N_], B[:N_]), (A[N_:], B[N_:]))):
+        o = hijr_batu_detail(f'hijr_batu_ujung_{"ab"[i]}', coll, *_potong(Ai, Bi, lambda p: -jarak(p)), 1.1, 6861 + i, bahan=bh)
+        vis(o, TQ, T_HIJR_MARMER)
+        for f, z in ((F(TQ), 0.0), (F(TQ) + 10, -1.15), (f_naik, -1.15), (f_naik + 16, 0.0)):
+            o.location.z = z; o.keyframe_insert('location', index=2, frame=f)
     vis(hijr_marmer(coll), T_HIJR_MARMER, None)
     vis(hijr_lantai(coll), T_HIJR_MARMER, None)
     # --- Maqam Ibrahim: batu sampai dtk 30,5 (bangunan Utsmani milik modul halaman), selubung kecil sejak dtk 56 ---
