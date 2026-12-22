@@ -1081,10 +1081,10 @@ def teras(coll, H, D):
     g = 3.0; R = 1500.0; c = np.arange(-R, R + g, g); X, Y = np.meshgrid(c, c); r = np.hypot(X, Y)
     Z = zs(X, Y); dj, db = H.M['jalan'].at(X, Y, 40.0), H.M['baru'].at(X, Y, 40.0); d = np.minimum(dj, db)
     S = dem_at(H.slope_m, X, Y, False); n = _perlin(X, Y, 70.0, SEED + 161) + 0.5 * _perlin(X, Y, 28.0, SEED + 162)
-    M = np.minimum.reduce([dj - 1.5, db - 1.5, 11.0 + 10.0 * n - d, (S - 17.0) * 0.8, (43.0 - S) * 0.8, (n - 0.02) * 12.0,
-                           (R - 20 - r) * 0.1, (r - 200.0) * 0.1, d_far(D, X, Y) - 26.0])
+    M = np.minimum.reduce([dj - 1.5, db - 1.5, 11.0 + 10.0 * n - d, (S - 17.0) * 0.8, (43.0 - S) * 0.8, (n - 0.20) * 12.0,
+                           (R - 20 - r) * 0.1, (r - 430.0) * 0.1, d_far(D, X, Y) - 26.0])       # > 430 m: Abu Qubais dekat kamera dtk 64,5 tetap batu alami
     M = _blur(M.astype(np.float32), 1)
-    undak(X, Y, Z, M, 4.4, lambda x, y: float(np.clip(W['kota'].at(x, y) + 0.4, 56.0, 69.5)), 1)
+    undak(X, Y, Z, M, 2.6, lambda x, y: float(np.clip(W['kota'].at(x, y) + 0.4, 56.0, 69.5)), 1)
     mats = [mat_penahan(), mat_teras()]
     for t, acc in sorted(groups.items()):
         ob = acc.build(f'teras_{t:04.1f}', mats, coll)
@@ -1150,8 +1150,8 @@ def mat_penahan():
     q = t.wall_uv(P, t.node('ShaderNodeNewGeometry').outputs['True Normal'])
     nL = t.noise(P, 0.02, detail=2).outputs[0]; nM = t.noise(P, 0.5, detail=4, rough=0.6).outputs[0]
     al = t.noise(t.v('MULTIPLY', q, (1.3, 0.12, 1.0)), 1.0, detail=3, dims='2D').outputs[0]
-    br = t.brick(q, 1.1, 0.45, 0.02, _lin((0.43, 0.375, 0.31)), _lin((0.55, 0.49, 0.41)), _lin((0.36, 0.33, 0.29)), smooth=0.3)
-    be = t.mix(nM, _lin((0.43, 0.415, 0.385)), _lin((0.54, 0.515, 0.475)))
+    br = t.brick(q, 1.1, 0.45, 0.02, _lin((0.36, 0.305, 0.25)), _lin((0.45, 0.39, 0.32)), _lin((0.29, 0.255, 0.22)), smooth=0.3)
+    be = t.mix(nM, _lin((0.33, 0.295, 0.255)), _lin((0.43, 0.385, 0.33)))
     c = t.mix(t.ss(nL, 0.47, 0.53), be, br.outputs['Color'])
     c = t.mix(t.mul(t.ss(al, 0.52, 0.72), 0.5), c, _lin((0.30, 0.27, 0.235)))
     u = t.sep(q)[0]

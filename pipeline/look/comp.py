@@ -151,8 +151,7 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
         xs = x; als = al
     tw = skylib.twilight(dirs, cam['sun_alt'], cam['sun_az'], P_sky)
     k = P_sky.get('sky_gain', 1.0)                                     # langit Blender terlalu terang di siang hari
-    if tw.max() > 0:
-        k *= 1 - P_sky.get('replace', 0.0)
+    k *= 1 - skylib.pengganti(cam['sun_alt'], P_sky)                   # bertahap, penuh sejak matahari 3 derajat (dtk 74,5)
     m = sky_mask[..., None]
     x = np.maximum(x - m * xs * (1 - k), 0) + m * tw
     # pass albedo Cycles untuk latar = radiance langit render: ikut diganti, supaya panduan OIDN cocok dengan langit
@@ -160,7 +159,8 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
     al = np.maximum(al - m * als * (1 - k), 0) + m * tw
     del xs, als
     x = (dn or OIDN()).beauty(x, np.clip(al, 0, 1), nr)
-    x = skylib.horizon_fill(x, dirs, sky_mask, P_sky)                 # pita langit di bawah 0° (medan berakhir 9 km)
+    kaki = skylib.kaki_langit(dirs, t, k, cam['sun_alt'], cam['sun_az'], P_sky)
+    x = skylib.horizon_fill(x, dirs, sky_mask, P_sky, kaki)                 # pita langit di bawah 0° (medan berakhir 9 km)
     Tp = np.ones_like(dist)
     if not nohaze:
         sun = atmos.sun_for(d, f)
