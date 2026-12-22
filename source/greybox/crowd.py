@@ -65,7 +65,7 @@ Masa Utsmani (denah berputar, revisi 20 Des 2026; lib/plan.py, greybox/halaman.p
     - Galeri: atap galeri pertama (z 19,5 m) dan lantai serambinya (10,3 m; bagian yang dibongkar sampai dtk 66), atap
       sayap Fahd, gedung utara, atap dan lantai serambi Riwaq Saudi (sejak +-dtk 68,8), dari geometri greybox.saudi.
 """
-import json, math, os
+import json, math, os, sys
 import numpy as np
 import bpy, bmesh
 from lib import era, geo, osm, plan, camera, terrain
@@ -1384,6 +1384,9 @@ def galeri(rng, lensa):
     jauh = np.ones(len(x), bool)
     for k in range(int(56 * FPS), int(66 * FPS), 6):
         jauh &= (lensa.p[k][0] - x) ** 2 + (lensa.p[k][1] - y) ** 2 + (lensa.p[k][2] - z - 0.9) ** 2 > np.where(a * FPS <= k + FPS, R_JAGA_ATAS, 0.0) ** 2
+    # benda di atap (skylight, mesin AC, rumah tangga) dari detail.saudi bila modul itu yang dipakai adegan
+    for hx, hy, hr, hz, h0, h1 in getattr(sys.modules.get('detail.saudi'), 'HALANGAN', ()):
+        jauh &= ~((np.abs(z - hz) < 1.5) & ((x - hx) ** 2 + (y - hy) ** 2 < (hr + 0.45) ** 2) & (a < h1) & (d > h0))
     x, y, z, a, d = (q[jauh] for q in (x, y, z, a, d))
     rr = np.hypot(x, y)
     fa = _to_k(a); xg = xyz_diam(np.stack([x, y, z], 1)); fd = lensa.akhir(xg, fa, _to_k(d))       # semuanya lahir sesudah batas zaman terakhir
