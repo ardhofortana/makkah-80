@@ -114,7 +114,7 @@ for i, f in enumerate(pick):
     sheet.paste(im, ((i % cols) * W, (i // cols) * H))
 sheet.save(f'{d}/lembar_kontak.jpg', quality=88)
 EOF
-if [ "$done_n" -eq "$N" ]; then
+if [ "$done_n" -eq "$N" ] && [ "${VIDEO:-1}" = 1 ]; then      # VIDEO=0: render final, videonya disusun dari segmen di R2
   ffmpeg -y -loglevel error -framerate 24 -start_number "$A" -i "$OUT/comp/comp_%04d.png" -frames:v "$N" \
     -c:v libx264 -preset slow -crf 16 -pix_fmt yuv420p -movflags +faststart "$OUT/film_pratinjau.mp4"
   ffmpeg -y -loglevel error -i "$OUT/film_pratinjau.mp4" \
