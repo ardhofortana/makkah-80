@@ -557,7 +557,7 @@ def _clear_abb(u, v, reach=4.0):
 
 
 def _abb_main_in(u, v):
-    """Urutan bangun Abbasiyah: barat S->U, utara B->T (al-Mansur); timur U->S, selatan T->B (al-Mahdi),
+    """Urutan bangun Abbasiyah: barat S->U, utara B->T (al-Mansur); timur U->S, selatan B->T (al-Mahdi; 0,9 dtk supaya tidak muncul serempak),
     mengikuti gelombang rumah early (tumbuh saat rumah di titik itu mulai tenggelam, bagian dalam dulu);
     selesai sebelum ABBASID['t_done']."""
     fv = (v - OU['v0']) / (OU['v1'] - OU['v0'])
@@ -567,7 +567,7 @@ def _abb_main_in(u, v):
         t = A['t_mahdi'] + 0.9 * (1 - fv)
     else:
         fu = (u - CT['u0']) / (CT['u1'] - CT['u0'])
-        t = A['t_mansur'] + 0.4 + 0.6 * fu if v > VC else A['t_mahdi'] + 0.85 + 0.45 * (1 - fu)
+        t = A['t_mansur'] + 0.4 + 0.6 * fu if v > VC else A['t_mahdi'] + 0.40 + 0.90 * fu
     return min(max(t, _clear_abb(u, v) - 0.1), A['t_done'] - 0.7)
 
 

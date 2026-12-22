@@ -619,6 +619,48 @@ def white_frames(white, A):
     return co, hsh, dt
 
 
+T_W_MUNCUL = 6.5                                      # lipatan kain putih mulai terulur dari bawah bibir atap
+
+
+def _mat_putih_muncul():
+    """Bahan kain putih dengan bukaan berkunci: dtk 6,5-7,0 hanya bagian di atas batas yang turun yang tampak, jadi lipatan
+    awal simulasi terulur dari bawah bibir atap, tidak muncul mendadak. Sesudah 7,0 seluruh kain tampak."""
+    m = M('kiswah_white').copy(); m.name = 'kiswah_white_muncul'; nt = m.node_tree; N = nt.nodes
+    out = next(n for n in N if n.type == 'OUTPUT_MATERIAL' and n.is_active_output); src = out.inputs['Surface'].links[0].from_socket
+    tc = N.new('ShaderNodeTexCoord'); sp = N.new('ShaderNodeSeparateXYZ'); nt.links.new(tc.outputs['Object'], sp.inputs[0])
+    v = N.new('ShaderNodeValue'); v.name = 'batas_muncul'; s = v.outputs[0]
+    for t, z in ((T_W_MUNCUL, 0.0), (T_W_IN, -1.0), (T_W_IN + 1 / era.FPS, -100.0)):      # z lokal: 0 = tepi atas kain
+        s.default_value = z; s.keyframe_insert('default_value', frame=era.frame(t))
+    for fc in era._fcurves(nt.animation_data.action):
+        for kp in fc.keyframe_points:
+            kp.interpolation = 'LINEAR'
+    gt = N.new('ShaderNodeMath'); gt.operation = 'GREATER_THAN'; nt.links.new(sp.outputs[2], gt.inputs[0]); nt.links.new(s, gt.inputs[1])
+    mx = N.new('ShaderNodeMixShader'); tr = N.new('ShaderNodeBsdfTransparent')
+    nt.links.new(gt.outputs[0], mx.inputs[0]); nt.links.new(tr.outputs[0], mx.inputs[1]); nt.links.new(src, mx.inputs[2])
+    nt.links.new(mx.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def _buang_lipatan(ob):
+    """Dtk 6,5-7,0: muka yang seluruhnya di bawah batas _mat_putih_muncul dibuang (Geometry Nodes), karena puluhan lapis
+    lipatan transparan yang dilihat dari samping melampaui batas pantulan transparan dan menjadi garis hitam di sudut."""
+    ng = bpy.data.node_groups.new('kiswah_putih_muncul', 'GeometryNodeTree')
+    ng.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')
+    ng.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
+    N = ng.nodes; K = ng.links; gi = N.new('NodeGroupInput'); go = N.new('NodeGroupOutput')
+    v = N.new('ShaderNodeValue'); s = v.outputs[0]
+    for t, z in ((T_W_MUNCUL, 0.0), (T_W_IN, -1.0), (T_W_IN + 1 / era.FPS, -100.0)):
+        s.default_value = z - 0.065; s.keyframe_insert('default_value', frame=era.frame(t))      # 0,065: setengah baris kisi
+    for fc in era._fcurves(ng.animation_data.action):
+        for kp in fc.keyframe_points:
+            kp.interpolation = 'LINEAR'
+    ps = N.new('GeometryNodeInputPosition'); sp = N.new('ShaderNodeSeparateXYZ'); K.new(ps.outputs[0], sp.inputs[0])
+    lt = N.new('ShaderNodeMath'); lt.operation = 'LESS_THAN'; K.new(sp.outputs[2], lt.inputs[0]); K.new(s, lt.inputs[1])
+    dl = N.new('GeometryNodeDeleteGeometry'); dl.domain = 'FACE'; dl.mode = 'ALL'
+    K.new(gi.outputs[0], dl.inputs['Geometry']); K.new(lt.outputs[0], dl.inputs['Selection']); K.new(dl.outputs[0], go.inputs[0])
+    ob.modifiers.new('muncul', 'NODES').node_group = ng
+
+
 def build_white(stripe, coll):
     white = White(stripe); A = white.arrays()
     co, hsh, dt = white_frames(white, A)
@@ -631,9 +673,10 @@ def build_white(stripe, coll):
         return y - org
     me = _mesh('kiswah_putih', co[0] - org, A['F'])
     _uv(me, 'UVMap', A['Um'], A['Vm'])                         # meter, dari bentuk diam
-    me.materials.append(M('kiswah_white'))
+    me.materials.append(_mat_putih_muncul())
     ob = bpy.data.objects.new('kiswah_putih', me); ob.location = tuple(org); coll.objects.link(ob)
     ob['bake_hash'] = hsh
+    _buang_lipatan(ob)
     # shape key per frame; nilai 0-1-0 linear antar frame bertetangga, kunci terakhir ditahan
     ob.shape_key_add(name='Basis')
     f0 = era.frame(T_W_IN); keys = []
@@ -1728,6 +1771,6 @@ def build(scene):
         gkw._vis(o, None, dk.TQ)          # tali tetap sampai bangunan Quraisy diganti: tampak mengikat kain putih
     print(f'[kiswah] kain bergaris {len(s.data.vertices)} verteks ({time.time() - t0:.0f} dtk)', flush=True)
     w, nk, dt = build_white(st, coll)
-    gkw._vis(w, T_W_IN, T_W_OUT)
+    gkw._vis(w, T_W_MUNCUL, T_W_OUT)
     print(f'[kiswah] kain putih {len(w.data.vertices)} verteks, {nk} shape key', flush=True)
     build5(coll)
