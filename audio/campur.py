@@ -1,59 +1,111 @@
-"""Campur efek jadi trek stereo 48 kHz sepanjang film.
-  python audio/campur.py KELUAR.wav [--efek audio/efek] [--lufs -18]
-Butuh numpy, scipy, ffmpeg. Bunyi menerus diulang dengan sambungan silang; gema dari respons ruang buatan (halaman batu).
+"""Campur adegan.py jadi trek stereo 48 kHz sepanjang film.
+  python audio/campur.py KELUAR.wav [--lufs -17] [--bus FOLDER]     # --bus: simpan tiap bus terpisah
+Butuh numpy, scipy, ffmpeg. Tiap berkas diukur (BS.1770, 400 ms) lalu disetel ke angka di adegan.py: bunyi menerus memakai keras
+rata-rata bergerbang, bunyi sekali memakai saat terkerasnya, jadi bagian hening di berkas tidak ikut mengangkat levelnya.
 """
-import os, subprocess, sys
+import os, subprocess, sys, zlib
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
-from scipy.signal import fftconvolve
+from scipy.ndimage import maximum_filter1d, minimum_filter1d, uniform_filter1d
+from scipy.signal import butter, fftconvolve, lfilter, sosfilt
 D = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, D)
-from efek import EFEK, ISYARAT, DURASI
-NADA = (1.0, 0.92, 1.08, 0.86, 1.14)
-SR = 48000; arg = sys.argv[1:]
-opsi = lambda k, d: arg[arg.index(k) + 1] if k in arg else d
-E = opsi('--efek', os.path.join(D, 'efek')); LUFS = float(opsi('--lufs', '-18')); N = int(round(DURASI * SR))
+from efek import EFEK
+from adegan import INDUK, TRIM_HAMPAR, TRIM_SATU, HAMPAR, SATU, REDAM, KAMERA, DURASI
+SR = 48000; arg = sys.argv[1:]; opsi = lambda k, d: arg[arg.index(k) + 1] if k in arg else d
+E = opsi('--efek', os.path.join(D, 'efek')); LUFS = float(opsi('--lufs', '-17')); N = int(round(DURASI * SR)); T = np.arange(N, dtype=np.float32) / SR
+F = np.float32
 
-def baca(p):
+def sesaat(x, bobot=True):
+    """Keras tiap 100 ms (jendela 400 ms). bobot=False: RMS biasa, untuk bunyi rendah yang tidak terlihat oleh bobot K."""
+    if len(x) < .4 * SR: x = np.pad(x, ((0, int(.4 * SR) - len(x)), (0, 0)))
+    if bobot:
+        x = lfilter([1.53512485958697, -2.69169618940638, 1.19839281085285], [1, -1.69065929318241, .73248077421585], x, axis=0)
+        x = lfilter([1, -2, 1], [1, -1.99004745483398, .99007225036621], x, axis=0)
+    c = np.concatenate([[0], np.cumsum((x.astype(np.float64) ** 2).sum(1))]); w, h = int(.4 * SR), int(.1 * SR); i = np.arange(0, len(x) - w + 1, h)
+    return -.691 + 10 * np.log10((c[i + w] - c[i]) / w + 1e-12)
+def gerbang(L):
+    q = 10 ** (L / 10); m = L > 10 * np.log10(q.mean()) - 10; return 10 * np.log10(q[m].mean())
+def jepit(x, batas):
+    """Pembatas puncak halus: puncak tunggal (telapak, ketukan) tidak menonjol dari bunyi menerus."""
+    e = maximum_filter1d(np.abs(x).max(1), int(.012 * SR)); g = np.minimum(1, batas / np.maximum(e, 1e-9))
+    return x * uniform_filter1d(minimum_filter1d(g, int(.012 * SR)), int(.012 * SR))[:, None].astype(F)
+def saring(x, lp=None, hp=None):
+    if lp: x = sosfilt(butter(2, min(lp, 20000), 'low', fs=SR, output='sos'), x, axis=0)
+    if hp: x = sosfilt(butter(2, hp, 'high', fs=SR, output='sos'), x, axis=0)
+    return x.astype(F)
+def baca(iv):
+    id, v = iv; loop = EFEK[id][3]; p = f'{E}/{id}_{v}.mp3'
     b = subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'], capture_output=True, check=True).stdout
-    x = np.frombuffer(b, np.float32).reshape(-1, 2).astype(np.float64)
-    r = np.sqrt((x ** 2).mean()); return x * (0.1 / max(r, 1e-6))          # samakan keras: RMS -20 dB
+    x = saring(np.frombuffer(b, F).reshape(-1, 2), hp=24); rendah = id in ('dengung_rendah', 'gemuruh', 'hentak'); L = sesaat(x, not rendah)
+    if loop:                                                    # ratakan naik-turun pelan di dalam berkas, lalu jinakkan puncaknya
+        q = uniform_filter1d(np.maximum(L, L.max() - 30), 21, mode='nearest'); g = np.clip((gerbang(L) - q) * .7, -9, 9)
+        x = x * (10 ** (np.interp(np.arange(len(x)) / SR, np.arange(len(L)) * .1 + .2, g) / 20)).astype(F)[:, None]
+        x = x * F(10 ** ((-23 - gerbang(sesaat(x, not rendah))) / 20)); x = jepit(x, 10 ** ((-23 + 13) / 20))
+        k = gerbang(sesaat(x, not rendah))
+    else:
+        x = x * F(10 ** ((-23 - L.max()) / 20)); x = jepit(x, 10 ** ((-23 + 19) / 20)); k = sesaat(x, not rendah).max()
+    x = x * F(10 ** ((-23 - k) / 20))
+    if rendah:                                                  # nada atas supaya dengung juga terdengar di pengeras kecil
+        x = x + saring(np.tanh(x * 14) / 14, hp=90, lp=900) * F(1.2)
+    return iv, x
+pakai = sorted({(h[1], v) for h in HAMPAR for v in range(EFEK[h[1]][2])} | {(s[1], v) for s in SATU for v in range(EFEK[s[1]][2])})
+hilang = [f'{i}_{v}' for i, v in pakai if not os.path.exists(f'{E}/{i}_{v}.mp3')]
+if hilang: sys.exit(f'{len(hilang)} efek belum ada: {hilang[:6]} ... jalankan buat_efek.py')
+with ThreadPoolExecutor(4) as ex: X = dict(ex.map(baca, pakai))
 
-def ulang(x, n, sil=0.8):
-    c = min(int(sil * SR), len(x) // 3); w = np.sqrt(np.linspace(0, 1, c))[:, None]; h = len(x) - c
-    y = np.zeros((n + len(x), 2)); k = 0
-    while k < n:
-        z = x.copy()
-        if k: z[:c] *= w
-        z[-c:] *= w[::-1]; y[k:k + len(x)] += z; k += h
-    return y[:n]
-
-rng = np.random.default_rng(638); t = np.arange(int(1.8 * SR)) / SR
-IR = rng.standard_normal((len(t), 2)) * np.exp(-t / 0.38)[:, None]; IR[:int(.012 * SR)] = 0
-IR /= np.sqrt((IR ** 2).sum(0)); kering = np.zeros((N, 2)); basah = np.zeros((N, 2)); giliran = {}; hilang = set()
-for id, a, b, db, pan, gema, masuk, keluar in ISYARAT:
-    v = giliran.get(id, 0); giliran[id] = v + 1; p = f'{E}/{id}_{v % EFEK[id][2]}.mp3'
-    if not os.path.exists(p): hilang.add(os.path.basename(p)); continue
-    x = baca(p); r = NADA[(v // EFEK[id][2]) % len(NADA)] if b is None else 1.0
-    if r != 1.0:                                          # ulangan: nada dan panjang bergeser sedikit
-        q = np.arange(int(len(x) / r)) * r; x = np.stack([np.interp(q, np.arange(len(x)), x[:, c]) for c in (0, 1)], 1)
-    n = len(x) if b is None else int((b - a) * SR)
-    if b is not None: x = ulang(x, n)
-    e = np.ones(n); m = max(1, int(masuk * SR)); q = max(1, int(keluar * SR)); m, q = min(m, n), min(q, n)
-    e[:m] *= np.sin(np.linspace(0, np.pi / 2, m)) ** 2; e[-q:] *= np.cos(np.linspace(0, np.pi / 2, q)) ** 2
-    th = (pan + 1) * np.pi / 4
-    x = x * e[:, None] * 10 ** ((db + 20) / 20) * (np.array([np.cos(th), np.sin(th)]) * np.sqrt(2))
-    i = int(a * SR); k = min(n, N - i); kering[i:i + k] += x[:k]; basah[i:i + k] += x[:k] * gema
-if hilang: sys.exit(f'{len(hilang)} efek belum ada: {sorted(hilang)[:6]} ... jalankan buat_efek.py')
-Y = kering + fftconvolve(basah, IR, axes=0)[:N]
-q = int(1.5 * SR); Y[-q:] *= (np.cos(np.linspace(0, np.pi / 2, q)) ** 2)[:, None]
-out = arg[0]
-def saring(y, af, *keluar):                               # lewat ffmpeg; keluar kosong = kembalikan teks ukuran
+def nadakan(x, r):
+    if abs(r - 1) < 1e-3: return x
+    q = np.arange(int(len(x) / r)) * r; return np.stack([np.interp(q, np.arange(len(x)), x[:, c]) for c in (0, 1)], 1).astype(F)
+def geser(x, pan):
+    """Pan stereo: sisi jauh dikecilkan dan sebagian isinya dipindah, gambar stereo berkas tetap ada."""
+    a = abs(pan); d, j = (0, 1) if pan < 0 else (1, 0); y = np.empty_like(x); y[:, d] = x[:, d] + x[:, j] * a * .6; y[:, j] = x[:, j] * (1 - a) ** .7
+    return y * F(1 / np.sqrt(1 + .35 * a))
+def ulang(x, n, awal, sil=1.5):
+    c = min(int(sil * SR), len(x) // 3); w = np.sin(np.linspace(0, np.pi / 2, c, dtype=F))[:, None]; z = x.copy(); z[:c] *= w; z[-c:] *= w[::-1]
+    y = np.zeros((n + 2 * len(x), 2), F); k = 0; h = len(x) - c
+    while k < n + len(x): y[k:k + len(x)] += z; k += h
+    i = c + int(awal * (len(x) - c)) % h; return y[i:i + n]
+JAUH = np.interp(T, [t for t, _ in KAMERA], [np.clip(np.log(d / 60) / np.log(1500 / 60), 0, 1) for _, d in KAMERA]).astype(F)[:, None]
+BUS = {}; KIRIM = {r: np.zeros((N, 2), F) for r in ('halaman', 'aula', 'lembah')}
+def taruh(bus, y, i, gema, ruang):
+    B = BUS.setdefault(bus, np.zeros((N, 2), F)); a = max(0, -i); i = max(0, i); k = min(len(y) - a, N - i)
+    if k > 0: B[i:i + k] += y[a:a + k]; KIRIM[ruang][i:i + k] += y[a:a + k] * F(gema)
+tekan = np.zeros(N, F)
+for t, d, w in REDAM: tekan -= F(d) * np.exp(-((T - t) / w) ** 2).astype(F)
+for bus, id, kurva, lebar, gema, ruang, jauh, lp, hp, lapis in HAMPAR:
+    r = np.random.default_rng(zlib.crc32(f'{bus}{id}{kurva[0][0]}'.encode())); n = EFEK[id][2] * lapis; y = np.zeros((N, 2), F)
+    pan = np.linspace(-lebar, lebar, n)[r.permutation(n)] if n > 1 else [0]
+    for k in range(n):
+        x = X[id, k % EFEK[id][2]]
+        if bus == 'RAMAI' and id != 'jubah_ramai': x = x[::-1]           # terbalik: gumam tetap gumam, tidak mungkin ada kata
+        x = nadakan(x, [1, .93, 1.06, .88][(k // EFEK[id][2]) % 4]); y += geser(ulang(x, N, r.random()), pan[k])
+    y *= F(1 / np.sqrt(n)); y = saring(y, lp, hp)
+    if bus in ('SUASANA', 'RAMAI', 'BANGUN', 'KOTA'): y = y - F(.35) * sosfilt(butter(1, [2000, 5000], 'band', fs=SR, output='sos'), y, axis=0).astype(F)
+    if jauh: y = y * (1 - jauh * JAUH) + saring(y, 1800) * (jauh * JAUH)
+    g = np.interp(T, [a for a, _ in kurva], [b for _, b in kurva]).astype(F)
+    g = np.where(g <= -59, -120, g) + F(TRIM_HAMPAR.get(bus, 0)) + (tekan if bus != 'RENDAH' else 0); y *= (10 ** ((g + 23) / 20)).astype(F)[:, None]
+    taruh(bus, y, 0, gema, ruang)
+giliran = {}
+for bus, id, t, db, pan, gema, ruang, lp, nada in SATU:
+    v = giliran.get(id, zlib.crc32(id.encode()) % 7); giliran[id] = v + 1
+    x = nadakan(X[id, v % EFEK[id][2]], nada); x = saring(x, lp) if lp else x.copy(); q = min(len(x), int(.25 * SR)); x[-q:] *= np.linspace(1, 0, q, dtype=F)[:, None] ** 2
+    taruh(bus, geser(x, pan) * F(10 ** ((db + TRIM_SATU.get(bus, 0) + 23) / 20)), int(t * SR), gema, ruang)
+rng = np.random.default_rng(638); G = np.zeros((N, 2), F)
+for nama, (dtk, turun, tunda, atas) in dict(halaman=(1.4, .32, .015, 6500), aula=(3.0, .75, .02, 5500), lembah=(3.6, .85, .09, 2800)).items():
+    t = np.arange(int(dtk * SR)) / SR; ir = saring(rng.standard_normal((len(t), 2)) * np.exp(-t / turun)[:, None], atas, 120); ir[:int(tunda * SR)] = 0
+    ir /= np.sqrt((ir ** 2).sum(0)); G += fftconvolve(KIRIM[nama], ir, axes=0)[:N].astype(F)
+BUS['GEMA'] = G * F(.42)
+def lewat(y, af, *keluar):
     return subprocess.run(['ffmpeg', '-y', '-hide_banner', '-nostats', '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-i', '-', '-af', af,
-                           *(keluar or ('-f', 'null', '-'))], input=y.astype(np.float32).tobytes(), capture_output=True, check=True).stderr.decode()
-keras = lambda y: float(saring(y, 'highpass=f=28,ebur128').rsplit('I:', 1)[1].split()[0])
-# ratakan pelan (5 dtk) supaya babak sepi tetap terdengar, lalu naikkan ke LUFS dengan pembatas puncak (bukan loudnorm: gerak keras tetap)
-w = int(5 * SR); c = np.cumsum(np.pad((Y ** 2).mean(1), (w // 2 + 1, w // 2), mode='edge')); r = np.sqrt((c[w:] - c[:-w])[:N] / w)
-Y *= (np.clip(np.median(r) / np.maximum(r, 1e-9), .4, 2.5) ** .5)[:, None]
-g = LUFS - keras(Y); batas = 'highpass=f=28,volume=%.2fdB,alimiter=limit=0.84:attack=4:release=120:level=false'
-g += LUFS - float(saring(Y, batas % g + ',ebur128').rsplit('I:', 1)[1].split()[0])
-saring(Y, batas % g + f',atrim=end_sample={N}', '-ar', str(SR), '-c:a', 'pcm_s24le', out)
-print(f'{out}: {N / SR:.2f} dtk, {len(ISYARAT)} isyarat, {len(giliran)} jenis efek')
+                           *(keluar or ('-f', 'null', '-'))], input=y.astype(F).tobytes(), capture_output=True, check=True).stderr.decode()
+keras = lambda s: float(s.rsplit('I:', 1)[1].split()[0])
+Y = sum(BUS.values()) * (10 ** (np.interp(T, *zip(*INDUK)) / 20)).astype(F)[:, None]; q = int(1.8 * SR); Y[-q:] *= (np.cos(np.linspace(0, np.pi / 2, q, dtype=F)) ** 2)[:, None]
+lem = 'highpass=f=26,volume=%.2fdB,acompressor=threshold=-14dB:ratio=1.5:attack=25:release=350:knee=6,alimiter=limit=0.86:attack=5:release=150:level=false'
+g = LUFS - keras(lewat(Y, 'highpass=f=26,ebur128'))
+for _ in range(3): g += LUFS - keras(lewat(Y, lem % g + ',ebur128'))
+out = arg[0]; lewat(Y, lem % g + f',atrim=end_sample={N}', '-ar', str(SR), '-c:a', 'pcm_s24le', out)
+print(f'{out}: {N / SR:.2f} dtk, {len(HAMPAR)} hamparan, {len(SATU)} bunyi, penguatan akhir {g:+.1f} dB')
+print('keras tiap bus (LUFS, sesudah penguatan akhir), per 5 dtk\n' + ' ' * 9 + ''.join(f'{a:5d}' for a in range(0, 80, 5)))
+for n, B in [*BUS.items(), ('TOTAL', Y)]:
+    L = sesaat(B, n != 'RENDAH') + g; print(f'{n:9s}' + ''.join('    .' if (m := 10 * np.log10((10 ** (L[a * 10:a * 10 + 50] / 10)).mean())) < -60 else f'{m:5.0f}' for a in range(0, 80, 5)))
+    if '--bus' in arg and n != 'TOTAL': os.makedirs(opsi('--bus', ''), exist_ok=True); lewat(B, 'volume=%.2fdB' % g, '-ar', str(SR), '-c:a', 'pcm_s24le', os.path.join(opsi('--bus', ''), n + '.wav'))

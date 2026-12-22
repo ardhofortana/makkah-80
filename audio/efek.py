@@ -1,90 +1,89 @@
-"""Daftar bunyi (foley) dan titik pasangnya. Aturan di docs/BRIEF.md bagian 12: tanpa musik, narasi, dialog, atau ucapan.
-
-EFEK: id -> (petunjuk untuk ElevenLabs, durasi dtk, jumlah varian, menerus/loop)
-ISYARAT: (id, mulai dtk, selesai dtk atau None = sekali bunyi, dB, pan -1..1, gema 0..1, pudar masuk, pudar keluar)
-  Bunyi sekali: varian dipilih bergiliran; sesudah varian habis, campur.py menggeser nadanya sedikit. Bunyi menerus: diulang dengan sambungan silang sepanjang rentangnya.
+"""Perpustakaan bunyi untuk ElevenLabs: id -> (petunjuk, durasi dtk, jumlah versi, menerus). Pemasangannya di adegan.py.
+Aturan (docs/BRIEF.md 12): tanpa musik, narasi, dialog, atau ucapan yang bisa dikenali. Keramaian hanya gumam yang melebur;
+campur.py juga memutarnya terbalik dan bertumpuk, jadi tidak ada kata yang bisa terbaca.
+Hindari kata 'quiet', 'faint', 'very soft' di petunjuk: hasilnya nyaris hening. Keras lembutnya diatur di adegan.py.
 """
-# Hindari kata 'quiet', 'faint', 'very soft': hasilnya nyaris hening. Keras lembutnya diatur di ISYARAT.
 _ = ' Clear detailed recording, good level, natural and realistic. No music, no voices, no speech.'
-EFEK = {
-    # suasana
-    'fajar_angin':   ('Steady dry breeze blowing over sand and stone in an open desert valley.' + _, 12, 1, True),
-    'angin_terbuka': ('Strong steady wind on a mountain top, constant wide airy whoosh without gusts or pauses.' + _, 12, 1, True),
-    'halaman_dengung': ('Dense crowd of people walking slowly barefoot around a large stone courtyard, constant uninterrupted shuffle with airy echo, no pauses.' + _, 14, 1, True),
-    'kota_senja':    ('Modern city hum heard from a hilltop, steady low traffic drone, no horns.' + _, 14, 1, True),
-    'lalulintas_jauh': ('Continuous traffic on a multi lane road in a valley, low steady rumble, no horns, no sirens.' + _, 12, 1, True),
-    # orang
-    'langkah_pasir': ('Close bare footsteps of several people walking slowly on hard packed sandy ground, cloth rustle.' + _, 8, 2, True),
-    'langkah_ramai': ('Hundreds of bare feet slowly shuffling on stone, a continuous mass of footsteps and cloth.' + _, 12, 2, True),
-    'langkah_marmer': ('Dense crowd walking barefoot on polished marble in a huge hall, constant uninterrupted shuffle of footsteps, no pauses, gentle reflections.' + _, 14, 1, True),
-    'gesek_jubah':   ('Close up rustle of long cotton robes as people walk past.' + _, 4, 3, False),
-    # merpati
-    'dekut':         ('Two pigeons cooing, close, low and warm.' + _, 4, 2, False),
-    'kepak_dekat':   ('Small flock of pigeons taking off close by, uneven wing flaps, then flying away.' + _, 4, 3, False),
-    'kepak_jauh':    ('Flock of pigeons passing overhead, light wing flutter.' + _, 4, 2, False),
-    # kain
-    'kain_desis':    ('Large cotton sheet sliding down a wall, long smooth hiss, settling at the end, close up foley.' + _, 3, 1, False),
-    'kain_tarik':    ('Large cotton cloth being pulled upwards along rough stone, dragging friction, rope creak, close up foley.' + _, 3, 1, False),
-    'kain_berat':    ('Very heavy woven cloth unrolling and dropping, deep folds, air caught underneath, hem landing, close up foley.' + _, 4, 2, False),
-    # batu, kayu, runtuhan
-    'runtuh_jauh':   ('Mud brick house crumbling slowly, low rumble, bricks tumbling, not explosive.' + _, 5, 3, False),
-    'debu_desir':    ('Dry sand pouring steadily onto the ground with small pebbles, long constant hiss, close up foley.' + _, 6, 1, False),
-    'batu_geser':    ('Heavy stone block sliding on stone and settling into place, close up foley.' + _, 3, 3, False),
-    'batu_ketuk':    ('A heavy stone block set down on stone, single dull knock with small grit, close up foley.' + _, 1.5, 4, False),
-    'kerikil':       ('Small stones and grit trickling down, then a heavy beam lands, close up foley.' + _, 3, 2, False),
-    'kayu_sambung':  ('Wooden beam joining another wooden beam, dull knock and a short creak, close up foley.' + _, 2, 4, False),
-    'kayu_buka':     ('Old wooden lattice shutter opening with a short dry creak, close up foley.' + _, 2, 3, False),
-    'logam_singkat': ('Small metal finial being fixed on a pole, one short bright clink, close up foley.' + _, 1.5, 2, False),
-    'pondasi':       ('Heavy concrete foundation block settling into the ground, low thud.' + _, 3, 2, False),
-    'kunci_ketuk':   ('Two dull metallic taps on concrete at a construction site.' + _, 2, 2, False),
-    'pintu_logam':   ('Large heavy bronze door closing slowly, low boom in a wide hall.' + _, 4, 1, False),
-    'bangun_jauh':   ('Large construction site heard from a hill, low machinery and knocks, continuous.' + _, 12, 1, True),
-}
+_r = ' Clear detailed recording, good level, natural. No music, no singing, no chanting, no recognisable words.'
+_c = ' Close up foley, clean, no background, no music, no voices.'
+EFEK = {}
+def L(id, teks, dur, n, akhir=_): EFEK[id] = (teks + akhir, dur, n, True)       # menerus
+def S(id, teks, dur, n, akhir=_c): EFEK[id] = (teks + akhir, dur, n, False)     # sekali
 
-I = []
-def lagu(id, a, b, db, pan=0.0, gema=0.1, masuk=1.0, keluar=1.0): I.append((id, a, b, db, pan, gema, masuk, keluar))
-def satu(id, t, db, pan=0.0, gema=0.15): I.append((id, t, None, db, pan, gema, 0.01, 0.15))
-
-# 0-10 pelataran, fajar
-lagu('fajar_angin', 0, 14, -20, 0, .05, .6, 4)
-lagu('langkah_pasir', 0, 5.5, -13, -.15, .05, .3, 2.5); lagu('langkah_ramai', 3, 22, -22, .1, .08, 2.5, 3)
-for t, p in ((.4, -.5), (1.5, .45), (2.7, -.2)): satu('gesek_jubah', t, -15, p, .05)
-satu('dekut', 1.0, -18, .5, .05); satu('kepak_dekat', 1.92, -14, .4, .08); satu('kepak_dekat', 3.12, -16, -.5, .08)
-satu('kain_desis', 6.95, -12, 0, .08)                       # kain putih 7-9, sebelum runtuhan pertama (8,0)
-for t, db, p in ((8.0, -17, -.6), (8.15, -19, .55), (8.4, -18, -.1)): satu('runtuh_jauh', t, db, p, .25)
-satu('debu_desir', 9.0, -20, .1, .15)
-# 10-20 serambi, kain merah
-for t, p in ((10.35, -.4), (10.9, .3), (11.4, -.1), (12.0, .5)): satu('kayu_sambung', t, -17, p, .2)
-satu('kain_tarik', 12.6, -14, -.1, .1); satu('batu_geser', 12.85, -16, .3, .15); satu('batu_ketuk', 13.4, -17, .35, .15)
-satu('kepak_dekat', 14.62, -17, .3, .1); satu('kain_berat', 14.75, -11, 0, .12)
-satu('batu_geser', 18.25, -19, .2, .2); satu('batu_ketuk', 18.8, -20, .1, .2)
-# 20-30 arkade, kain hitam
-lagu('halaman_dengung', 18, 58, -21, 0, .2, 3, 4)
-for t, p in ((21.9, .6), (23.6, -.5)): satu('kerikil', t, -19, p, .25)
-for t, p in ((22.4, .55), (23.1, .3), (24.1, -.5), (24.9, -.2), (25.7, .4)): satu('batu_ketuk', t, -18, p, .3)
-satu('batu_geser', 24.4, -18, -.35, .3); lagu('langkah_ramai', 20, 34, -19, -.05, .15, 2, 3)
-satu('kain_berat', 27.3, -9, 0, .12); satu('kepak_dekat', 27.88, -18, -.35, .15)
-# 30-40 kubah dan menara
-for t, p in ((31.1, -.4), (32.0, .5), (33.0, .1), (34.2, -.6)): satu('batu_ketuk', t, -20, p, .35)
-satu('logam_singkat', 33.6, -23, .5, .3); satu('logam_singkat', 35.0, -25, -.4, .3)
-lagu('langkah_ramai', 32, 56, -22, .05, .2, 3, 4)
-# 40-50 kota Hijaz
-lagu('angin_terbuka', 36, 60, -24, 0, 0, 4, 4)
-for t, p in ((38.2, -.6), (40.1, .6), (42.0, -.3)): satu('kayu_sambung', t, -21, p, .2)
-for t, p in ((41.2, .7), (43.0, -.7), (44.4, .4)): satu('kayu_buka', t, -20, p, .15)
-satu('kepak_dekat', 45.46, -19, .3, .15)
-# 50-60 perluasan
-lagu('bangun_jauh', 50, 69, -22, .1, .15, 2, 6)
-for t, db, p in ((50.6, -16, -.4), (52.4, -17, .4), (54.4, -17, 0), (56.2, -18, -.3)): satu('pondasi', t, db, p, .3)
-for t, p in ((51.5, .5), (53.4, -.5), (55.3, .3), (57.4, .1)): satu('kunci_ketuk', t, -21, p, .35)
-satu('pintu_logam', 58.0, -18, .2, .5); lagu('langkah_marmer', 55, 66, -16, 0, .25, 2.5, 4)
-satu('kepak_dekat', 58.71, -17, -.4, .25)
-# 60-80 naik ke udara, senja
-lagu('angin_terbuka', 61, 80, -19, 0, 0, 4, 2.5); lagu('lalulintas_jauh', 63, 75, -25, .25, 0, 4, 5)
-lagu('kota_senja', 69, 80, -23, 0, .05, 5, 2.8); satu('kepak_jauh', 77.4, -24, .6, .05); satu('kepak_jauh', 78.6, -27, .4, .05)
-# pembongkaran sesudah babak awal (debu: source/detail/debu_kota.py)
-for t, db, p in ((22.1, -20, .5), (24.0, -20, -.5), (50.7, -20, .5), (52.6, -21, -.5), (55.1, -21, .4), (62.0, -22, -.3), (64.8, -22, .3)):
-    satu('runtuh_jauh', t, db, p, .3)
-satu('debu_desir', 25.0, -23, -.2, .2); satu('debu_desir', 53.5, -24, .2, .2)
-ISYARAT = I
-DURASI = 1921 / 24
+# ---- suasana alam dan kota lama
+L('fajar_angin', 'Steady dry breeze blowing over sand and stone in an open desert valley at dawn.', 22, 2)
+L('angin_terbuka', 'Strong steady wind on a mountain top, constant wide airy whoosh without pauses.', 22, 3)
+L('burung_pagi', 'Many sparrows and small desert birds chirping together at sunrise in the open air, lively, constant.', 20, 2)
+L('burung_walet', 'Flock of swifts circling and calling high above old city rooftops.', 14, 2)
+L('desa_pagi', 'Busy ancient desert village at work in the morning: pottery and baskets being moved, grinding stone, wooden doors, sweeping, goats, continuous activity.', 18, 2)
+S('ternak', 'A few goats bleating and a camel grunting in an old desert village, some distance away.', 6, 3, _)
+L('pasar', 'Old market street: wooden cart wheels on dirt, donkey hooves, baskets and copper pots clattering, blurred indistinct crowd bustle.', 22, 3, _r)
+L('kota_lama', 'Rooftop ambience of a dense nineteenth century stone city: distant hooves, carts, hammering, wooden shutters, birds, blurred human bustle.', 22, 3, _r)
+S('kuda', 'Horse and wooden cart passing on a packed dirt street.', 6, 3, _)
+L('ruang_serambi', 'Inside a large stone colonnade full of people walking, airy reverberant shuffle and hush, constant.', 16, 2, _r)
+S('air_zamzam', 'Water poured from a leather bucket into a stone basin, rope and pulley creak.', 5, 3)
+# ---- jamaah
+L('ramai_besar', 'Enormous crowd of thousands murmuring together in an open plaza, dense blurred indistinct hum of people, constant, no single voice stands out.', 28, 4, _r)
+L('ramai_sedang', 'Crowd of a few hundred people in an open stone courtyard, blurred indistinct murmur and movement, constant.', 22, 3, _r)
+L('ramai_jauh', 'Huge crowd heard from far above, wide airy roar of people like distant surf, constant.', 22, 3, _r)
+L('ramai_aula', 'Thousands of people inside a vast marble hall, blurred reverberant murmur with long natural echo, constant.', 22, 3, _r)
+L('jubah_ramai', 'Continuous rustle of cotton robes from a dense moving crowd, constant cloth movement.', 16, 2)
+L('langkah_pasir', 'Group of people walking barefoot on hard packed sandy ground, many overlapping footsteps, constant, no pauses.', 14, 3)
+L('langkah_ramai', 'Hundreds of bare feet shuffling on stone, constant uninterrupted mass of footsteps.', 20, 3)
+L('langkah_marmer', 'Dense crowd walking barefoot on polished marble in a huge hall, constant uninterrupted shuffle, no pauses.', 20, 3)
+S('gesek_jubah', 'Long cotton robe rustling as one person walks past.', 4, 6)
+# ---- merpati
+S('dekut', 'Two pigeons cooing, low and warm.', 5, 4)
+S('kepak_dekat', 'Small flock of pigeons taking off close by, uneven wing flaps, then flying away.', 4, 6)
+S('kepak_jauh', 'Flock of pigeons passing overhead, light wing flutter.', 5, 4)
+S('kepak_satu', 'A single pigeon taking off, quick wing flaps.', 2, 5)
+# ---- kain
+S('kain_desis', 'Large cotton sheet sliding down a wall, long smooth hiss, settling at the end.', 4, 3)
+S('kain_tarik', 'Large cotton cloth being pulled upwards along rough stone, dragging friction, rope creak.', 4, 3)
+S('kain_berat', 'Very heavy woven cloth unrolling and dropping, deep folds, air caught underneath, hem landing.', 5, 5)
+S('kain_kibar', 'Huge heavy fabric billowing and flapping slowly in the wind.', 5, 4)
+S('tali', 'Thick rope creaking under load, running over a wooden pulley.', 4, 3)
+# ---- tukang dan bahan
+L('tukang_batu', 'Many masons working at once, chisels and hammers tapping stone at different distances, busy continuous building site, no machines.', 20, 3)
+L('tukang_kayu', 'Carpenters hammering pegs and sawing wood by hand, several workers at different distances, busy and continuous, no machines.', 18, 3)
+S('batu_geser', 'Heavy stone block sliding on stone and settling into place.', 3, 5)
+S('batu_ketuk', 'A heavy stone block set down on stone, single dull knock with small grit.', 1.5, 10)
+S('kerikil', 'Small stones and grit trickling down, then a heavy beam lands.', 4, 4)
+S('kayu_sambung', 'Wooden beam joining another wooden beam, dull knock and a short creak.', 2, 8)
+S('kayu_buka', 'Old wooden lattice shutter opening with a dry creak.', 2, 5)
+S('logam_singkat', 'Small metal finial being fixed on a pole, one short bright clink.', 1.5, 5)
+S('kubah', 'Massive stone vault settling into place, deep stone rumble and a hollow thump.', 4, 4)
+S('marmer', 'Large marble slab laid down on mortar, heavy smooth stone contact.', 2, 6)
+# ---- runtuhan
+S('runtuh_jauh', 'Mud brick house crumbling slowly, low rumble, bricks tumbling, not explosive.', 6, 5)
+S('runtuh_besar', 'Large old stone and brick buildings demolished, long heavy rumble, masonry and rubble falling, dust settling.', 8, 5)
+S('bata_jatuh', 'A handful of bricks tumbling and breaking on the ground.', 3, 5)
+S('kayu_patah', 'Old wooden roof beam cracking and snapping.', 3, 4)
+S('debu_desir', 'Dry sand pouring steadily onto the ground with small pebbles, long constant hiss.', 8, 3)
+S('batu_bukit', 'Rocky hillside being broken up, big boulders cracking and rolling down, heavy.', 8, 3, _)
+# ---- pembangunan modern
+L('proyek_dekat', 'Busy modern construction site: excavator engine, truck reversing, steel beams clanking, crane motor, continuous.', 22, 3)
+L('bangun_jauh', 'Large construction site heard from a hill, low machinery and knocks, continuous.', 20, 2)
+S('derek', 'Tower crane motor turning, steel cable tension, load swinging.', 7, 3, _)
+S('truk', 'Heavy dump truck driving past and unloading gravel.', 8, 3, _)
+S('besi', 'Steel beam dropped on a stack of steel, heavy metallic clang with echo.', 3, 5)
+S('pondasi', 'Heavy concrete foundation block settling into the ground, low thud.', 3, 5)
+S('kunci_ketuk', 'Two dull metallic hammer hits on concrete at a construction site.', 2, 4)
+S('pintu_logam', 'Large heavy bronze door closing slowly, low boom in a wide hall.', 5, 2)
+# ---- kota modern
+L('lalin_dekat', 'Busy city avenue at rush hour, many cars and buses passing continuously left and right, engines and tyres, dense.', 26, 3)
+L('lalulintas_jauh', 'Continuous traffic on a multi lane road in a valley, steady rumble and tyre wash, no sirens.', 22, 3)
+L('jalan_layang', 'Elevated highway with fast cars, constant tyre roar passing left and right.', 20, 2)
+L('kota_senja', 'Huge modern city at dusk heard from a hilltop, wide layered hum of traffic, distant engines and activity.', 26, 3)
+L('kota_dengung', 'Deep low rumble of a huge modern city, heavy continuous bass hum of traffic, ventilation and generators.', 26, 3)
+L('mesin_gedung', 'Rooftop air conditioning units of large hotels, steady mechanical hum.', 16, 1)
+S('mobil_lewat', 'Single car driving past at medium speed on a city road, engine and tyre noise approaching and fading.', 5, 8, _)
+S('bus_lewat', 'City bus driving past, deep diesel engine, air brakes.', 6, 3, _)
+S('motor', 'Small motorcycle passing by on a city street.', 5, 3, _)
+S('klakson_jauh', 'A few short car horns far away across a large city, echoing between tall buildings.', 8, 4, _)
+# ---- rendah dan gerak kamera
+L('dengung_rendah', 'Dark deep sub bass rumble, massive empty space, slow breathing low drone without melody.', 26, 3)
+S('gemuruh', 'Deep low rumble swelling up slowly then fading, the ground trembling, heavy sub bass.', 8, 5, _)
+S('hentak', 'Single deep soft cinematic boom, heavy sub bass impact with long tail.', 4, 4, _)
+S('desau', 'Large airy whoosh sweeping past slowly, wide and deep, wind-like.', 5, 6, _)
+S('naik', 'Airy low wind swell rising slowly in intensity, no melody.', 6, 3, _)
