@@ -651,7 +651,7 @@ def _finish_boxes(px, py, w, d, th, st, rng, far):
     ok = t > 0
     return dict(x=px[ok], y=py[ok], w=w[ok], d=d[ok], ang=th[ok], z0=z0[ok], z1=z1[ok], t=t[ok], mat=mat[ok])
 
-def far_fill(rng):
+def far_fill(rng, irisan=FAR_YAW):
     """Isian jauh: di luar R_FILL sampai FAR_R, hanya di irisan pandang kamera akhir. Lebih jarang dan rendah."""
     from lib import camera
     cam = camera.FINAL_CAM
@@ -664,7 +664,7 @@ def far_fill(rng):
     X = X + rng.uniform(-0.25, 0.25, X.shape) * s; Y = Y + rng.uniform(-0.25, 0.25, Y.shape) * s
     r = np.hypot(X, Y)
     yaw = np.degrees(np.arctan2(X - cam[0], Y - cam[1])) % 360
-    sel = (r >= R_FILL) & (r < FAR_R) & (yaw > FAR_YAW[0]) & (yaw < FAR_YAW[1])
+    sel = (r >= R_FILL) & (r < FAR_R) & (yaw > irisan[0]) & (yaw < irisan[1])
     X, Y, r = X[sel], Y[sel], r[sel]
     ti = np.clip(np.round((X - x0) / dx).astype(int), 0, z.shape[1] - 1)
     tj = np.clip(np.round((y0 - Y) / dx).astype(int), 0, z.shape[0] - 1)

@@ -3,14 +3,15 @@
 
   python3 server/segmen.py OUT A B TUJUAN [--done BERKAS]
 
-Potongan k (0-39) berisi frame 1+48k .. 48+48k; potongan terakhir juga memuat frame 1921. Tiap potongan dikodekan
+Potongan k (0-39) berisi frame 1+48k .. 48+48k; potongan 39 juga memuat frame 1921;
+potongan 40-42 = orbit penutup, frame 1922-2041. Tiap potongan dikodekan
 hampir tanpa rugi (H.264 crf 9, 10 bit bila ffmpeg mendukung, GOP tertutup) sehingga bisa disambung tanpa kode ulang,
 lalu dikirim lewat pekerja.py ke TUJUAN/seg_KKK.mp4. Bila server mati di tengah jalan, server berikutnya cukup merender
 potongan yang belum ada di R2. Setelah terkirim, EXR beauty potongan itu dihapus (diganti berkas kosong penanda).
 """
 import os, subprocess, sys, time
 
-N, AKHIR = 48, 1921
+N, AKHIR, ORBIT = 48, 1921, 2041
 out, A, B, tujuan = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4].rstrip('/')
 done = sys.argv[sys.argv.index('--done') + 1] if '--done' in sys.argv else None
 PEK = os.environ.get('PEKERJA') or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pekerja.py')
@@ -20,6 +21,10 @@ def potongan():
     k = 0
     while 1 + N * k <= AKHIR - 1:
         a = 1 + N * k; b = AKHIR if a + N >= AKHIR else a + N - 1
+        if a >= A and b <= B: yield k, a, b
+        k += 1
+    for a in range(AKHIR + 1, ORBIT + 1, N):           # orbit penutup: potongan 40-42 mulai di frame 1922
+        b = min(a + N - 1, ORBIT)
         if a >= A and b <= B: yield k, a, b
         k += 1
 

@@ -213,10 +213,15 @@ def bangun_jalan(S, roads, excl_bb, own, rng):
     for _, ring in excl_bb:
         bad |= C._inside(LM[:, 0], LM[:, 1], ring)
     LM = LM[~bad]
-    ppm = piksel(LM[:, 0], LM[:, 1], LM[:, 2] + 8, 0, np.arange(58, 80.1, 0.5)); LM, ppm = LM[ppm > 0], ppm[ppm > 0]
+    ppm = piksel(LM[:, 0], LM[:, 1], LM[:, 2] + 8, 0, np.arange(58, 80.1, 0.5)); LMx = LM[ppm <= 0]; LM, ppm = LM[ppm > 0], ppm[ppm > 0]
     G = {1: Peta(), 0: Peta()}
     for q in (0, 1):
         m = LM[:, 5] == q; G[q].tambah(LM[m, 0], LM[m, 1], LM[m, 4]); G[q].kabur(5); G[q].a *= 14.0
+    kepala_lampu(S, LM, ppm, own, rng)
+    return R, LM, G, LMx
+
+def kepala_lampu(S, LM, ppm, own, rng):
+    """Kepala dan tiang lampu untuk baris LM (x, y, z, tinggi tiang, kuat, natrium)."""
     n = len(LM); own_l = np.array([own(x, y) for x, y in LM[:, :2]])
     D = np.linalg.norm(LM[:, :3] + (0, 0, 9) - CAM, axis=1); rad = np.maximum(0.5 * (1.7 + 1.2 * LM[:, 4]) * D / PX_AKHIR, 0.30)
     top = LM[:, :3] + np.stack([np.zeros(n), np.zeros(n), LM[:, 3]], 1)
@@ -228,11 +233,10 @@ def bangun_jalan(S, roads, excl_bb, own, rng):
     S.add(tri, None, r8(A), r8(np.column_stack([W, np.zeros(n)])), 0, 2, r8(own_l))
     m = ppm > 2.4                                          # tiang hanya di tempat lebarnya hampir satu piksel
     K.boxes(S, LM[m, 0], LM[m, 1], np.full(m.sum(), .22), np.full(m.sum(), .22), np.zeros(m.sum()), LM[m, 2] - 1, top[m, 2], (*lin((.45, .44, .42)), 0), 1, own_l[m])
-    return R, LM, G
 
 # ============================================================================== mulut terowongan
 
-def lampu_cakrawala(S, own, rng):
+def lampu_cakrawala(S, own, rng, yaw_=C.FAR_YAW, a0=170, a1=256, maks=26):
     """Titik lampu di luar isian jauh (r 6,3-8,9 km) sampai cakrawala: jalan antarkota di dasar lembah dan gugus kecil
     permukiman, di irisan pandang kamera akhir. Hanya titik cahaya; di siang hari tidak terlihat."""
     z, x0, y0, dx = terrain.grid(); rel = C.relief(); X = []
@@ -240,11 +244,11 @@ def lampu_cakrawala(S, own, rng):
         i, j = int(round((p[0] - x0) / dx)), int(round((y0 - p[1]) / dx))
         return 5 < i < z.shape[1] - 5 and 5 < j < z.shape[0] - 5 and rel[j, i] < 38
     def irisan(p):
-        yaw = math.degrees(math.atan2(p[0] - CAM[0], p[1] - CAM[1])) % 360; return C.FAR_YAW[0] < yaw < C.FAR_YAW[1] and 6300 < math.hypot(*p) < 8900
+        yaw = math.degrees(math.atan2(p[0] - CAM[0], p[1] - CAM[1])) % 360; return yaw_[0] < yaw < yaw_[1] and 6300 < math.hypot(*p) < 8900
     n = 0
     for _ in range(4000):
-        if n >= 26: break
-        a, r = rng.uniform(170, 256), rng.uniform(5400, 8600); p = CAM[:2] + r * np.array([math.sin(math.radians(a)), math.cos(math.radians(a))])
+        if n >= maks: break
+        a, r = rng.uniform(a0, a1), rng.uniform(5400, 8600); p = CAM[:2] + r * np.array([math.sin(math.radians(a)), math.cos(math.radians(a))])
         if not (irisan(p) and rendah(p)):
             continue
         n += 1; nat = rng.random() < .7
@@ -551,7 +555,7 @@ class Bangunan:
                     if p is not None:
                         X['piring'].append((p[0], p[1], z + 1.3, .6 + .45 * q[23], o))
         a = np.array(X['kotak']); K.boxes(S, a[:, 0], a[:, 1], a[:, 2], a[:, 3], a[:, 4], a[:, 5], a[:, 6], a[:, 7:11], 1, a[:, 11].astype(int))
-        a = np.array(X['tandon']); th = np.arange(8) / 8 * 2 * math.pi; R = a[:, None, :2] + a[:, None, 2:3] * np.stack([np.cos(th), np.sin(th)], 1)[None]
+        a = np.array(X['tandon']).reshape(-1, 7); th = np.arange(8) / 8 * 2 * math.pi; R = a[:, None, :2] + a[:, None, 2:3] * np.stack([np.cos(th), np.sin(th)], 1)[None]
         kol = np.column_stack([a[:, 5] * 1.0, a[:, 5] * .97, a[:, 5] * .90, np.full(len(a), .5)]); ow = a[:, 6].astype(int); top = K.z3(R, a[:, 4])
         S.add(K.side_quads(R, a[:, 3], a[:, 4]), None, 0, np.repeat(kol, 8, 0), 0, 1, np.repeat(ow, 8))
         S.add(np.concatenate([top[:, [0, 1, 2, 3]], top[:, [0, 3, 4, 7]], top[:, [4, 5, 6, 7]]]), None, 0, np.tile(kol, (3, 1)), 0, 1, np.tile(ow, 3))
@@ -560,7 +564,9 @@ class Bangunan:
             e1 = np.cross(n, (0, 0, 1)); e1 /= np.linalg.norm(e1); e2 = np.cross(e1, n); hx = np.arange(8) / 8 * 2 * math.pi
             V = a[:, None, :3] + a[:, None, 3:4] * (np.cos(hx)[None, :, None] * e1 + np.sin(hx)[None, :, None] * e2)
             S.add(np.concatenate([V[:, [0, 1, 2, 3]], V[:, [0, 3, 4, 7]], V[:, [4, 5, 6, 7]]]), None, 0, (.52, .51, .48, .5), 0, 1, np.tile(a[:, 4].astype(int), 3))
-        d = X['dinding']; idx = np.array([v[0] for v in d]); a = np.array([v[1:] for v in d]); self.bagian = []
+        d = X['dinding']; self.bagian = []
+        if not d: return {k: len(v) for k, v in X.items()}
+        idx = np.array([v[0] for v in d]); a = np.array([v[1:] for v in d]); self.bagian = []
         self.tambah(idx, K.ring_box(a[:, 0], a[:, 1], a[:, 2], a[:, 3], a[:, 4]), a[:, 5], a[:, 6], np.where(self.ppm[idx] > 1.6, .5, 0.0))
         return {k: len(v) for k, v in X.items()}
 
@@ -633,14 +639,17 @@ def cat_mobil(rng, jenis):
     c = np.where((jenis == 3)[:, None], np.array([(.74, .72, .66), (.70, .52, .20), (.62, .64, .62)])[rng.integers(0, 3, len(jenis))], c)
     return np.column_stack([lin(c), np.ones(len(jenis))])
 
-def lalu_lintas(coll, bentuk, R, night, rng):
+def lalu_lintas(coll, bentuk, R, night, rng, orbit=None):
+    """orbit: larik detik; hanya jalur yang baru tampak pada detik itu (belum pernah tampak sampai dtk 80), objek terpisah."""
     J = [j for j in rangkai(arah_ruas(R)) if np.linalg.norm(np.diff(j['Q'], axis=0), axis=1).sum() > 60]
-    cu = bpy.data.curves.new('city_jalur', 'CURVE'); cu.dimensions = '3D'; P = {k: [] for k in ('jalur', 's0', 'v', 'lat', 'panjang', 'jenis', 'tn', 'sinar')}
+    ak = '' if orbit is None else '_orbit'; cu = bpy.data.curves.new('city_jalur' + ak, 'CURVE'); cu.dimensions = '3D'; P = {k: [] for k in ('jalur', 's0', 'v', 'lat', 'panjang', 'jenis', 'tn', 'sinar')}
     nj = 0
     for j in J:
         Q = j['Q']; ln = np.linalg.norm(np.diff(Q, axis=0), axis=1); s = np.concatenate([[0], np.cumsum(ln)]); L = s[-1]
         pp = piksel(Q[:, 0], Q[:, 1], Q[:, 2], 0, np.arange(60, 80.1, 2.0))
-        if pp.max() < .45:
+        if (pp.max() < .45) == (orbit is None):
+            continue
+        if orbit is not None and piksel(Q[:, 0], Q[:, 1], Q[:, 2], 0, orbit).max() < .45:
             continue
         sp = cu.splines.new('POLY'); sp.points.add(len(Q) - 1); sp.points.foreach_set('co', np.column_stack([Q, np.ones(len(Q))]).ravel())
         sp.points.foreach_set('radius', np.array([C.road_t(x, y) for x, y in Q[:, :2]]))
@@ -659,12 +668,15 @@ def lalu_lintas(coll, bentuk, R, night, rng):
                 P['panjang'].append(np.full(m, L)); P['jenis'].append(jen); P['tn'].append(.01 + .26 * rng.random(m)); P['sinar'].append(np.full(m, KELAS[j['hw']][1] * (1 if j['nat'] else -1)))
         nj += 1
     P = {k: np.concatenate(v) for k, v in P.items()}; n = len(P['s0']); jen = P['jenis']
-    jalur = bpy.data.objects.new('city_jalur', cu); bentuk.objects.link(jalur)
-    mk = bpy.data.collections.new('city_kendaraan'); bentuk.children.link(mk); K.kendaraan(K.mat_mobil(night), mk)
-    ml = K.mat_lampu_mobil(night); bl = K.bola('city_bola', ml); so = K.kartu_sorot('city_sorot', K.mat_sorot(night))
-    for o in (bl, so):
-        bentuk.objects.link(o)
-    ob = K.titik('lalu_lintas', n); coll.objects.link(ob); e = np.exp(rng.normal(0, .22, (n, 1)))
+    jalur = bpy.data.objects.new('city_jalur' + ak, cu); bentuk.objects.link(jalur)
+    if orbit is None:
+        mk = bpy.data.collections.new('city_kendaraan'); bentuk.children.link(mk); K.kendaraan(K.mat_mobil(night), mk)
+        ml = K.mat_lampu_mobil(night); bl = K.bola('city_bola', ml); so = K.kartu_sorot('city_sorot', K.mat_sorot(night))
+        for o in (bl, so):
+            bentuk.objects.link(o)
+    else:
+        mk, bl, so = bpy.data.collections['city_kendaraan'], bpy.data.objects['city_bola'], bpy.data.objects['city_sorot']
+    ob = K.titik('lalu_lintas' + ak, n); coll.objects.link(ob); e = np.exp(rng.normal(0, .22, (n, 1)))
     K._titik(ob, dict(jalur=('INT', P['jalur']), s0=('FLOAT', P['s0']), v=('FLOAT', P['v']), lat=('FLOAT', P['lat']), panjang=('FLOAT', P['panjang']), jenis=('INT', jen),
                       tn=('FLOAT', P['tn']), setengah=('FLOAT', SETENGAH[jen]), warna=('FLOAT_COLOR', cat_mobil(rng, jen)),
                       kepala=('FLOAT_VECTOR', np.where(rng.random((n, 1)) < .6, np.array([[1.0, .86, .66]]), np.array([[.92, .95, 1.0]])) * 1.0 * e),
@@ -672,7 +684,7 @@ def lalu_lintas(coll, bentuk, R, night, rng):
     K.pasang(ob, K.node_lalin(jalur, mk, bl, so, tuple(CAM), PX_AKHIR)); era.span(ob, t_in=C.ROAD_T0, mode_in='pop')
     return n, nj, mk
 
-def parkir(coll, R, mk, own_t, rng):
+def parkir(coll, R, mk, own_t, rng, orbit=None):
     """Mobil parkir di tepi jalan kota yang cukup dekat untuk terlihat; satu objek per ember waktu jalan."""
     X = []
     for r in R:
@@ -689,10 +701,12 @@ def parkir(coll, R, mk, own_t, rng):
                     continue
                 f = (q - s[j]) / max(s[j + 1] - s[j], 1e-6); p = P[j] * (1 - f) + P[j + 1] * f + r['nm'][j] * sg * (r['hw'] - .75)
                 X.append((p[0], p[1], Z[j] * (1 - f) + Z[j + 1] * f + .02, math.atan2(r['tg'][j, 1], r['tg'][j, 0]) + (math.pi if sg > 0 else 0) + rng.normal(0, .03), KELAS[hw][1] * .6 * r['rd'].get('padat', 1.0) * (1 if natrium(r['rd']) else -1)))
-    X = np.array(X); pp = piksel(X[:, 0], X[:, 1], X[:, 2], 0, np.arange(60, 80.1, 1.0)); X = X[pp > 1.05]
+    X = np.array(X); pp = piksel(X[:, 0], X[:, 1], X[:, 2], 0, np.arange(60, 80.1, 1.0))
+    X = X[pp > 1.05] if orbit is None else X[(pp <= 1.05) & (piksel(X[:, 0], X[:, 1], X[:, 2], 0, orbit) > 1.05)]
+    if not len(X): return 0
     jen = rng.choice(5, len(X), p=[.54, .30, .06, .02, .08]); wr = cat_mobil(rng, jen); tk = np.array([own_t(x, y) for x, y in X[:, :2]]); tree = K.node_parkir(mk)
     for t in np.unique(tk):
-        m = tk == t; ob = K.titik(f'parkir_{t:.1f}', int(m.sum()), X[m, :3]); coll.objects.link(ob)
+        m = tk == t; ob = K.titik(f'parkir_{t:.1f}' + ('' if orbit is None else '_orbit'), int(m.sum()), X[m, :3]); coll.objects.link(ob)
         K._titik(ob, dict(rot=('FLOAT', X[m, 3]), jenis=('INT', jen[m]), warna=('FLOAT_COLOR', wr[m]), sinar=('FLOAT', X[m, 4]))); K.pasang(ob, tree); era.span(ob, t_in=t + 1.3, mode_in='pop')
     return len(X)
 
@@ -719,7 +733,7 @@ def build(scene):
     tj = lambda x, y: C._tkey(C.road_t(x, y), C.ROAD_TBUCKET)
     def own_j(x, y):
         k = (int(math.floor(x / C.ROAD_TILE)), int(math.floor(y / C.ROAD_TILE)), tj(float(x), float(y))); return kj.setdefault(k, len(kj))
-    R, LM, G = bangun_jalan(SJ, roads, excl_bb, own_j, rng); nt = terowongan(SJ, R, own_j); nc = lampu_cakrawala(SJ, kj.setdefault(('cakrawala', 0, 69.25), len(kj)), rng); tri_j = SJ.tris(); keys = list(kj)
+    R, LM, G, _ = bangun_jalan(SJ, roads, excl_bb, own_j, rng); nt = terowongan(SJ, R, own_j); nc = lampu_cakrawala(SJ, kj.setdefault(('cakrawala', 0, 69.25), len(kj)), rng); tri_j = SJ.tris(); keys = list(kj)
     obs = SJ.build([f'jalan_{a}_{b}_{t:.1f}' for a, b, t in keys], [MB['jalan'], MB['atap'], MB['lampu']], coll)
     for i, ob in obs.items():
         era.span(ob, t_in=keys[i][2], mode_in='rise', dur_in=1.3, height=13.0)
@@ -743,3 +757,40 @@ def build(scene):
     if lc: lc.exclude = True
     n, nj, mk = lalu_lintas(coll, bentuk, R, malam, rng); np_ = parkir(coll, R, mk, tj, rng)
     lap(f'lalu lintas: {n} mobil di {nj} jalur, {np_} mobil parkir')
+
+
+# ============================================================================== orbit penutup (dtk 80-85)
+
+def ekstra_orbit(scene):
+    """Isi kota yang baru masuk bingkai saat kamera mengorbit ke kiri (dtk 80-85, tepi kanan bergeser dari azimut 253 ke 268).
+    Dipanggil oleh source/perpanjang.py pada adegan yang sudah jadi: tata letak dihitung ulang dengan benih yang sama (jadi
+    bangunan dan jalan yang ada tidak berubah), lalu hanya yang belum pernah tampak sampai dtk 80 yang ditambahkan, dengan
+    benih sendiri: isi atap, lampu jalan, lalu lintas, mobil parkir, permukiman jauh, dan lampu cakrawala."""
+    T0 = time.time(); lap = lambda s: print(f'[city-orbit] {s}; {time.time() - T0:.0f} dtk', flush=True)
+    X85 = np.arange(80.25, camera.AKHIR + .01, .25); IR = (C.FAR_YAW[1], C.FAR_YAW[1] + 26.0)
+    coll = bpy.data.collections.new(NAME + '_orbit'); scene.collection.children.link(coll)
+    rng0 = np.random.default_rng(C.SEED); rng = np.random.default_rng(SEED); rx = np.random.default_rng(SEED + 85); terrain.grid()
+    excl, abraj_rings, abraj_ids = C.exclusion_rings(); blds, _ = C.osm_buildings(excl, abraj_rings, abraj_ids); roads = C.osm_roads(excl)
+    fill = C.fill_buildings(roads, blds, excl, abraj_rings, rng0); far = C.far_fill(rng0); kepadatan(roads, blds, fill); siapkan_medan()
+    MB = {k: bpy.data.materials['city_' + k] for k in ('fasad', 'atap', 'lampu')}; satu = lambda *a: 0
+    excl_bb = [((min(p[0] for p in r), min(p[1] for p in r), max(p[0] for p in r), max(p[1] for p in r)), r) for r in excl + abraj_rings]
+    buang = K.Soup(); R, LM, G, LMx = bangun_jalan(buang, roads, excl_bb, satu, rng); lampu_cakrawala(buang, 0, rng); del buang
+    lap(f'tata letak ulang: {len(LM)} lampu lama')
+
+    SL = K.Soup(); pl = piksel(LMx[:, 0], LMx[:, 1], LMx[:, 2] + 8, 0, X85); LMx, pl = LMx[pl > 0], pl[pl > 0]
+    if len(LMx): kepala_lampu(SL, LMx, pl, satu, rx)
+    nc = lampu_cakrawala(SL, 0, rx, yaw_=IR, a0=IR[0], a1=IR[1], maks=8)
+    SL.build(['jalan_orbit'], [bpy.data.materials['city_jalan'], MB['atap'], MB['lampu']], coll)
+
+    B = Bangunan(blds, fill, far, satu, rng); B.massa(rng)                # B.top = atap yang sama dengan adegan
+    B.bagian = []; baru = piksel(B.x, B.y, (B.z0 + B.z1) / 2, 0, X85); B.ppm = np.where(B.ppm > 0, 0.0, baru)
+    SB = K.Soup(); isi = B.atap(SB, rx); B.rakit(SB, G); nb = int((B.ppm > 0).sum())
+    fx = C.far_fill(rx, irisan=IR); q = piksel(fx['x'], fx['y'], (fx['z0'] + fx['z1']) / 2, 0, X85) > 0; fx = {k: v[q] for k, v in fx.items()}
+    BF = Bangunan([], {k: v[:0] for k, v in fill.items()}, fx, satu, rx); BF.ppm = piksel(BF.x, BF.y, (BF.z0 + BF.z1) / 2, 0, X85)
+    BF.massa(rx); BF.rakit(SB, G); BF.atap(SB, rx); BF.rakit(SB, G)
+    SB.build(['kota_orbit'], [MB['fasad'], MB['atap']], coll)
+    lap(f'{len(LMx)} + {nc} lampu, isi atap {nb} bangunan {isi}, {BF.N} bangunan jauh')
+
+    bentuk = bpy.data.collections['city_bentuk']
+    n, nj, mk = lalu_lintas(coll, bentuk, R, malam, rx, orbit=X85); np_ = parkir(coll, R, mk, lambda x, y: C._tkey(C.road_t(x, y), C.ROAD_TBUCKET), rx, orbit=X85)
+    lap(f'{n} mobil di {nj} jalur, {np_} mobil parkir')

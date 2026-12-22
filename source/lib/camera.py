@@ -115,8 +115,34 @@ def _hermite(p0, p1, m0, m1, h, u):
     h00, h10, h01, h11 = 2 * u3 - 3 * u2 + 1, u3 - 2 * u2 + u, -2 * u3 + 3 * u2, u3 - u2
     return tuple(h00 * a + h10 * h * c + h01 * b + h11 * h * d for a, b, c, d in zip(p0, p1, m0, m1))
 
+# Orbit penutup (dtk 80-85, permintaan pengguna 22 Des 2026): dari komposisi akhir kamera berputar ke KIRI mengelilingi
+# titik bidiknya, tinggi dan lensa tetap. Kecepatan sudut naik dari nol selama ORBIT_NAIK dtk, rata, lalu turun ke nol selama
+# ORBIT_TURUN dtk (ramp sin kuadrat: percepatan juga bersambung). Jalur sebelum dtk 80 tidak berubah.
+AKHIR = 85.0
+ORBIT_SUDUT, ORBIT_NAIK, ORBIT_TURUN = 15.0, 1.9, 2.3
+
+def _ramp(x):
+    """Integral sin^2(pi x / 2) dari 0 sampai x (0..1): jarak yang ditempuh selama kecepatan naik 0 -> 1."""
+    return x / 2 - math.sin(math.pi * x) / (2 * math.pi)
+
+def orbit_sudut(t):
+    """Sudut orbit (derajat) pada detik t: 0 di 80, ORBIT_SUDUT di 85."""
+    u, D = min(max(t - BEATS[-1][0], 0.0), AKHIR - BEATS[-1][0]), AKHIR - BEATS[-1][0]
+    a, b = ORBIT_NAIK, ORBIT_TURUN; total = a / 2 + (D - a - b) + b / 2
+    if u <= a: s = a * _ramp(u / a)
+    elif u <= D - b: s = a / 2 + (u - a)
+    else: s = total - b * _ramp((D - u) / b)
+    return ORBIT_SUDUT * s / total
+
+def _orbit(t):
+    pos, tgt, lens = BEATS[-1][1:]
+    w = math.radians(orbit_sudut(t)); c, s = math.cos(w), math.sin(w)      # searah jarum jam dilihat dari atas = ke kiri kamera
+    dx, dy = pos[0] - tgt[0], pos[1] - tgt[1]
+    return (tgt[0] + dx * c + dy * s, tgt[1] - dx * s + dy * c, pos[2]), tgt, lens
+
 def at(t):
     """(posisi, titik bidik, lensa) pada detik t."""
+    if t > BEATS[-1][0]: return _orbit(t)
     S = _spline()
     B, T = S['B'], S['T']
     if t <= T[0]:

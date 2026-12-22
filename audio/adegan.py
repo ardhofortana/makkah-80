@@ -1,4 +1,4 @@
-"""Susunan bunyi 80 detik. Angka dB = keras terukur (LUFS sesaat) tiap bunyi di campuran, bukan penguatan berkas: -20 keras di
+"""Susunan bunyi 85 detik. Angka dB = keras terukur (LUFS sesaat) tiap bunyi di campuran, bukan penguatan berkas: -20 keras di
 depan, -28 jelas, -36 latar. Bus RENDAH diukur sebagai RMS. campur.py menyamakan semua berkas ke angka ini.
 
 hampar(bus, id, kurva, ...)  bunyi menerus: semua versi dimainkan bertumpuk dengan awal berbeda dan disebar kiri-kanan
@@ -140,3 +140,12 @@ hampar('KOTA', 'mesin_gedung', [(65, -60), (70, -37), (78, -37), (80, -60)], gem
 hampar('KOTA', 'burung_walet', [(69, -60), (72, -38), (77, -38), (80, -50)], lebar=1, gema=.3, ruang='lembah', jauh=0)
 satu('GERAK', 'desau', 69.4, -29, 0, .2); satu('RENDAH', 'gemuruh', 70.4, -26, 0, 0); satu('RENDAH', 'hentak', 70.0, -24, 0, .3, 'lembah')
 satu('BURUNG', 'kepak_jauh', 77.0, -31, .6, .2); satu('BURUNG', 'kepak_jauh', 78.2, -34, .3, .2)
+
+# ================================================================= 80-85 orbit penutup
+# Bunyi sampai dtk 78 tidak berubah; peredaan akhir (titik kurva >= 78 dan INDUK) mundur 5 dtk, dan kota malam terus hidup.
+DURASI = 2041 / 24; ORBIT = 5.0
+HAMPAR[:] = [(b, i, [(t + ORBIT if t >= 78 else t, v) for t, v in k], *sisa) for b, i, k, *sisa in HAMPAR]
+INDUK = [(0, 0), (75.5 + ORBIT, 0), (78.5 + ORBIT, -3.5), (80.1 + ORBIT, -9)]; KAMERA.append((85, 1620))
+satu('GERAK', 'desau', 80.5, -28, .35, .2); satu('GERAK', 'desau', 82.1, -30, -.35, .2); satu('RENDAH', 'gemuruh', 81.2, -28, 0, 0)
+tabur('KOTA', 'mobil_lewat', 79, 84.2, 8, -30, sebar=4, pan=1, gema=.2, ruang='lembah', lp=8000); tabur('KOTA', 'motor', 79.5, 83.5, 2, -35, pan=1, ruang='lembah', lp=5500)
+tabur('KOTA', 'klakson_jauh', 79, 83.5, 2, -33, pan=.9, gema=.6, ruang='lembah', lp=4200); satu('KOTA', 'bus_lewat', 81.3, -33, -.4, .25, 'lembah', 4500)

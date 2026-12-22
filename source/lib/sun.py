@@ -10,7 +10,12 @@ DATE = dt.date(2026, 12, 20)
 CLOCK = [(0, 6*60+58), (8, 7*60+44), (10, 8*60+10), (20, 9*60+50), (30, 11*60), (40, 12*60+20), (50, 13*60+50),
          (60, 15*60+20), (70, 16*60+45), (75, 17*60+30), (78.5, 17*60+52), (80, 18*60)]
 
+SENJA_TAU = 0.7      # dtk 80-85: laju jam (5,3 menit per dtk) meluruh dengan tetapan waktu ini, jadi langit senja bertahan
+
 def clock(t):
+    (t0, m0), (t1, m1) = CLOCK[-2:]
+    if t > t1:
+        return m1 + (m1 - m0) / (t1 - t0) * SENJA_TAU * (1 - math.exp(-(t - t1) / SENJA_TAU))
     for (t0, m0), (t1, m1) in zip(CLOCK, CLOCK[1:]):
         if t <= t1:
             return m0 + (m1 - m0) * max(0.0, (t - t0)) / (t1 - t0)
