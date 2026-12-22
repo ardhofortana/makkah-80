@@ -4,6 +4,7 @@
 #   W=1920 SPP=128 RANGE=1-481 bash ~/makkah/makkah-80/server/render_film.sh
 # Memakai adegan yang sama dengan render babak 1 (cache/babak1.blend: semua modul; detail babak 1, jamaah, merpati);
 # dirakit dulu bila belum ada. Bisa diulang atau dilanjutkan: frame yang sudah dirender atau dikomposit dilewati.
+# KIRIM_KE=hasil/final W=3840 SPP=256 OUT=~/makkah/final RANGE=1-960 ...   # tiap 2 detik film langsung dikirim ke R2 (segmen.py)
 # Hasil: ~/makkah/film_pratinjau/film_pratinjau.mp4, film_pratinjau_tinjauan.mp4 (kode waktu), lembar_kontak.jpg,
 # laporan.txt.
 set -euo pipefail
@@ -30,7 +31,7 @@ note "Pratinjau film, mulai $(date -u '+%Y-%m-%d %H:%M UTC'), commit $(git rev-p
 say "2/5 Adegan"
 BLEND=${BLEND:-cache/babak1.blend}
 MODS=terrain_detail,kaaba,kiswah,early,physika_fx,arcades,halaman,hijaz,saudi,abraj,city,crowd,pigeons
-DET=terrain_detail,kaaba,kiswah,early,physika_fx,crowd,pigeons
+DET=${DET:-terrain_detail,kaaba,kiswah,early,physika_fx,arcades,halaman,abraj,crowd,pigeons}
 if [ ! -f "$BLEND" ] || [ -n "${REBUILD:-}" ]; then
   t0=$SECONDS
   "$BLENDER" -b --python source/build_animatic.py -- --modules "$MODS" --detail "$DET" \
@@ -59,6 +60,10 @@ for k in $(seq 0 $((NW - 1))); do
     >"$LOG/comp_$k.log" 2>&1 &
   pids+=($!)
 done
+seg=""; rm -f "$DONE.komposit"
+if [ -n "${KIRIM_KE:-}" ]; then
+  "$PYTHON" server/segmen.py "$OUT" "$A" "$B" "$KIRIM_KE" --done "$DONE" >"$LOG/segmen.log" 2>&1 & seg=$!
+fi
 nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv,noheader,nounits -l 5 >"$LOG/gpu.csv" 2>/dev/null & smi=$!
 t0=$SECONDS
 rc=1
@@ -73,6 +78,7 @@ done
 touch "$DONE"
 crc=0; for p in "${pids[@]}"; do wait "$p" || crc=1; done
 kill $smi 2>/dev/null || true
+if [ -n "$seg" ]; then touch "$DONE.komposit"; wait "$seg" || crc=1; tail -3 "$LOG/segmen.log"; fi
 el=$((SECONDS - t0))
 
 say "5/5 Laporan dan video"
