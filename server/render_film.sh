@@ -31,7 +31,7 @@ note "Pratinjau film, mulai $(date -u '+%Y-%m-%d %H:%M UTC'), commit $(git rev-p
 say "2/5 Adegan"
 BLEND=${BLEND:-cache/babak1.blend}
 MODS=terrain_detail,kaaba,kiswah,early,physika_fx,arcades,halaman,hijaz,saudi,abraj,city,crowd,pigeons
-DET=${DET:-terrain_detail,kaaba,kiswah,early,physika_fx,arcades,halaman,hijaz,saudi,abraj,crowd,pigeons}
+DET=${DET:-terrain_detail,kaaba,kiswah,early,physika_fx,arcades,halaman,hijaz,saudi,abraj,city,crowd,pigeons}
 if [ ! -f "$BLEND" ] || [ -n "${REBUILD:-}" ]; then
   t0=$SECONDS
   "$BLENDER" -b --python source/build_animatic.py -- --modules "$MODS" --detail "$DET" \
