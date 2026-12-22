@@ -182,6 +182,8 @@ Kaki marmer miring (*syadzarwan*) adalah benda terpisah di tiga sisi; sisi Hijr 
 
 **Muncul dan hilang** (revisi 21 Des 2026): figur tidak pernah tumbuh dari lantai atau tenggelam ke lantai; ukurannya selalu penuh. Figur baru muncul satu per satu dengan opasitas naik halus selama 1 dtk (bayangannya ikut), dan yang pergi memudar 1 dtk. Figur baru hanya boleh mulai muncul bila selama 1 dtk itu ia di luar bingkai atau kecil di layar (tinggi tubuh < 4% tinggi bingkai, artinya kamera jauh). Bila jumlah harus dikurangi, yang dipilih untuk pergi juga yang tidak tampak besar. Kepergian struktural (lingkar tawaf menyempit ke elips tiang lampu, tapak bangunan) dimajukan sampai 6 dtk ke saat kamera jauh bila ada; bila tidak ada, figur memudar pada waktunya. Ujung lajur pejalan hanya memudar. Figur yang sudah ada di detik 0 tidak memudar. Lihat `source/greybox/crowd.py` (Lensa, bahan_pudar).
 
+**Busana dan jarak kamera** (revisi 22 Des 2026): kain figur disimulasikan (`source/detail/figures_kain.py`, bake di `cache/bake/crowd/`, sekitar 30 menit CPU bila diulang). 32 varian berbobot zaman; pergantian busana terjadi selagi kamera jauh (dtk 18,5-25,5; 33,5-40,5; 50,5-56,5; 57,5-61). Selama kamera rendah tidak ada tubuh lebih dekat dari 9 m ke lensa. Payung 13-17 % pada siang hari, nol sejak dtk 74.
+
 **Parameter gerak** (B ✱ dari studi tawaf; C untuk tabel turunan):
 
 | Parameter | Nilai |

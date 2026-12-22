@@ -29,8 +29,8 @@ for k in $(seq 0 $((NW - 1))); do
   BLENDER=$BLENDER "$PYTHON" pipeline/look/comp_watch.py "$OUT" --frames "$FR" --worker "$k" --workers "$NW" --done "$DONE" >"$LOG/comp_$k.log" 2>&1 & pids+=($!)
 done
 nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -l 2 >"$LOG/gpu.csv" 2>/dev/null & smi=$!
-t0=$SECONDS; rc=0
-"$BLENDER" -b "$BLEND" --python source/render_pass.py -- beauty --times "$TIMES" --w "$W" --spp "$SPP" --out "$OUT" 2>&1 | tee "$LOG/beauty.log" | grep --line-buffered -E '^\[pass\]|Error|Traceback' || rc=1
+t0=$SECONDS; rc=0   # PERSIST=0: gambar lepas, tanpa figur hantu dari gambar sebelumnya
+PERSIST=${PERSIST:-0} "$BLENDER" -b "$BLEND" --python source/render_pass.py -- beauty --times "$TIMES" --w "$W" --spp "$SPP" --out "$OUT" 2>&1 | tee "$LOG/beauty.log" | grep --line-buffered -E '^\[pass\]|Error|Traceback' || rc=1
 note "Beauty: $((SECONDS-t0)) dtk untuk $(tr , '\n' <<<"$TIMES" | wc -l) frame"; note "Memori GPU puncak: $(sort -n "$LOG/gpu.csv" | tail -1) MiB"
 touch "$DONE"; for p in "${pids[@]}"; do wait "$p" || rc=1; done; kill $smi 2>/dev/null || true
 "$PYTHON" - "$OUT" "$FR" <<'PY'

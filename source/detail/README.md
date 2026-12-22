@@ -72,7 +72,7 @@ Tahap 4 hanya mendetailkan babak 1. Tahap 5 mendetailkan semua yang tampak sampa
 
 | Gelombang | Berkas (satu pemilik per berkas) | Rentang |
 |---|---|---|
-| 1 | `kaaba.py`; `kiswah.py`; `early.py` + `early_parts.py`; `arcades.py` (baru); `crowd.py` + `figures.py` | dtk 0-66 |
+| 1 | `kaaba.py`; `kiswah.py`; `early.py` + `early_parts.py`; `arcades.py` (baru); `crowd.py` + `figures.py` + `figures_kain.py` | dtk 0-66 |
 | 2 | `halaman.py`, `hijaz.py`, `terrain_detail.py`, `saudi.py` (semua perluasan Saudi) | dtk 20-80 |
 | 3 | `abraj.py`, `city.py` (kota modern, jalan, lalu lintas, lampu malam) | dtk 60-80 |
 

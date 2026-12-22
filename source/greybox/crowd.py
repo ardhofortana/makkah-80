@@ -24,12 +24,20 @@ Muncul dan hilang (revisi 21 Des 2026, permintaan sutradara: orang tidak boleh k
       dan figur berikutnya tampak buram.
     - Lahir pada bingkai k > 0 hanya bila selama jendela pudar [k, k + FADE] figur di luar bingkai kamera (+ margin)
       atau kecil di layar (tinggi tubuh 1,7 m < H_LAYAR tinggi bingkai): kait exclude greedy dari Lensa, untuk semua
-      kelompok (tawaf, sai, pejalan, diam/'menunggu', galeri). Mati yang dipilih greedy (kelompok diam saat 'menunggu'
-      berkurang) mendahulukan figur yang memenuhi aturan yang sama. Mati struktural (ujung jendela lingkar, tapak
-      bangunan, akhir zaman) dimajukan sampai DT_MAJU detik ke saat terakhir yang memenuhi aturan itu (Lensa.akhir);
-      tidak ada = tetap pada waktunya dan hanya pudar. Ujung lajur pejalan/sai hanya pudar. Akibatnya lingkar tawaf
-      yang tidak muat di elips (dtk T_E0 - 1) sebagian sudah hilang sekitar dtk 26,5-27,5 (kamera jauh); jumlah atlas
-      tetap terpenuhi oleh kelompok 'menunggu'.
+      kelompok (tawaf, sai, pejalan, diam/'menunggu', galeri). Greedy tidak pernah mematikan figur yang besar terlihat
+      (kelebihan jumlah ditunda). Mati struktural (ujung jendela lingkar, tapak bangunan, ujung lajur, akhir zaman)
+      dimajukan ke saat terakhir yang memenuhi aturan itu (Lensa.akhir); calon yang tidak punya saat seperti itu tidak
+      pernah ditempatkan. Satu calon lajur = satu kali lintas, jadi tidak ada pudar di ujung lajur.
+
+Zona bebas di depan lensa (tahap 5): selama kamera rendah (dtk 0-3, 13-15,5, 29-32) tidak ada tubuh < R_JAGA dari lensa:
+    Lensa.jaga memecah jendela hidup setiap calon di sekitar bingkai itu, jadi orang tidak ditempatkan di sana (bukan
+    dipudarkan di depan kamera). Lantai atas: R_JAGA_ATAS selama kamera melintas di atas atap (dtk 57-64).
+    Dengan cara yang sama tidak ada orang yang berada di tapak rumah babak 1 sebelum puingnya habis (T_PUING_HABIS).
+    Orang tawaf bingkai 0 dipilih berombongan, supaya tidak ada satu orang yang menonjol di depan Ka'bah.
+
+Zaman busana (tahap 5, atribut 'zaman'): pisah_zaman memecah jendela hidup di batas ZAMAN (acak per orang, kamera jauh). Orang
+    lama pergi, orang lain dengan busana zaman berikut datang; satu orang tidak pernah berganti busana. detail/figures.py
+    memilih varian dari zaman + kelas kain ('cloth').
 
 Masa Utsmani (denah berputar, revisi 20 Des 2026; lib/plan.py, greybox/halaman.py):
     - Tawaf di dalam elips tiang lampu mataf (plan.MATAF_OTT, sumbu masjid, pusat Ka'bah; pusat figur <= 0,5 m di dalam
@@ -46,7 +54,7 @@ Masa Utsmani (denah berputar, revisi 20 Des 2026; lib/plan.py, greybox/halaman.p
       diam pelataran + selisih), jadi jumlah total per bingkai tetap = atlas. Saat lingkar luar kembali (dtk 57-59)
       kelompok diam yang berlebih dimatikan acak, lebih sering di dekat tepi tawaf.
     - Tapak bangunan halaman dari greybox.halaman.footprints() (waktu persis): rintangan Maqam dan Zamzam (jalan pintas
-      radial, jarak bebas badan 0,6 m; lingkar menyingkir sebelum bangunan tumbuh, kembali sesudah tenggelam habis),
+      radial, jarak bebas badan 0,6 m; di Maqam lingkar menyingkir pelan sejak T_GESER, kembali sesudah tenggelam habis),
       figur berdiri berjarak bebas badan >= 0,6 m selama bangunan berdiri, node group menghapus titik (z < 3 m) di
       dalam tapak + HIDE_M (pengaman, terutama tangga beroda dan mimbar yang berdiri di lingkar tawaf).
     - Pejalan dari 19 pintu (plan.GATES, plan.wall_point) dtk 26-55: lajur serambi di antara garis tiang, lajur halaman
@@ -83,7 +91,12 @@ M_BINGKAI = 0.05                       # margin 'di luar bingkai' (bagian lebar 
 R_BADAN = 0.5                          # jari-jari pengaman badan untuk uji di luar bingkai (m)
 BATAS_TEMBUS = 7                       # < transparent_max_bounces beauty (8, render_pass.py): lihat bahan_pudar
 NS_PUDAR = 5                           # cuplikan kamera per jendela pudar
-DT_MAJU = 6.0                          # mati struktural boleh dimajukan sampai 6 dtk supaya pudar keluar tidak di depan kamera
+R_JAGA = 9.0                           # tidak ada tubuh lebih dekat dari ini ke lensa (3D) selama kamera rendah (dtk 0-3, 13-15,5, 29-32)
+R_JAGA_ATAS = 26.0                     # sama untuk lantai atas dtk 57-64 (kamera di atas atap masjid; tubuh < 12 % bingkai)
+T_GESER = (20.0, 26.5)                 # lingkar tawaf bergeser ke susunan Utsmani (W, bangunan Maqam) pelan-pelan selagi kamera jauh
+# pergantian orang antarzaman busana (dtk film, acak per orang di dalam rentang; kamera 130-300 m, tubuh < 4 % bingkai):
+# 0 abad ke-7 | 1 abad ke-8 s.d. 16 | 2 Utsmani s.d. 1880 | 3 1950-an s.d. 1970-an | 4 kini
+ZAMAN = [(18.5, 25.5), (33.5, 40.5), (50.5, 56.5), (57.5, 61.0)]
 MINLIFE = int(round((2 * FADE + 0.5) * FPS))   # umur terpendek (bingkai): pudar masuk + keluar + 0,5 dtk utuh
 TB_AWAL = -1.0 - FADE                  # waktu lahir figur yang sudah ada di bingkai 0 (sudah buram penuh)
 L_FAC = 7.0                            # panjang peluruhan jalan pintas sisi luar = L_FAC x jari-jari rintangan
@@ -247,6 +260,7 @@ def physika_rects():
     """Rumah yang runtuh di babak 1 (objek berlabel physika='runtuh_debu', dari modul early) sebagai persegi
     tersembunyi untuk jamaah: dari awal film sampai puingnya habis, tapak lokal + PUING_M."""
     out = []
+    bpy.context.view_layer.update()        # matrix_world objek yang baru dibuat masih identitas: tanpa ini semua tapak jatuh di pusat Ka'bah
     for o in sorted((o for o in bpy.data.objects if o.get('physika') == 'runtuh_debu'), key=lambda o: o.name):
         xs = [c[0] for c in o.bound_box]; ys = [c[1] for c in o.bound_box]
         mw = o.matrix_world
@@ -266,6 +280,17 @@ def _hidden(x, y, t, rects, m=HIDE_M):
             c, s = math.cos(ang), math.sin(ang); dx, dy = x - cx, y - cy
             h |= (np.abs(dx * c + dy * s) < hw + m) & (np.abs(dy * c - dx * s) < hd + m)
     return h
+
+
+def di_rumah(rects, xyz):
+    """Kait terlarang Lensa.jaga: calon yang berada di tapak rumah babak 1 (physika_rects) selama puingnya belum habis."""
+    runtuh = [q for q in rects if q[6] < 0]
+
+    def f(idx, fa, fd):
+        for k in range(0, int(T_PUING_HABIS * FPS) + 1 if runtuh else 0, 4):
+            m = idx[(fa <= k) & (fd > k)]; X = xyz(m, k / FPS); m = m[_hidden(X[:, 0], X[:, 1], k / FPS, runtuh, HIDE_M + 0.1)]
+            if len(m): yield k, m
+    return f
 
 
 def _ellm(x, y, rx, ry):
@@ -290,9 +315,11 @@ def obstacles(fp=None):
     fp = fp or footprints()
     mpoly, ma, mb = fp['maqam_ibrahim']; mq = _centroid(mpoly); Rm = max(math.dist(mq, p) for p in mpoly) + 0.85
     zpoly, za, zb = fp['zamzam']; zz = _centroid(zpoly); Rz = max(math.dist(zz, p) for p in zpoly) + 0.85
-    # lingkar menyingkir sebelum bangunan tumbuh dan kembali sesudah bangunan tenggelam habis (tapaknya tetap penuh)
-    return [('maqam', mq, [(0, 0.95), (ma - H_DIN, 0.95), (ma, Rm), (mb + H_DOUT, Rm), (mb + H_DOUT + 0.5, 1.05), (80, 1.05)]),
-            ('zamzam', zz, [(0, 0.0), (za - H_DIN, 0.0), (za, Rz), (zb + H_DOUT, Rz), (zb + H_DOUT + 0.5, 0.0), (80, 0.0)])]
+    # lingkar menyingkir sebelum bangunan tumbuh dan kembali sesudah bangunan tenggelam habis (tapaknya tetap penuh);
+    # semua geseran >= 2,5 dtk, di Maqam sudah sejak T_GESER (kamera jauh): pada dtk 29,7-30,5 geseran radial 0,8 dtk tampak sebagai orang yang
+    # meluncur menyamping, tidak searah hadapnya
+    return [('maqam', mq, [(0, 0.95), (T_GESER[0], 0.95), (T_GESER[1], Rm), (mb + H_DOUT, Rm), (mb + H_DOUT + 3.0, 1.05), (80, 1.05)]),
+            ('zamzam', zz, [(0, 0.0), (za - 2.6, 0.0), (za, Rz), (zb + H_DOUT, Rz), (zb + H_DOUT + 3.0, 0.0), (80, 0.0)])]
 
 
 def radial_map(r_cur, r_nom, th, c, R, split, S_in, B):
@@ -328,7 +355,7 @@ class Field:
 
     @staticmethod
     def _wkeys(w):
-        return [(0.0, W_FALL), (T_E0 - 1.0, W_FALL), (T_E0 - 0.1, w), (T_E1, w), (T_E1 + 1.0, W_FALL), (80.0, W_FALL)]
+        return [(0.0, W_FALL), (T_GESER[0], W_FALL), (T_GESER[1], w), (T_E1, w), (T_E1 + 3.5, W_FALL), (80.0, W_FALL)]
 
     def bound(self, theta):
         fi = np.mod(np.asarray(theta, float) / (2 * math.pi), 1.0) * NLOOK
@@ -440,10 +467,12 @@ def greedy(fa, fd, tgt, weight, rng, minlife=MINLIFE, exclude=None, cap=None, ki
         alive -= deaths[k]
         need = tgt[k] - alive
         if need < 0 and kill is not None:
-            al = np.flatnonzero(born & (kd > k) & (kb <= k - FPS))
+            al = np.flatnonzero(born & (kd > k) & (kb <= k - minlife))
+            pr = kill(k, al) if len(al) else np.zeros(0)
+            al = al[pr > -1e5]; pr = pr[pr > -1e5]          # yang besar terlihat tidak pernah dimatikan: kelebihan ditunda
             m = min(-need, len(al))
             if m:
-                pick = al[np.argpartition(-kill(k, al), m - 1)[:m]]
+                pick = al[np.argpartition(-pr, m - 1)[:m]]
                 np.add.at(deaths, np.minimum(kd[pick], NF + 1), -1)
                 kd[pick] = k; alive -= m
             continue
@@ -485,18 +514,16 @@ def _runs(b):
     return list(zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)))
 
 
-def cloth_for(group, tb, rng):
-    """0 = ihram putih, 1 = campuran (wol/katun tak dicelup, busana negeri asal), 2 = gelap (abaya, kain luar gelap)."""
+def cloth_for(group, zaman, rng):
+    """0 = ihram putih, 1 = campuran (wol/katun tak dicelup, busana negeri asal), 2 = gelap (abaya, kain luar gelap),
+    menurut zaman busana titik (indeks ZAMAN, bukan waktu film: orang tidak pernah berganti baju di layar)."""
     tab = {
-        'tawaf':     [(27, (0.62, 0.33, 0.05)), (50, (0.68, 0.17, 0.15)), (60, (0.70, 0.08, 0.22)), (999, (0.66, 0.06, 0.28))],
-        'pelataran': [(27, (0.25, 0.62, 0.13)), (50, (0.40, 0.35, 0.25)), (60, (0.50, 0.15, 0.35)), (999, (0.45, 0.17, 0.38))],
-        'galeri':    [(999, (0.50, 0.15, 0.35))],
+        'tawaf':     [(0.62, 0.33, 0.05), (0.64, 0.28, 0.08), (0.68, 0.20, 0.12), (0.70, 0.12, 0.18), (0.66, 0.12, 0.22)],
+        'pelataran': [(0.25, 0.62, 0.13), (0.38, 0.47, 0.15), (0.52, 0.30, 0.18), (0.52, 0.22, 0.26), (0.45, 0.25, 0.30)],
+        'galeri':    [(0.50, 0.15, 0.35)] * 5,
     }[group]
-    u = rng.random(len(tb)); out = np.zeros(len(tb))
-    for i, t in enumerate(tb):
-        p = next(pp for lim, pp in tab if t < lim)
-        out[i] = 0 if u[i] < p[0] else (1 if u[i] < p[0] + p[1] else 2)
-    return out
+    P = np.array(tab)[np.asarray(zaman, int)]; u = rng.random(len(P))
+    return np.where(u < P[:, 0], 0.0, np.where(u < P[:, 0] + P[:, 1], 1.0, 2.0))
 
 
 def _body_attrs(n, rng):
@@ -507,10 +534,6 @@ def _body_attrs(n, rng):
 
 def _to_k(t):
     return np.clip(np.ceil(np.asarray(t, float) * FPS), -1, NEVER).astype(int)
-
-
-def _cam_path(t0=0.0, t1=3.6, dt=0.1):
-    return np.array([camera.at(t)[0][:2] for t in np.arange(t0, t1 + 1e-6, dt)])
 
 
 # ---------------------------------------------------------------- kamera: aturan muncul / hilang
@@ -556,24 +579,59 @@ class Lensa:
         h = np.hypot(xh / zhs - xc / zs, yh / zhs - yc / zs) * self.lens[k] / (36.0 * 9.0 / 16.0)
         return ~out & ~(front & (h < 0.95 * H_LAYAR))       # 5 % pengaman: posisi replika numpy, cuplikan
 
-    def akhir(self, xyz, fa, fd, dt=DT_MAJU):
-        """Mati struktural (ujung jendela fd < NF: lingkar tawaf menyempit, tapak bangunan, ujung zaman lajur) dimajukan
-        ke bingkai terakhir k dalam [fd - dt, fd] yang pudar keluarnya [k - FADE, k] tidak besar terlihat (diperiksa tiap
-        bingkai). Tidak ada yang memenuhi: tetap fd (figur pudar di depan kamera). Mengembalikan fd baru."""
-        fd = np.array(fd); idx = np.flatnonzero((fd < NF) & (fd > 0))
+    def dekat(self, X, k, r=R_JAGA):
+        """bool per titik: ada bagian tubuh (ruas tegak X .. X + BODY_H) lebih dekat dari r ke lensa pada bingkai k."""
+        p = self.p[k]; dz = np.clip(p[2], X[:, 2], X[:, 2] + BODY_H) - p[2]
+        return (X[:, 0] - p[0]) ** 2 + (X[:, 1] - p[1]) ** 2 + dz ** 2 < r * r
+
+    def jaga(self, xyz, fa, fd, terlarang=None, langkah=2):
+        """Zona bebas di depan lensa: jendela hidup [fa, fd) tiap calon dipecah di sekitar bingkai saat ia akan berada
+        < R_JAGA dari lensa (kamera rendah) atau saat terlarang(idx, k) benar. Mengembalikan (sel, fa, fd): calon baru =
+        potongan jendela calon sel (yang < MINLIFE dibuang). Jadi orang memang tidak ditempatkan di sana; ujung jendela
+        yang terpotong diatur Lensa.akhir / lahir seperti mati dan lahir lain (jauh atau di luar bingkai)."""
+        n = len(fa); fa = np.asarray(fa); fd = np.asarray(fd); idx = np.arange(n)
+        KL = np.flatnonzero(self.p[:, 2] < R_JAGA + BODY_H + 0.5)[::langkah]
+        bad = np.zeros((len(KL), n), bool)
+        for j, k in enumerate(KL):
+            m = np.flatnonzero((fa <= k + langkah) & (fd >= k - langkah))
+            if len(m):
+                bad[j, m] = self.dekat(xyz(m, k / FPS), k)
+        extra = {}
+        if terlarang is not None:
+            for k, m in terlarang(idx, fa, fd):
+                for i in m: extra.setdefault(int(i), []).append(int(k))
+        kena = bad.any(0)
+        if extra: kena[list(extra)] = True
+        ok = np.flatnonzero(~kena); S, A, D = [ok], [fa[ok]], [fd[ok]]
+        for i in np.flatnonzero(kena):
+            ks = np.unique(np.concatenate([KL[bad[:, i]], np.array(extra.get(int(i), []), int)])); a = int(fa[i]); d = int(fd[i])
+            br = np.flatnonzero(np.diff(ks) > 2 * langkah + 1); st = np.concatenate([[ks[0]], ks[br + 1]]); en = np.concatenate([ks[br], [ks[-1]]])
+            for x, y in zip(st, en):
+                if x - langkah - a >= MINLIFE: S.append([i]); A.append([a]); D.append([x - langkah])
+                a = max(a, y + langkah + 1)
+            if d - a >= MINLIFE: S.append([i]); A.append([a]); D.append([d])
+        return np.concatenate(S).astype(int), np.concatenate(A).astype(int), np.concatenate(D).astype(int)
+
+    def akhir(self, xyz, fa, fd):
+        """Mati struktural (ujung jendela fd < NF: lingkar tawaf menyempit, tapak bangunan, ujung zaman atau ujung lajur)
+        dimajukan ke bingkai terakhir k <= fd yang seluruh pudar keluarnya [k - FADE, k] tidak besar terlihat (diperiksa
+        tiap bingkai, mundur sampai awal jendela). Tidak ada yang memenuhi: calon dibuang (fd = fa, tidak pernah lahir),
+        jadi tidak ada orang yang memudar besar di depan kamera."""
+        fd = np.array(fd); fa = np.asarray(fa); idx = np.flatnonzero((fd < NF) & (fd > 0))
         if not len(idx):
             return fd
-        nf, nd = int(round(FADE * FPS)), int(round(dt * FPS))
-        e = fd[idx]
-        bad = np.zeros((nd + nf + 1, len(idx)), bool)
-        for j in range(nd + nf + 1):
-            k = e - j
-            bad[j] = self.besar(xyz(idx, k / FPS), k)
-        cs = np.concatenate([np.zeros((1, len(idx)), int), np.cumsum(bad, 0)])
-        win = (cs[nf + 1:] - cs[:nd + 1]) > 0                  # [j, j + nf]: pudar keluar berakhir di e - j
-        ok = ~win & ((e[None, :] - np.arange(nd + 1)[:, None]) >= fa[idx][None, :] + MINLIFE)
-        has = ok.any(0); j0 = np.argmax(ok, 0)
-        fd[idx] = np.where(has, e - j0, e)
+        nf = int(round(FADE * FPS)); e = fd[idx].copy(); out = fa[idx].copy(); run = np.zeros(len(idx), int); act = np.arange(len(idx))
+        for j in range(NF):
+            act = act[e[act] - j >= fa[idx[act]] + MINLIFE - nf]
+            if not len(act):
+                break
+            k = e[act] - j
+            b = self.besar(xyz(idx[act], k / FPS), k)
+            run[act] = np.where(b, 0, run[act] + 1)
+            done = run[act] > nf
+            out[act[done]] = k[done] + nf
+            act = act[~done]
+        fd[idx] = out
         return fd
 
     def buruk(self, xyz, idx, k0, k1):
@@ -602,6 +660,19 @@ class Lensa:
         def kl(k, idx):
             return kill(k, idx) - 1e6 * self.buruk(xyz, idx, k - FADE * FPS, k)
         return kl
+
+
+def pisah_zaman(sel, fa, fd, rng):
+    """Pecah jendela hidup di batas zaman busana (ZAMAN, detik acak per calon): (sel, fa, fd, zaman). Orang zaman lama pergi
+    dan orang lain dengan busana zaman baru datang selagi kamera jauh; satu orang tidak pernah berganti busana."""
+    zm = np.zeros(len(fa), int)
+    for z, (a, b) in enumerate(ZAMAN):
+        T = _to_k(rng.uniform(a, b, len(fa))); here = zm == z
+        late = here & (T < fa + MINLIFE); cut = here & ~late & (T <= np.minimum(fd, NF) - MINLIFE)
+        zm = np.where(late, z + 1, zm); c = np.flatnonzero(cut)
+        sel = np.concatenate([sel, sel[c]]); fa = np.concatenate([fa, T[c]]); fd2 = np.concatenate([np.where(cut, T, fd), fd[c]])
+        fd = fd2; zm = np.concatenate([zm, np.full(len(c), z + 1)])
+    return sel, fa, fd, zm
 
 
 def xyz_diam(P):
@@ -669,7 +740,16 @@ def tawaf(rng, F, cam, rects, lensa):
         w = np.exp(-(r[idx] - R_IN) / L)
         if T_SELA0 * FPS <= k < (T_E0 - 1.0) * FPS:
             w = w * np.where(ring[idx] < F.n_cap, W_MUAT, 1.0)
+        if k == 0:                            # pembuka: berjalan dalam rombongan, tidak ada orang sendirian di depan Ka'bah (aturan isi 13)
+            x, y = pos(idx, 1.5); w = w ** 0.5 * (0.012 + np.max([np.exp(-((x - gx) ** 2 + (y - gy) ** 2) / (2 * 0.95 ** 2)) for gx, gy in rombongan], 0))
         return w
+
+    # pusat rombongan (posisi dtk 1,5): acak berjarak >= 4 m di antara tepi dalam tawaf dan 21 m, di luar rumah
+    rg = np.random.default_rng(SEED + 31); rombongan = []
+    for _ in range(4000):
+        a_, b_ = rg.uniform(0, 2 * math.pi), R_IN + 1.0 + (21.0 - R_IN - 1.0) * rg.random() ** 1.3; g_ = (b_ * math.cos(a_), b_ * math.sin(a_))
+        if all(math.dist(g_, q) >= 4.0 for q in rombongan) and not _hidden(*g_, 1.5, rects, 1.5): rombongan.append(g_)
+        if len(rombongan) >= 46: break
 
     # basis kamera pada kisi 0,125 dtk untuk aturan 0-10 dtk: tidak ada figur dekat yang lama di tengah bingkai
     tg = np.arange(0.0, 6.0 + 1e-6, 0.125); CB = []
@@ -691,15 +771,29 @@ def tawaf(rng, F, cam, rects, lensa):
     def exclude(k, idx):
         if k > 3.5 * FPS:
             return idx
-        t = k / FPS; c = cam(t); x, y = pos(idx, t)
-        dmin = 2.6 if k == 0 else 10.0          # tidak ada yang muncul di depan lensa
-        idx = idx[np.hypot(x - c[0], y - c[1]) > dmin]
-        return idx[centred(idx, t) <= 0.4]
+        return idx[centred(idx, k / FPS) <= 0.4]
 
     def xyz(idx, t):
         x, y = pos(idx, t)
         return np.stack([x, y, np.zeros(len(x))], 1)
 
+    def xyz_p(idx, t):                        # posisi persis (termasuk jalan pintas rintangan)
+        th = a0[idx] + om_d[idx] * np.interp(t, tk, wd) + om_f[idx] * np.interp(t, tk, wf)
+        re = F.place(r[idx], th, t)
+        return np.stack([re * np.cos(th), re * np.sin(th), np.zeros(len(re))], 1)
+
+    dalam_rumah = di_rumah(rects, xyz_p)
+
+    def terlarang(idx, fa, fd):               # rumah yang belum runtuh; tapak bangunan (tangga, mimbar) selagi besar terlihat
+        yield from dalam_rumah(idx, fa, fd)
+        for k in range(int((T_E0 - 0.5) * FPS), int(33.5 * FPS), 2):
+            m = idx[(fa <= k) & (fd > k)]; X = xyz_p(m, k / FPS)
+            m = m[_hidden(X[:, 0], X[:, 1], k / FPS, rects)]
+            if len(m):
+                yield k, m[lensa.besar(xyz_p(m, k / FPS), k)]
+    sel, fa, fd = lensa.jaga(xyz_p, fa, fd, terlarang)
+    sel, fa, fd, zm = pisah_zaman(sel, fa, fd, rng)
+    r, a0, ring, om_d, om_f = r[sel], a0[sel], ring[sel], om_d[sel], om_f[sel]
     fd = lensa.akhir(xyz, fa, fd)            # lingkar menyempit (dtk T_E0 - 1, bidikan dekat): mati lebih awal selagi jauh
     res = greedy(fa, fd, target('tawaf'), weight, rng, exclude=lensa.lahir(xyz, exclude))
     born, kb, kd, short = res
@@ -723,7 +817,7 @@ def tawaf(rng, F, cam, rects, lensa):
     print(f'[crowd] tawaf: kurang di luar jendela elips {short_out}, menunggu (kelebihan + tersembunyi) maks {int(over.max())} '
           f'(tersembunyi maks {int(hid.max())})', flush=True)
     return dict(n=n, short=short_out, mode=np.zeros(n), r=r[s], a0=a0[s], om_d=om_d[s], om_f=om_f[s], tb=tb, td=td,
-                hs=hs, ws=ws, cloth=cloth_for('tawaf', tb, rng),
+                hs=hs, ws=ws, zaman=zm[s], cloth=cloth_for('tawaf', zm[s], rng),
                 P=np.stack([r[s] * np.cos(a0[s]), r[s] * np.sin(a0[s]), np.zeros(n)], 1),
                 off=np.zeros((n, 3)), fq=np.zeros(n), ph=np.full(n, 0.5), fw=np.full(n, 1e-3),
                 yaw=rng.uniform(-0.12, 0.12, n), bob=np.full(n, 0.02), over=over, hid=hid, alive=alive)
@@ -797,8 +891,15 @@ def _lane_slots(lanes, rng, spacing):
         P.append(np.tile([a[0], a[1], za], (n, 1))); off.append(np.tile([b[0] - a[0], b[1] - a[1], zb - za], (n, 1)))
         fq.append(np.full(n, v / L)); ph.append((k + rng.uniform(0, 0.3, n)) / n); fw.append(np.full(n, min(0.3, 1.2 / L)))
         fa.append(np.full(n, _to_k(t0))); fd.append(np.full(n, _to_k(t1)))
-    cat = np.concatenate
-    return dict(n=sum(len(x) for x in fq), P=cat(P), off=cat(off), fq=cat(fq), ph=cat(ph), fw=cat(fw), fa=cat(fa), fd=cat(fd))
+    P, off, fq, ph, fa, fd = (np.concatenate(q) for q in (P, off, fq, ph, fa, fd))
+    # satu calon = satu kali lintas (awal -> ujung lajur); tidak ada orang yang berputar kembali ke awal lajur, jadi tidak ada
+    # pudar di ujung lajur: lahir dan perginya tunduk pada aturan kamera yang sama dengan kelompok lain
+    m0 = np.floor(np.maximum(fa, 0) / FPS * fq + ph).astype(int); m1 = np.floor(np.minimum(fd, NF) / FPS * fq + ph).astype(int)
+    rep = np.maximum(m1 - m0 + 1, 1); i = np.repeat(np.arange(len(fq)), rep); m = m0[i] + np.arange(len(i)) - np.repeat(np.cumsum(rep) - rep, rep)
+    ka = np.ceil((m - ph[i]) / fq[i] * FPS).astype(int) + 1; kb = np.floor((m + 1 - ph[i]) / fq[i] * FPS).astype(int) - 1
+    fa2 = np.maximum(fa[i], np.where(ka <= 0, -1, ka)); fd2 = np.where(kb >= NF, fd[i], np.minimum(fd[i], kb)); ok = fd2 - fa2 >= MINLIFE
+    i, fa2, fd2 = i[ok], fa2[ok], fd2[ok]
+    return dict(n=len(i), P=P[i], off=off[i], fq=fq[i], ph=ph[i], fw=np.full(len(i), 1e-4), fa=fa2, fd=fd2)
 
 
 # --- serambi Utsmani/Abbasiyah: garis tiang (salinan greybox.arcades.ring/_lines dari lib/plan; arcades tidak diimpor)
@@ -968,7 +1069,7 @@ def gate_lanes(rng, F, fp):
     return port + lanes
 
 
-def _court_cands(rng, F, fp, walk_lanes, camxy):
+def _court_cands(rng, F, fp, walk_lanes):
     """Calon figur berdiri di halaman/serambi/halaman tambahan/bukaan mataf modern (kisi sumbu masjid 0,9 m):
     setiap titik bisa punya beberapa jendela hidup (tiap jendela satu calon) dari topeng bebas per 0,125 dtk:
     di dalam wilayah zamannya, di luar tepi tawaf + 1,35 m, di luar garis tiang lampu + 1,2 m (tiang berdiri), >= 0,8 m
@@ -1027,8 +1128,6 @@ def _court_cands(rng, F, fp, walk_lanes, camxy):
             continue
         i = i[_segdist(x[i], y[i], [(ax, ay), (bx, by)], closed=False) < 1.3]
         free[np.ix_((T >= t0 - 0.2) & (T < t1 + 0.2), i)] = False
-    nearcam = np.min(np.hypot(x[:, None] - camxy[None, :, 0], y[:, None] - camxy[None, :, 1]), 1) < 8.0
-    free[np.ix_(T < 3.7, nearcam)] = False
     # jendela hidup = rentang bebas berurutan
     z0 = np.zeros((1, N), np.int8)
     d = np.diff(free.astype(np.int8), axis=0, prepend=z0, append=z0)
@@ -1042,8 +1141,7 @@ def _court_cands(rng, F, fp, walk_lanes, camxy):
     return dict(x=x[si], y=y[si], z=z, a=a, d=dd, r=r[si], thi=thi[si], EDGE=EDGE, T=T)
 
 
-def pelataran(rng, F, fp, over, lensa):
-    camxy = _cam_path()
+def pelataran(rng, F, fp, over, lensa, rects=()):
     tgt = target('pelataran')
 
     # --- sai: lajur lurus satu arah di Mas'a, sejak dtk 52 (lebar 40 m sejak dtk 66)
@@ -1105,14 +1203,8 @@ def pelataran(rng, F, fp, over, lensa):
                     if rev: pa, pb = pb, pa
                     lanes.append((pa, pb, t0 + rng.uniform(0, 1.5), 999.0, rng.uniform(0.7, 1.1)))
     walk = _lane_slots(lanes, rng, spacing=1.5)
-    near = np.zeros(walk['n'], bool)          # tidak ada pejalan yang lewat dekat kamera rendah (dtk 0-3,6)
-    for u in np.linspace(0, 1, 9):
-        p = walk['P'][:, :2] + walk['off'][:, :2] * u
-        near |= np.min(np.hypot(p[:, None, 0] - camxy[None, :, 0], p[:, None, 1] - camxy[None, :, 1]), 1) < 8.0
-    walk['fa'] = np.where(near, np.maximum(walk['fa'], _to_k(3.7)), walk['fa'])
-
     # --- diam: halaman/serambi (topeng waktu, lihat _court_cands) + plaza (kisi dunia, menjauhi lajur plaza)
-    cc = _court_cands(rng, F, fp, court_lanes, camxy)
+    cc = _court_cands(rng, F, fp, court_lanes)
     pts = []
     for rid, (x0, x1, y0, y1) in ((9331006, (-540, 64, -390, 178)), (9331009, (-476, 26, 130, 550))):
         gx, gy = np.meshgrid(np.arange(x0, x1, 1.6), np.arange(y0, y1, 1.6))
@@ -1144,9 +1236,15 @@ def pelataran(rng, F, fp, over, lensa):
     # --- simulasi: sai -> pejalan (22 %) -> diam (sisanya + 'menunggu' dari tawaf). Sai dan pejalan hanya mengambil
     #     pertambahan jumlah, jadi kelompok diam tidak pernah perlu dikurangi.
     grow = np.maximum(np.diff(np.concatenate([[0], tgt])), 0); grow[0] = tgt[0]
+    def siap(grp, mk):                         # zona bebas lensa -> zaman busana -> mati selagi jauh
+        sel, fa, fd = lensa.jaga(mk(grp), grp['fa'], grp['fd'], di_rumah(rects, mk(grp)))
+        sel, fa, fd, zm = pisah_zaman(sel, fa, fd, rng)
+        g2 = {k: (v[sel] if isinstance(v, np.ndarray) else v) for k, v in grp.items()}
+        g2.update(n=len(sel), fa=fa, fd=fd, zaman=zm, sel=sel); g2['fd'] = lensa.akhir(mk(g2), fa, fd)
+        grp.clear(); grp.update(g2)
+    siap(sai, xyz_lajur); siap(walk, xyz_lajur); siap(stat, lambda g: xyz_diam(g['P']))
+    sr, sthi, plaza = sr[stat['sel']], sthi[stat['sel']], plaza[stat['sel']]
     xs = xyz_diam(stat['P'])
-    for grp, xf in ((sai, xyz_lajur(sai)), (walk, xyz_lajur(walk)), (stat, xs)):
-        grp['fd'] = lensa.akhir(xf, grp['fa'], grp['fd'])
     b_sai = greedy(sai['fa'], sai['fd'], t_sai, lambda k, i: np.ones(len(i)), rng, cap=grow, exclude=lensa.lahir(xyz_lajur(sai)))
     al_sai = _alive_counts(b_sai)
     t_walk = np.rint((tgt - al_sai) * 0.22).astype(int)
@@ -1181,7 +1279,7 @@ def pelataran(rng, F, fp, over, lensa):
             yaw = np.arctan2(-P[:, 1], -P[:, 0]) + rng.normal(0, 0.45, n); bob = np.zeros(n)
         hs, ws = _body_attrs(n, rng)
         out.append(dict(n=n, short=short, mode=np.ones(n), r=np.zeros(n), a0=np.zeros(n), om_d=np.zeros(n), om_f=np.zeros(n),
-                        tb=tb, td=td, hs=hs, ws=ws, cloth=cloth_for('pelataran', tb, rng), P=P, off=off, fq=fq, ph=ph, fw=fw,
+                        tb=tb, td=td, hs=hs, ws=ws, zaman=grp['zaman'][s], cloth=cloth_for('pelataran', grp['zaman'][s], rng), P=P, off=off, fq=fq, ph=ph, fw=fw,
                         yaw=yaw, bob=bob))
     res = {k: np.concatenate([o[k] for o in out]) for k in out[0] if k not in ('n', 'short')}
     res['n'] = sum(o['n'] for o in out); res['short'] = [o['short'] for o in out]
@@ -1282,14 +1380,19 @@ def galeri(rng, lensa):
         X.append(x[m]); Y.append(y[m]); Z.append(np.full(m.sum(), float(z)))
         A.append(np.broadcast_to(a, x.shape)[m]); D.append(np.broadcast_to(d, x.shape)[m])
     x, y, z, a, d = (np.concatenate(q) for q in (X, Y, Z, A, D))
+    # kamera melintas rendah di atas lantai atas (dtk 57-64): tidak ada orang < R_JAGA_ATAS dari lensa selama ia sudah berdiri
+    jauh = np.ones(len(x), bool)
+    for k in range(int(56 * FPS), int(66 * FPS), 6):
+        jauh &= (lensa.p[k][0] - x) ** 2 + (lensa.p[k][1] - y) ** 2 + (lensa.p[k][2] - z - 0.9) ** 2 > np.where(a * FPS <= k + FPS, R_JAGA_ATAS, 0.0) ** 2
+    x, y, z, a, d = (q[jauh] for q in (x, y, z, a, d))
     rr = np.hypot(x, y)
-    fa = _to_k(a); xg = xyz_diam(np.stack([x, y, z], 1)); fd = lensa.akhir(xg, fa, _to_k(d))
+    fa = _to_k(a); xg = xyz_diam(np.stack([x, y, z], 1)); fd = lensa.akhir(xg, fa, _to_k(d))       # semuanya lahir sesudah batas zaman terakhir
     born, kb, kd, short = greedy(fa, fd, target('galeri'), lambda k, i: 1.0 + 2.0 * np.exp(-np.maximum(rr[i] - 70.0, 0) / 30.0), rng,
                                  exclude=lensa.lahir(xg))
     s = np.flatnonzero(born); n = len(s); tb, td = _times(kb[s], kd[s]); hs, ws = _body_attrs(n, rng)
     Pp = np.stack([x[s], y[s], z[s]], 1)
     return dict(n=n, short=short, mode=np.ones(n), r=np.zeros(n), a0=np.zeros(n), om_d=np.zeros(n), om_f=np.zeros(n),
-                tb=tb, td=td, hs=hs, ws=ws, cloth=cloth_for('galeri', tb, rng), P=Pp, off=np.zeros((n, 3)), fq=np.zeros(n),
+                tb=tb, td=td, hs=hs, ws=ws, zaman=np.full(n, 4), cloth=cloth_for('galeri', np.full(n, 4), rng), P=Pp, off=np.zeros((n, 3)), fq=np.zeros(n),
                 ph=np.full(n, 0.5), fw=np.full(n, 1e-3), yaw=np.arctan2(-Pp[:, 1], -Pp[:, 0]) + rng.normal(0, 0.2, n), bob=np.zeros(n))
 
 
@@ -1437,7 +1540,7 @@ INPUTS = [('Lookup', 'NodeSocketObject', None), ('Camera', 'NodeSocketObject', N
           ('T dense', 'NodeSocketFloat', 0.0), ('T free', 'NodeSocketFloat', 0.0),
           ('Obstacle 1', 'NodeSocketVector', None), ('Radius 1', 'NodeSocketFloat', 0.0), ('Split 1', 'NodeSocketFloat', 0.0),
           ('Obstacle 2', 'NodeSocketVector', None), ('Radius 2', 'NodeSocketFloat', 0.0), ('Split 2', 'NodeSocketFloat', 0.0),
-          ('Camera radius', 'NodeSocketFloat', 2.0)]
+          ('Camera radius', 'NodeSocketFloat', 0.0)]
 
 
 def node_group(rects=()):
@@ -1507,7 +1610,7 @@ def node_group(rects=()):
     S2 = radial(IN['Obstacle 1'], IN['Radius 1'], IN['Split 1'], S2, IN['Split 2'], S1)
     re = radial(IN['Obstacle 1'], IN['Radius 1'], IN['Split 1'], re, r, S1)
     re = radial(IN['Obstacle 2'], IN['Radius 2'], IN['Split 2'], re, r, S2)
-    # kamera rendah (dtk 0-2): figur di dekat lensa menyingkir ke dalam (sisi Ka'bah)
+    # kamera rendah: figur di dekat lensa menyingkir ke dalam (mati, 'Camera radius' 0: Lensa.jaga tidak menempatkan orang di sana)
     co = g.node('GeometryNodeObjectInfo', transform_space='ORIGINAL'); g.put(co.inputs['Object'], IN['Camera'])
     ccx, ccy, ccz = g.sep(co.outputs['Location'])
     rcam = g.m('SQRT', g.m('ADD', g.m('MULTIPLY', ccx, ccx), g.m('MULTIPLY', ccy, ccy)))
@@ -1570,7 +1673,7 @@ def node_group(rects=()):
     return ng
 
 
-ATTRS = ['mode', 'r', 'a0', 'om_d', 'om_f', 'tb', 'td', 'hs', 'ws', 'cloth', 'fq', 'ph', 'fw', 'yaw', 'bob', 'pid']
+ATTRS = ['mode', 'r', 'a0', 'om_d', 'om_f', 'tb', 'td', 'hs', 'ws', 'cloth', 'zaman', 'fq', 'ph', 'fw', 'yaw', 'bob', 'pid']
 
 
 def _cloud(name, d, coll, pid0):
@@ -1609,13 +1712,14 @@ def build(scene):
     coll = geo.coll(NAME)
     rng = np.random.default_rng(SEED)
     fp = footprints(); rects = hide_rects(fp) + physika_rects()
-    print(f'[crowd] rumah runtuh disembunyikan dari jamaah: {len(rects) - len(hide_rects(fp))}', flush=True)
+    rm = [math.hypot(q[1], q[2]) for q in rects if q[6] < 0]
+    print(f'[crowd] rumah runtuh disembunyikan dari jamaah: {len(rm)}' + (f', pusat {min(rm):.0f}-{max(rm):.0f} m dari Ka\'bah' if rm else ''), flush=True)
     B = boundary_table(); F = Field(B, fp)
     cam = lambda t: camera.at(t)[0]
     lensa = Lensa()
     tw = tawaf(rng, F, cam, rects, lensa)
     print(f'[crowd] tawaf siap {time.time() - t0:.1f} dtk', flush=True)
-    pel = pelataran(rng, F, fp, tw['over'], lensa)
+    pel = pelataran(rng, F, fp, tw['over'], lensa, rects)
     print(f'[crowd] pelataran siap {time.time() - t0:.1f} dtk', flush=True)
     groups = [('crowd_tawaf', tw), ('crowd_pelataran', pel), ('crowd_galeri', galeri(rng, lensa))]
     print(f'[crowd] titik dipilih {time.time() - t0:.1f} dtk: ' + ', '.join(f"{n} {d['n']} (kurang {d['short']})" for n, d in groups), flush=True)

@@ -15,8 +15,9 @@ if [ ! -f "$BLEND" ] || [ -n "${REBUILD:-}" ]; then
   $BLENDER -b --python source/build_animatic.py -- --out "$BLEND" 2>&1 | grep -E '^\[build\]|Error|Traceback'
 fi
 if [ -z "${KEEP:-}" ]; then
-  $BLENDER -b "$BLEND" --python source/render_pass.py -- sunmap --times "$TIMES" --w 2048 --out "$OUT" 2>&1 | grep -E '^\[pass\]|Error|Traceback' || true
-  $BLENDER -b "$BLEND" --python source/render_pass.py -- beauty --times "$TIMES" --w "$W" --spp "$SPP" --out "$OUT" 2>&1 | grep -E '^\[pass\]|Error|Traceback' || true
+  $BLENDER -b "$BLEND" --python source/render_pass.py -- sunmap --times "$TIMES" --w 2048 --out "$OUT" 2>&1 | grep -E '^\[pass\]|Error|Traceback' || { echo "peta matahari GAGAL"; exit 1; }
+  # gambar lepas (bukan frame berurutan): Persistent Data mati supaya tidak ada figur hantu dari gambar sebelumnya
+  PERSIST=${PERSIST:-0} $BLENDER -b "$BLEND" --python source/render_pass.py -- beauty --times "$TIMES" --w "$W" --spp "$SPP" --out "$OUT" 2>&1 | grep -E '^\[pass\]|Error|Traceback' || { echo "beauty GAGAL (memori penuh?)"; exit 1; }
 fi
 FR=$($PY -c "print(','.join(f'{1+round(float(t)*24)}' for t in '$TIMES'.split(',')))")
 BLENDER=$BLENDER $PY pipeline/look/comp.py "$OUT" --frames "$FR" --report
