@@ -332,9 +332,9 @@ Aturan bunyi:
 - Pantulan menguat di bawah serambi dan melunak di bawah langit terbuka.
 - Dari dekat terdengar langkah per orang; saat menjauh, hanya desiran kolektif.
 
-Efek dibuat dengan ElevenLabs (`audio/efek.py`, 254 berkas), disusun di `audio/adegan.py`, dicampur `audio/campur.py` menjadi stereo
+Efek dibuat dengan ElevenLabs (`audio/efek.py`, 289 berkas), disusun di `audio/adegan.py`, dicampur `audio/campur.py` menjadi stereo
 48 kHz. Sejak 22 Des 2026, atas permintaan pengguna: keramaian, dengung rendah, dan suara kota dibuat berlapis; keramaian hanya gumam
-yang melebur (diputar terbalik, jadi tidak ada kata), langkah kaki selalu di bawah keramaian. `audio/periksa.py` memeriksa keras, bagian
+yang melebur (bus ZIKIR: gumam zikir samar, 2-8 lapis dan sedikit dikaburkan, tanpa kata yang terbaca; kerasnya dihitung dari jarak kamera ke tiap jamaah dan jumlahnya lewat `audio/gambar.py`; bunyi rumah berdiri dtk 17-45 memakai jadwal tiap rumah), langkah kaki selalu di bawah keramaian. `audio/periksa.py` memeriksa keras, bagian
 hening, dan bunyi mirip ucapan.
 
 ## 13. Aturan yang diperiksa kode

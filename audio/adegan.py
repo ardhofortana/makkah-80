@@ -6,7 +6,7 @@ satu(bus, id, t, dB, ...)    sekali bunyi (versi dan nada bergilir)
 tabur(bus, id, a, b, n, dB)  n bunyi acak merata di a..b (posisi, nada, keras berbeda-beda)
 jauh 0..1 = seberapa banyak bunyi meredup (frekuensi tinggi hilang) saat kamera menjauh; ruang = halaman | aula | lembah
 """
-import random
+import json, math, os, random
 DURASI = 1921 / 24
 # (detik, jarak kamera ke Ka'bah m) dari source/lib/camera.py
 KAMERA = [(0, 21), (2, 24), (4, 50), (6, 66), (8, 89), (10, 122), (12, 62), (14, 33), (16, 44), (18, 117), (20, 208), (22, 300), (24, 207),
@@ -14,16 +14,24 @@ KAMERA = [(0, 21), (2, 24), (4, 50), (6, 66), (8, 89), (10, 122), (12, 62), (14,
           (50, 327), (52, 339), (54, 342), (56, 340), (58, 295), (60, 172), (62, 141), (64, 371), (66, 795), (68, 1231), (70, 1497), (80, 1620)]
 # geseran per bus (dB): latar mundur, detail maju
 TRIM_HAMPAR = dict(RENDAH=-2, SUASANA=-1.5, RAMAI=-1.5, LANGKAH=-1, BANGUN=-5, KOTA=-3)
+TRIM_ID = dict(ramai_sedang=-4, ramai_besar=-4, ramai_jauh=-4, ramai_aula=-3)      # rekaman ini berisi desis tanpa suara manusia: tinggal alas untuk zikir
 TRIM_SATU = dict(BURUNG=5, GERAK=4, KAIN=5, BANGUN=1.5, KOTA=2, SUASANA=2, RENDAH=-2)
 HAMPAR, SATU, REDAM = [], [], []
 rng = random.Random(1445)
 def hampar(bus, id, kurva, lebar=.8, gema=.1, ruang='halaman', jauh=.5, lp=None, hp=None, lapis=1): HAMPAR.append((bus, id, kurva, lebar, gema, ruang, jauh, lp, hp, lapis))
-def satu(bus, id, t, db, pan=0., gema=.2, ruang='halaman', lp=None, nada=1.): SATU.append((bus, id, t, db, pan, gema, ruang, lp, nada))
+def satu(bus, id, t, db, pan=0., gema=.2, ruang='halaman', lp=None, nada=1., potong=None): SATU.append((bus, id, t, db, pan, gema, ruang, lp, nada, potong))   # potong = lama dipakai (dtk)
 def tabur(bus, id, a, b, n, db, sebar=3., pan=.85, gema=.3, ruang='halaman', lp=None):
     for k in range(n):
         satu(bus, id, a + (b - a) * (k + rng.random()) / n, db + rng.uniform(-sebar, sebar * .4), rng.uniform(-pan, pan), gema, ruang,
              lp and lp * rng.uniform(.7, 1.4), rng.uniform(.9, 1.1))
 def redam(t, dalam, lebar=1.5): REDAM.append((t, dalam, lebar))          # suasana mundur sebentar memberi tempat bunyi utama
+
+# ---- data dari gambar (audio/gambar.py): keras jamaah dan rumah berdiri mengikuti kamera dan jumlahnya
+G = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gambar.json')))
+def jamaah(dasar, k_jarak, k_jumlah, k_dekat=0., bawah=-48):
+    """Kurva dB: energi 1/d^2 semua jamaah di kamera (0 = kamera di tengah kerumunan) + k_jumlah dB tiap jumlah jamaah x10 (dari 387)."""
+    o = [(t, dasar + k_jarak * e + k_jumlah * math.log10(n / 387) + k_dekat * (d + 23.6)) for t, n, e, d in G['jamaah']]
+    return [(t, v if v > bawah else -60) for t, v in o]
 
 INDUK = [(0, 0), (75.5, 0), (78.5, -3.5), (80.1, -9)]      # semua bus: mereda pelan di akhir
 # ================================================================= latar sepanjang film
@@ -36,6 +44,11 @@ hampar('RAMAI', 'ramai_besar', [(17, -60), (22, -33), (27, -28), (31, -24), (35,
 hampar('RAMAI', 'ramai_jauh', [(16, -60), (21, -30), (25, -36), (34, -34), (40, -28), (50, -27), (57, -29), (61, -34), (65, -25), (70, -23.5), (76, -23.5), (78, -24.5), (80, -36)], lebar=1, gema=.12, ruang='lembah', jauh=.2, lapis=2)
 hampar('RAMAI', 'ramai_aula', [(54, -60), (57, -31), (60, -25), (62.5, -25), (65, -34), (68, -60)], lebar=1, gema=.4, ruang='aula')
 hampar('RAMAI', 'jubah_ramai', [(0, -38), (3, -36), (10, -40), (13, -36), (19, -44), (27, -38), (31, -35), (35, -46), (58, -46), (61, -37), (64, -60)], gema=.1, jauh=.8)
+# zikir samar jamaah: mendekat = keras dan jelas, menjauh = kecil; makin banyak orang makin besar. Dikaburkan di campur.py
+hampar('ZIKIR', 'zikir_dekat', jamaah(-26, .7, 5), lebar=.95, gema=.12, jauh=.7)
+hampar('ZIKIR', 'zikir_besar', jamaah(-34, .5, 7.5), lebar=1, gema=.2, jauh=.5, lapis=2)
+hampar('ZIKIR', 'gumam_lewat', jamaah(-18.5, 0, 1.5, .4, -46), lebar=.8, gema=.08, jauh=.6)
+hampar('ZIKIR', 'gumam_orang', jamaah(-28, 0, 0, .6, -46), lebar=.9, gema=.05, jauh=.9, lapis=2)
 # langkah: selalu di bawah keramaian; per orang hanya saat kamera di antara jamaah
 hampar('LANGKAH', 'langkah_pasir', [(0, -41), (2.5, -42), (5, -49), (7, -60)], lebar=.9, gema=.05, jauh=.8)
 hampar('LANGKAH', 'langkah_ramai', [(1, -60), (5, -46), (12, -42), (16, -42), (20, -48), (27, -44), (31, -39), (35, -46), (46, -48), (54, -60)], gema=.15, jauh=.9)
@@ -81,6 +94,15 @@ satu('BURUNG', 'dekut', 30.0, -31, .6, .2); satu('BURUNG', 'dekut', 32.8, -34, -
 for t, p in ((30.8, -.5), (31.6, .5), (32.4, -.1), (33.2, .6), (34.0, -.6)): satu('BANGUN', 'kubah', t, -26, p, .4)
 tabur('BANGUN', 'batu_ketuk', 30.4, 36, 11, -31); tabur('BANGUN', 'logam_singkat', 33, 37.5, 5, -34, gema=.4)
 satu('RENDAH', 'gemuruh', 33.4, -27, 0, 0); satu('GERAK', 'desau', 33.0, -29, 0, .2)
+# ================================================================= 17-45 rumah berdiri (selang waktu), menurut jadwal tiap rumah
+# puncak dtk 34, 36-37, 39-40, 42; di dtk 17-27 lebih pelan karena sudah ada runtuhan dan tukang batu
+hampar('NAIK', 'rumah_naik_ramai', [(t, max(-60, -36 + .54 * v - 3 * (t < 28)) if v > -3 else -60) for t, v in G['naik']], lebar=1, gema=.18, ruang='lembah', jauh=.3)
+for t, v, p in G['rumah']:
+    d = min(-22, max(-37, -30 + .45 * v)) - 3 * (t < 28)
+    satu('NAIK', 'rumah_naik', t - .1, d, p, .22, 'lembah', 9000, rng.uniform(.85, 1.2), potong=1.35)
+    satu('NAIK', 'rumah_mendarat', t + 1., d - 1, p, .3, 'lembah', 7000, rng.uniform(.85, 1.15))
+    if rng.random() < .35: satu('NAIK', 'kayu_susun', t + rng.uniform(.3, .7), d - 5, p, .25, 'lembah', 8000, rng.uniform(.9, 1.15))
+for t, p in ((30.9, -.7), (31.0, -.4), (31.9, .2), (32.4, .6), (32.5, .3), (34.6, .4), (35.3, -.1)): satu('NAIK', 'menara_naik', t - .2, -27, p, .35, 'lembah', None, rng.uniform(.9, 1.1), potong=1.6); satu('NAIK', 'rumah_mendarat', t + 1.1, -26, p, .4, 'lembah', None, .8)
 # ================================================================= 36-50 kota Hijaz
 hampar('KOTA', 'kota_lama', [(33, -60), (37, -30), (41, -26), (47, -27), (51, -31), (56, -60)], lebar=1, gema=.15, ruang='lembah', jauh=.25)
 hampar('KOTA', 'pasar', [(34, -60), (38, -31), (42, -27), (45, -28), (50, -31), (54, -60)], lebar=1, gema=.2, ruang='lembah', jauh=.4)

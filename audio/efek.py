@@ -1,10 +1,11 @@
 """Perpustakaan bunyi untuk ElevenLabs: id -> (petunjuk, durasi dtk, jumlah versi, menerus). Pemasangannya di adegan.py.
 Aturan (docs/BRIEF.md 12): tanpa musik, narasi, dialog, atau ucapan yang bisa dikenali. Keramaian hanya gumam yang melebur;
-campur.py juga memutarnya terbalik dan bertumpuk, jadi tidak ada kata yang bisa terbaca.
+campur.py menumpuk 6-12 lapis dan mengaburkannya (kabur), jadi tidak ada kata yang bisa terbaca.
 Hindari kata 'quiet', 'faint', 'very soft' di petunjuk: hasilnya nyaris hening. Keras lembutnya diatur di adegan.py.
 """
 _ = ' Clear detailed recording, good level, natural and realistic. No music, no voices, no speech.'
 _r = ' Clear detailed recording, good level, natural. No music, no singing, no chanting, no recognisable words.'
+_z = ' Natural recording at good level. No music, no melody, words blurred and unintelligible.'
 _c = ' Close up foley, clean, no background, no music, no voices.'
 EFEK = {}
 def L(id, teks, dur, n, akhir=_): EFEK[id] = (teks + akhir, dur, n, True)       # menerus
@@ -22,6 +23,12 @@ L('kota_lama', 'Rooftop ambience of a dense nineteenth century stone city: dista
 S('kuda', 'Horse and wooden cart passing on a packed dirt street.', 6, 3, _)
 L('ruang_serambi', 'Inside a large stone colonnade full of people walking, airy reverberant shuffle and hush, constant.', 16, 2, _r)
 S('air_zamzam', 'Water poured from a leather bucket into a stone basin, rope and pulley creak.', 5, 3)
+# ---- jamaah berzikir: gumam bersama yang samar; campur.py mengaburkannya lagi supaya tidak ada kata yang terbaca
+# (petunjuk 'under their breath' hasilnya berbisik pelan; 'thousands' hasilnya desis tanpa suara manusia: ukur dengan periksa.py)
+L('zikir_dekat', 'Large congregation of men and women murmuring prayers together in low voices in a big stone courtyard, many overlapping human voices, soft rhythmic mumbling.', 22, 4, _z)
+L('zikir_besar', 'Pilgrims in a huge crowd reciting softly, wave of many low male voices rising and falling together every few seconds, wide outdoor plaza.', 26, 2, _z)
+L('gumam_orang', 'Small group of people close by, each whispering and murmuring a prayer to himself at a different pace, breathy, overlapping, constant.', 20, 1, _z)
+L('gumam_lewat', 'Hundreds of pilgrims walking slowly past, all murmuring prayers under their breath, low overlapping voices of men and women, gentle rhythmic collective murmur, constant.', 22, 3, _z)
 # ---- jamaah
 L('ramai_besar', 'Enormous crowd of thousands murmuring together in an open plaza, dense blurred indistinct hum of people, constant, no single voice stands out.', 28, 4, _r)
 L('ramai_sedang', 'Crowd of a few hundred people in an open stone courtyard, blurred indistinct murmur and movement, constant.', 22, 3, _r)
@@ -54,6 +61,12 @@ S('kayu_buka', 'Old wooden lattice shutter opening with a dry creak.', 2, 5)
 S('logam_singkat', 'Small metal finial being fixed on a pole, one short bright clink.', 1.5, 5)
 S('kubah', 'Massive stone vault settling into place, deep stone rumble and a hollow thump.', 4, 4)
 S('marmer', 'Large marble slab laid down on mortar, heavy smooth stone contact.', 2, 6)
+# ---- bangunan berdiri (selang waktu): batu bergesek naik, balok tersusun cepat, lalu mendarat
+S('rumah_naik', 'A stone house rapidly assembling itself out of the ground: heavy stone grinding upwards, blocks stacking quickly one on another, ending with a solid thump.', 3.5, 8, _)
+L('rumah_naik_ramai', 'Dozens of stone buildings rising from the ground at once: continuous heavy grinding of stone, masonry blocks stacking and knocking, wooden beams, deep rumble, dense and constant.', 20, 3, _)
+S('rumah_mendarat', 'A heavy stone building settles onto the ground, one deep solid thud with grit and dust.', 2, 6)
+S('kayu_susun', 'Wooden beams and lattice shutters snapping into place one after another quickly, dry wooden clatter.', 2.5, 5)
+S('menara_naik', 'A tall stone tower pushing upwards out of the ground, long rising heavy stone grind, ending with a deep firm thump.', 4, 3, _)
 # ---- runtuhan
 S('runtuh_jauh', 'Mud brick house crumbling slowly, low rumble, bricks tumbling, not explosive.', 6, 5)
 S('runtuh_besar', 'Large old stone and brick buildings demolished, long heavy rumble, masonry and rubble falling, dust settling.', 8, 5)

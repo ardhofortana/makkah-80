@@ -10,7 +10,10 @@ from scipy.ndimage import maximum_filter1d, minimum_filter1d, uniform_filter1d
 from scipy.signal import butter, fftconvolve, lfilter, sosfilt
 D = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, D)
 from efek import EFEK
-from adegan import INDUK, TRIM_HAMPAR, TRIM_SATU, HAMPAR, SATU, REDAM, KAMERA, DURASI
+from adegan import INDUK, TRIM_HAMPAR, TRIM_ID, TRIM_SATU, HAMPAR, SATU, REDAM, KAMERA, DURASI
+if '--hanya' in sys.argv:                                     # --hanya BUS[:id,id]: simpan satu bus mentah saja (uji cepat)
+    b_, _, i_ = sys.argv[sys.argv.index('--hanya') + 1].partition(':'); cocok = lambda h: h[0] == b_ and (not i_ or h[1] in i_.split(','))
+    HAMPAR = [h for h in HAMPAR if cocok(h)]; SATU = [q for q in SATU if cocok(q)]
 SR = 48000; arg = sys.argv[1:]; opsi = lambda k, d: arg[arg.index(k) + 1] if k in arg else d
 E = opsi('--efek', os.path.join(D, 'efek')); LUFS = float(opsi('--lufs', '-17')); N = int(round(DURASI * SR)); T = np.arange(N, dtype=np.float32) / SR
 F = np.float32
@@ -66,6 +69,10 @@ def ulang(x, n, awal, sil=1.5):
     while k < n + len(x): y[k:k + len(x)] += z; k += h
     i = c + int(awal * (len(x) - c)) % h; return y[i:i + n]
 JAUH = np.interp(T, [t for t, _ in KAMERA], [np.clip(np.log(d / 60) / np.log(1500 / 60), 0, 1) for _, d in KAMERA]).astype(F)[:, None]
+def kabur(y, campur=.4, turun=.07):
+    """Kaburkan suara orang: suku kata melebur ke +-0,2 dtk berikutnya. Jangan lebih: diuji 22 Des, 12 lapis + kabur penuh jadi desis tanpa suara manusia."""
+    r = np.random.default_rng(99); t = np.arange(int(.45 * SR)) / SR; ir = r.standard_normal((len(t), 2)) * np.exp(-t / turun)[:, None]; ir /= np.sqrt((ir ** 2).sum(0))
+    return (y * F(np.sqrt(1 - campur)) + fftconvolve(y, ir, axes=0)[:len(y)].astype(F) * F(np.sqrt(campur))).astype(F)
 BUS = {}; KIRIM = {r: np.zeros((N, 2), F) for r in ('halaman', 'aula', 'lembah')}
 def taruh(bus, y, i, gema, ruang):
     B = BUS.setdefault(bus, np.zeros((N, 2), F)); a = max(0, -i); i = max(0, i); k = min(len(y) - a, N - i)
@@ -75,21 +82,26 @@ for t, d, w in REDAM: tekan -= F(d) * np.exp(-((T - t) / w) ** 2).astype(F)
 for bus, id, kurva, lebar, gema, ruang, jauh, lp, hp, lapis in HAMPAR:
     r = np.random.default_rng(zlib.crc32(f'{bus}{id}{kurva[0][0]}'.encode())); n = EFEK[id][2] * lapis; y = np.zeros((N, 2), F)
     pan = np.linspace(-lebar, lebar, n)[r.permutation(n)] if n > 1 else [0]
+    W = (.4 if id == 'gumam_lewat' else .62) ** np.arange(n) if bus == 'ZIKIR' else np.ones(n)            # satu-dua lapis di depan, sisanya latar: suara manusianya tidak rata jadi desis
     for k in range(n):
         x = X[id, k % EFEK[id][2]]
-        if bus == 'RAMAI' and id != 'jubah_ramai': x = x[::-1]           # terbalik: gumam tetap gumam, tidak mungkin ada kata
-        x = nadakan(x, [1, .93, 1.06, .88][(k // EFEK[id][2]) % 4]); y += geser(ulang(x, N, r.random()), pan[k])
-    y *= F(1 / np.sqrt(n)); y = saring(y, lp, hp)
-    if bus in ('SUASANA', 'RAMAI', 'BANGUN', 'KOTA'): y = y - F(.35) * sosfilt(butter(1, [2000, 5000], 'band', fs=SR, output='sos'), y, axis=0).astype(F)
+        x = nadakan(x, [1, .93, 1.06, .88][(k // EFEK[id][2]) % 4]); y += geser(ulang(x, N, r.random()), pan[k] * (.35 if bus == 'ZIKIR' and k == 0 else 1)) * F(W[k])
+    y *= F(1 / np.sqrt((W ** 2).sum())); y = saring(y, lp, hp)
+    if bus == 'ZIKIR': y = kabur(y, .3 if id.startswith('gumam') else .4)
+    if bus in ('SUASANA', 'RAMAI', 'BANGUN', 'KOTA', 'NAIK'): y = y - F(.35) * sosfilt(butter(1, [2000, 5000], 'band', fs=SR, output='sos'), y, axis=0).astype(F)
     if jauh: y = y * (1 - jauh * JAUH) + saring(y, 1800) * (jauh * JAUH)
     g = np.interp(T, [a for a, _ in kurva], [b for _, b in kurva]).astype(F)
-    g = np.where(g <= -59, -120, g) + F(TRIM_HAMPAR.get(bus, 0)) + (tekan if bus != 'RENDAH' else 0); y *= (10 ** ((g + 23) / 20)).astype(F)[:, None]
+    g = np.where(g <= -59, -120, g) + F(TRIM_HAMPAR.get(bus, 0) + TRIM_ID.get(id, 0)) + (tekan if bus != 'RENDAH' else 0) * (.5 if bus == 'ZIKIR' else 1); y *= (10 ** ((g + 23) / 20)).astype(F)[:, None]
     taruh(bus, y, 0, gema, ruang)
 giliran = {}
-for bus, id, t, db, pan, gema, ruang, lp, nada in SATU:
+for bus, id, t, db, pan, gema, ruang, lp, nada, potong in SATU:
     v = giliran.get(id, zlib.crc32(id.encode()) % 7); giliran[id] = v + 1
-    x = nadakan(X[id, v % EFEK[id][2]], nada); x = saring(x, lp) if lp else x.copy(); q = min(len(x), int(.25 * SR)); x[-q:] *= np.linspace(1, 0, q, dtype=F)[:, None] ** 2
+    x = nadakan(X[id, v % EFEK[id][2]], nada)
+    if potong: m = int(potong * SR); x = x[len(x) // 8:][:m].copy(); w = int(.12 * SR); x[:w] *= np.linspace(0, 1, w, dtype=F)[:, None]
+    x = saring(x, lp) if lp else x.copy(); q = min(len(x), int(.25 * SR)); x[-q:] *= np.linspace(1, 0, q, dtype=F)[:, None] ** 2
     taruh(bus, geser(x, pan) * F(10 ** ((db + TRIM_SATU.get(bus, 0) + 23) / 20)), int(t * SR), gema, ruang)
+if '--hanya' in arg:
+    subprocess.run(['ffmpeg', '-y', '-v', 'error', '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-i', '-', arg[0]], input=BUS[HAMPAR[0][0] if HAMPAR else SATU[0][0]].tobytes(), check=True); sys.exit()
 rng = np.random.default_rng(638); G = np.zeros((N, 2), F)
 for nama, (dtk, turun, tunda, atas) in dict(halaman=(1.4, .32, .015, 6500), aula=(3.0, .75, .02, 5500), lembah=(3.6, .85, .09, 2800)).items():
     t = np.arange(int(dtk * SR)) / SR; ir = saring(rng.standard_normal((len(t), 2)) * np.exp(-t / turun)[:, None], atas, 120); ir[:int(tunda * SR)] = 0

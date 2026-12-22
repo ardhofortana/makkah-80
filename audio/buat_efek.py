@@ -1,6 +1,7 @@
 """Buat efek suara dengan ElevenLabs ke audio/efek/<id>_<varian>.mp3 (yang sudah ada dilewati).
   python3 audio/buat_efek.py            # hanya hitung perkiraan kredit
   python3 audio/buat_efek.py --ya       # buat (N=4 sekaligus); berhenti bila kredit tidak cukup atau habis
+  python3 audio/buat_efek.py --ya --contoh  # versi 0 saja tiap bunyi yang belum ada
   python3 audio/buat_efek.py --ya --satu  # satu berkas terpendek saja
 """
 import json, os, sys, time, urllib.error, urllib.request
@@ -42,6 +43,7 @@ def buat(q):
 
 if '--ya' in sys.argv:
     if sisa is not None and total > sisa: sys.exit('Kredit tidak cukup; tidak ada yang dibuat.')
+    if '--contoh' in sys.argv: perlu = [q for q in perlu if q[1] == 0]                # satu versi tiap bunyi baru, untuk dicek dulu
     if '--satu' in sys.argv: perlu = [min(perlu, key=lambda q: q[3])]          # uji izin dan mutu dengan satu berkas terpendek
     with ThreadPoolExecutor(int(os.environ.get('N', 4))) as ex: list(ex.map(buat, perlu))
     if habis: sys.exit('berhenti: ' + habis[0])
