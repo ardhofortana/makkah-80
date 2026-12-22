@@ -30,6 +30,19 @@ def filmic(x):
     g = lambda v: (v * (a * v + c * b) + d * e) / (v * (a * v + b) + d * f) - e / f
     return g(np.maximum(x, 0) * 2.0) / g(11.2)
 
+def tone(x, hue=0.0, w0=1.5, w1=8.0, pudar=0.4):
+    """filmic per kanal, dan untuk warna terang yang jenuh (langit senja di dekat matahari) dicampur sebesar hue dengan
+    kurva yang mempertahankan rona: kurva pada kanal terbesar, rasio antarkanal tetap, lalu memudar ke putih jauh di atas
+    titik putih. Tanpa ini jingga (2,2 / 0,65 / 0,05) menjadi kuning polos karena merah mentok lebih dulu."""
+    a = filmic(x)
+    if hue <= 0: return a
+    mx = np.maximum(x.max(-1, keepdims=True), 1e-6); n = filmic(mx); r = x / mx
+    s = np.clip((mx - w0) / w1, 0, 1); s = s * s * (3 - 2 * s) * pudar
+    b = np.minimum(n, 1) * (r + (1 - r) * s)
+    m = np.clip((n - .45) / .35, 0, 1) * np.clip((.75 - r.min(-1, keepdims=True)) / .35, 0, 1)
+    m = m * m * (3 - 2 * m) * hue
+    return a * (1 - m) + b * m
+
 def grade(x, f, g):
     h, w = x.shape[:2]; s = w / 1920
     br = np.maximum(x - g['glow_thr'], 0); br = br / (1 + br * .25)
@@ -42,7 +55,7 @@ def grade(x, f, g):
     x = g['pivot'] * np.power(np.maximum(x, 1e-6) / g['pivot'], g['contrast'])
     t = np.clip(lum / (lum + .25), 0, 1)[..., None]
     x = x * (np.array(g['shadow'], np.float32) * (1 - t) + np.array(g['high'], np.float32) * t)
-    y = filmic(np.maximum(x - g['black'], 0))
+    y = tone(np.maximum(x - g['black'], 0), g.get('hue', 0.0))
     y = np.where(y <= .0031308, 12.92 * y, 1.055 * np.power(np.maximum(y, 1e-7), 1 / 2.4) - .055)
     n = np.random.default_rng(f).standard_normal((h, w)).astype(np.float32); n = ni.gaussian_filter(n, .45 * max(s, 1) ** .55, mode='wrap'); n /= n.std()
     l = y.mean(-1)
