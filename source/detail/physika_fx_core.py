@@ -8,6 +8,7 @@ from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 from lib import era, geo
 from lib import camera as camlib
+from detail import physika_debu
 
 NAME = 'physika_fx'
 VERSION = 'pfx-3'
@@ -66,10 +67,8 @@ RING_SINK = (10.3, 0.2, 0.6)
 EARLY_SINK = (14, 0.8)         # keping yang akan ditembus dinding Umar: mulai 14 frame sebelumnya, 0,8 dtk
 DUST_FADE = (9.9, 11.8)        # kepadatan debu memudar (dtk): puncak ~9,6-9,9, menipis jelas di 10,5
 DUST_LINEAR = (0.60, 0.46, 0.31)  # albedo linear: debu halus pasir/tanah liat lebih terang dari tanahnya (palet 'sand')
-DUST_DENSITY = 0.42
-DUST_NOISE = dict(scale=0.22, rise=1.6, band=(0.36, 0.66), floor=0.08, peak=1.5)
-DUST_STEP = 0.8                # m, langkah ray-marching volume debu
-DUST_EXT = 0.025               # /m: debu yang lebih tipis dari ini dianggap ruang kosong saat render (clipping volume)
+DUST_NOISE = dict(scale=0.17, detail=4.5, rough=0.58, distort=0.9, rise=1.2, band=(0.34, 0.68), floor=0.12, peak=1.75)
+DUST_STEP = 0.5                # m, langkah ray-marching volume debu (satu volume gabungan, lihat physika_debu.py)
 DUST_MASK = (2.0, 7.0)          # m dari zona Ka'bah/Hijr/Maqam: debu 0 di dalam, penuh di luar
 F_END_SIM = 12.4               # akhir rentang bake (dtk)
 VMAX, WMAX = 0.42, 22.0       # batas gerak keping per frame (m, derajat), lihat gentle()
@@ -827,53 +826,26 @@ def _create(scene, d, houses, P, meta, names, loc, rot, frames, F0, meshes, coll
                     p = Vector(L[fi]); dx = max(lo.x - p.x, 0, p.x - hi.x); dy = max(lo.y - p.y, 0, p.y - hi.y)
                     min_kab = min(min_kab, math.hypot(dx, dy) - rad)
 
-    # ---- debu
+    # ---- debu: 23 rekaman physika digabung jadi satu volume dunia yang lembut (physika_debu.py). Angin, pudar, dan
+    # masker Ka'bah/Hijr/Maqam sudah ada di dalam grid.
     vols = []
     prot_zone = merge_boxes(prot)
-    for rec, info in sorted(meta.get('dust', {}).items()):
-        if not info.get('first'):
-            continue
-        path = os.path.join(d, info['dir'], info['first'])
-        vd = bpy.data.volumes.new(f'pfx_debu_{rec}')
-        vd.filepath = path; vd.is_sequence = True
-        vd.frame_start = int(info['frame_start']); vd.frame_duration = int(info['count'])
-        vd.frame_offset = int(info.get('frame_offset', 0)); vd.sequence_mode = 'CLIP'
-        # debu tipis di bawah ambang (tepi sebaran turbulen physika, sampai puluhan meter) dibuang saat dimuat: volume
-        # yang dirender jauh lebih kecil; setengah presisi cukup untuk kepadatan (memori GPU separuh)
+    if any(i.get('first') for i in meta.get('dust', {}).values()):
+        f_off = F(DUST_FADE[1]) + 1
+        dg, f_a, f_b = physika_debu.gabung(d, meta, prot_zone, DUST_MASK, dust_fade, (W[0] * 0.55, W[1] * 0.55), f_off,
+                                           os.path.dirname(os.path.abspath(d)))
+        vd = bpy.data.volumes.new('pfx_debu_gabung')
+        vd.filepath = os.path.join(dg, 'debu_%04d.vdb' % f_a); vd.is_sequence = True
+        vd.frame_start = f_a; vd.frame_duration = f_b - f_a + 1; vd.frame_offset = f_a - 1; vd.sequence_mode = 'CLIP'
         vd.render.precision = 'HALF'
-        # langkah ray-marching tetap di ruang dunia: biaya sama untuk voksel draft (0,2-0,3 m) dan final (0,12-0,18 m)
-        vd.render.space = 'WORLD'; vd.render.step_size = DUST_STEP
-        vo = bpy.data.objects.new(f'pfx_debu_{rec}', vd); coll.objects.link(vo)
-        vo.matrix_world = Matrix(info['matrix'])
-        m = dust_material(prot_zone)
-        vd.materials.append(m)
-        # angin: geser seragam searah kabut + naik pelan sejak debu mulai
-        f_a = int(info['frame_start']); f_b = f_a + int(info['count'])
+        vd.render.space = 'WORLD'; vd.render.step_size = DUST_STEP; vd.render.clipping = physika_debu.P['potong']
+        vo = bpy.data.objects.new('pfx_debu_gabung', vd); coll.objects.link(vo)
+        vd.materials.append(dust_material())
         a, slot = new_action(vo)
-        base = Matrix(info['matrix']).translation
-        dur_s = (f_b - f_a) / era.FPS
-        D = np.array([W[0] * 0.55 * dur_s, W[1] * 0.55 * dur_s, 0.35 * dur_s])
-        # Ka'bah/Hijr/Maqam dijaga oleh masker ruang dunia di bahan debu, jadi angin tetap seragam untuk semua rekaman
-        s_w = 1.0
-        for c in range(3):
-            key_curve(a, slot, 'location', c, [f_a, f_b], [base[c], base[c] + D[c] * s_w], 'LINEAR')
-        vo['pfx_wind_scale'] = s_w
-        f_off = min(f_b, F(DUST_FADE[1]) + 1)        # sudah pudar habis: tidak perlu dimuat/dirender lagi
-        # ambang ruang kosong dalam satuan pemadaman tetap (DUST_EXT /m): ikut naik saat debu memudar, jadi tepi tipis
-        # yang tak terlihat lagi tidak ikut di-ray-march (biaya render frame akhir debu turun)
-        clip_f = list(range(f_a, f_off + 1, 6)) + [f_off]
-        clip_v = [min(1.0, DUST_EXT / (DUST_DENSITY * max(dust_fade(f), 0.05))) for f in clip_f]
-        bag = vd.animation_data_create()
-        va = bpy.data.actions.new(vd.name); va.layers.new('L').strips.new(type='KEYFRAME')
-        vs = va.slots.new(id_type='VOLUME', name=vd.name); bag.action = va; bag.action_slot = vs
-        key_curve(va, vs, 'render.clipping', 0, clip_f, clip_v, 'LINEAR')
         for path in ('hide_render', 'hide_viewport'):
-            key_curve(a, slot, path, 0, [1, f_a, f_off], [1, 0, 1], 'CONSTANT')
-        vols.append((vo, info))
-    if vols:
-        # Volume tak-bias (null scattering, bawaan Cycles 5) pada 23 rekaman debu bertumpuk 20-25x lebih lambat dari
-        # frame tanpa debu; ray-marching bias dengan langkah DUST_STEP ~3x dan tampak sama untuk debu lembut sejauh
-        # 60-120 m. Pengaturan adegan, tetapi debu ini satu-satunya volume di film.
+            key_curve(a, slot, path, 0, [1, f_a, f_b], [1, 0, 1], 'CONSTANT')
+        vols.append((vo, dict(bytes=sum(e.stat().st_size for e in os.scandir(dg) if e.name.endswith('.vdb')))))
+        # satu-satunya volume di film: ray-marching bias, tampak sama untuk debu lembut dan jauh lebih cepat
         scene.cycles.volume_biased = True
     return dict(stats=stats, t_end=t_end_all, min_kab=min_kab, zone=prot_zone, vols=len(vols),
                 vdb_mb=sum(i.get('bytes', 0) for _, i in vols) / 2 ** 20, meta=meta)
@@ -914,11 +886,9 @@ def dust_fade(f):
     return 1.0 if f <= a else (0.0 if f >= b else 1.0 - (f - a) / (b - a))
 
 
-def dust_material(zone):
-    """Principled Volume pada grid 'density' physika. Kepadatan = grid x DUST_DENSITY x pudar x pecahan x masker:
-    pecahan = noise 3D lembut (ruang objek, bergeser naik pelan) supaya debu yang baru keluar dari badan rumah tidak
-    terbaca sebagai kotak kabur; masker = smoothstep jarak (ruang dunia) ke zona Ka'bah/Hijr/Maqam, sehingga debu
-    tipis yang menyebar jauh tidak pernah menyentuhnya (0 dalam DUST_MASK[0] m, penuh sejak DUST_MASK[1] m)."""
+def dust_material():
+    """Principled Volume pada grid gabungan (sudah dalam pemadaman /m). Bahan hanya menambah gumpalan halus: noise 3D
+    ruang dunia yang naik pelan, rata-rata mendekati 1."""
     global _DUST_MAT
     if _DUST_MAT is not None:
         return _DUST_MAT
@@ -930,64 +900,23 @@ def dust_material(zone):
     pv.inputs['Anisotropy'].default_value = 0.35
     pv.inputs['Density Attribute'].default_value = 'density'
     Lk(pv.outputs[0], out.inputs['Volume'])
-    # pecahan
-    tc = N('ShaderNodeTexCoord'); tc.location = (-1300, 200)
+    q = DUST_NOISE
+    tc = N('ShaderNodeNewGeometry'); tc.location = (-1300, 200)
     mp = N('ShaderNodeMapping'); mp.location = (-1100, 200)
-    Lk(tc.outputs['Object'], mp.inputs['Vector'])
+    Lk(tc.outputs['Position'], mp.inputs['Vector'])
+    mp.inputs['Scale'].default_value = (1, 1, 1.35)
     loc = mp.inputs['Location']
     loc.default_value = (0, 0, 0); loc.keyframe_insert('default_value', frame=F(8.0))
-    loc.default_value = (0, 0, -DUST_NOISE['rise']); loc.keyframe_insert('default_value', frame=F(F_END_SIM))
-    nz = N('ShaderNodeTexNoise'); nz.location = (-900, 200)
-    nz.noise_dimensions = '3D'
-    nz.inputs['Scale'].default_value = DUST_NOISE['scale']
-    nz.inputs['Detail'].default_value = 2.0
-    nz.inputs['Roughness'].default_value = 0.55
-    nz.inputs['Distortion'].default_value = 0.0
+    loc.default_value = (0.4, 0.2, -q['rise']); loc.keyframe_insert('default_value', frame=F(F_END_SIM))
+    nz = N('ShaderNodeTexNoise'); nz.location = (-900, 200); nz.noise_dimensions = '3D'
+    nz.inputs['Scale'].default_value = q['scale']; nz.inputs['Detail'].default_value = q['detail']
+    nz.inputs['Roughness'].default_value = q['rough']; nz.inputs['Distortion'].default_value = q['distort']
     Lk(mp.outputs['Vector'], nz.inputs['Vector'])
-    mr = N('ShaderNodeMapRange'); mr.location = (-700, 200); mr.clamp = True
-    lo_, hi_ = DUST_NOISE['band']
-    mr.inputs['From Min'].default_value = lo_; mr.inputs['From Max'].default_value = hi_
-    mr.inputs['To Min'].default_value = DUST_NOISE['floor']; mr.inputs['To Max'].default_value = DUST_NOISE['peak']
+    mr = N('ShaderNodeMapRange'); mr.location = (-700, 200); mr.clamp = True; mr.interpolation_type = 'SMOOTHSTEP'
+    mr.inputs['From Min'].default_value, mr.inputs['From Max'].default_value = q['band']
+    mr.inputs['To Min'].default_value = q['floor']; mr.inputs['To Max'].default_value = q['peak']
     Lk(nz.outputs['Fac'], mr.inputs['Value'])
-    # pudar
-    fade = N('ShaderNodeValue'); fade.location = (-700, -50); fade.label = 'pudar'
-    fv = fade.outputs[0]
-    fv.default_value = DUST_DENSITY; fv.keyframe_insert('default_value', frame=F(DUST_FADE[0]))
-    fv.default_value = 0.0; fv.keyframe_insert('default_value', frame=F(DUST_FADE[1]))
-    fv.default_value = DUST_DENSITY
-    mul = N('ShaderNodeMath'); mul.operation = 'MULTIPLY'; mul.location = (-450, 100)
-    Lk(mr.outputs['Result'], mul.inputs[0]); Lk(fade.outputs[0], mul.inputs[1])
-    dens = mul.outputs[0]
-    # masker zona terlindung: jarak ke kotak = |max(|p - c| - h, 0)|, minimum atas zona
-    if zone:
-        geo_ = N('ShaderNodeNewGeometry'); geo_.location = (-1300, -400)
-        dmin = None
-        for k, (lo, hi) in enumerate(zone):
-            c = (np.asarray(lo) + np.asarray(hi)) / 2; hh = (np.asarray(hi) - np.asarray(lo)) / 2
-            y = -400 - 160 * k
-            v1 = N('ShaderNodeVectorMath'); v1.operation = 'SUBTRACT'; v1.location = (-1100, y)
-            Lk(geo_.outputs['Position'], v1.inputs[0]); v1.inputs[1].default_value = tuple(c)
-            v2 = N('ShaderNodeVectorMath'); v2.operation = 'ABSOLUTE'; v2.location = (-950, y)
-            Lk(v1.outputs[0], v2.inputs[0])
-            v3 = N('ShaderNodeVectorMath'); v3.operation = 'SUBTRACT'; v3.location = (-800, y)
-            Lk(v2.outputs[0], v3.inputs[0]); v3.inputs[1].default_value = tuple(hh)
-            v4 = N('ShaderNodeVectorMath'); v4.operation = 'MAXIMUM'; v4.location = (-650, y)
-            Lk(v3.outputs[0], v4.inputs[0]); v4.inputs[1].default_value = (0, 0, 0)
-            v5 = N('ShaderNodeVectorMath'); v5.operation = 'LENGTH'; v5.location = (-500, y)
-            Lk(v4.outputs[0], v5.inputs[0])
-            if dmin is None:
-                dmin = v5.outputs['Value']
-            else:
-                mn = N('ShaderNodeMath'); mn.operation = 'MINIMUM'; mn.location = (-350, y)
-                Lk(dmin, mn.inputs[0]); Lk(v5.outputs['Value'], mn.inputs[1]); dmin = mn.outputs[0]
-        mk = N('ShaderNodeMapRange'); mk.location = (-200, -400); mk.clamp = True
-        mk.interpolation_type = 'SMOOTHSTEP'
-        mk.inputs['From Min'].default_value = DUST_MASK[0]; mk.inputs['From Max'].default_value = DUST_MASK[1]
-        mk.inputs['To Min'].default_value = 0.0; mk.inputs['To Max'].default_value = 1.0
-        Lk(dmin, mk.inputs['Value'])
-        mul2 = N('ShaderNodeMath'); mul2.operation = 'MULTIPLY'; mul2.location = (-100, 0)
-        Lk(dens, mul2.inputs[0]); Lk(mk.outputs['Result'], mul2.inputs[1]); dens = mul2.outputs[0]
-    Lk(dens, pv.inputs['Density'])
+    Lk(mr.outputs['Result'], pv.inputs['Density'])
     ad = nt.animation_data
     for fc in (era._fcurves(ad.action) if ad and ad.action else []):
         for kp in fc.keyframe_points:
