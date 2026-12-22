@@ -177,3 +177,11 @@ BENCH_SPP=128 bash ~/makkah-80/server/setup.sh
 | `MIN_DISK_GB` | `200` | Batas peringatan disk kosong |
 | `SKIP_TESTS` | `0` | `1` untuk memasang tanpa uji |
 | `ALLOW_NO_GPU` | `0` | `1` untuk menguji skrip di mesin tanpa GPU |
+
+## Pekerja otomatis (tanpa SSH dari sesi cloud)
+
+Sesi cloud tidak bisa SSH ke server GPU. Gantinya: `pekerja.py` di server mengambil tugas dari dan mengirim hasil ke bucket
+R2 `makkah-80` lewat satu Cloudflare Worker (`pintu/worker.js`). Server membuat tokennya sendiri dan hanya mendaftarkan
+sha256-nya; pintu terkunci sampai pemimpin build mengizinkan kodenya (`pintu/admin.py izin KODE`). Server hanya bisa menulis
+ke `hasil/` dan `berkas/bake/`. Alamat Worker diberikan lewat variabel `PINTU`, tidak disimpan di repo.
+Setelah film selesai: hapus Worker `makkah-80-pintu` dan cabut izinnya.
