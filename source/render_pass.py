@@ -23,7 +23,7 @@ W = int(g('w', 4096 if kind == 'sunmap' else 1920)); spp = int(g('spp', 64))
 out = os.path.abspath(g('out', os.path.join(os.path.dirname(HERE), 'cache', 'look'))); os.makedirs(out, exist_ok=True)
 times = [float(x) for x in g('times', '7.5').split(',')]
 MIST = 20000.0
-MOVING = ('crowd', 'pigeons')
+MOVING = ('crowd', 'pigeons', 'debu_kota')
 
 s = bpy.context.scene
 c = s.cycles
@@ -63,6 +63,8 @@ if kind == 'beauty':
     # Kombinasi Persistent Data + motion blur + objek beranimasi punya riwayat bug Cycles, juga di OptiX (#95475,
     # #99281), dan render GPU tidak bisa diuji di mesin pengembangan. Jaga-jaga: di jendela runtuhan (±100 frame)
     # setiap frame disinkron ulang penuh (Persistent Data mati). PERSIST=1 memaksa nyala, PERSIST=0 mati di semua frame.
+    # Volume debu_kota (dtk 19,5-71) tidak masuk jendela ini: di CPU volumenya berganti benar tiap frame dengan Persistent
+    # Data nyala (sama dengan PERSIST=0, dtk 53-54). Di GPU belum diuji.
     def _pfx_window():
         col = bpy.data.collections.get('physika_fx')
         if col is None: return None

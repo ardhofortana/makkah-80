@@ -11,6 +11,7 @@ ambil() {   # nama berkas di R2, folder yang harus ada sesudahnya
   python3 "$PEKERJA" ambil "berkas/bake/$1" "$T/b.tar" && tar xf "$T/b.tar" -C cache/bake && [ -e "cache/bake/$2" ] && rm "$T/b.tar"
 }
 ambil physika_final-cafd5e0b5d68b925.tar physika_fx/final-cafd5e0b5d68b925
+ambil debu_kota-5eab482078d2.tar debu_kota/5eab482078d2
 ambil crowd.tar crowd
 ambil kiswah.tar kiswah
 du -sh cache/bake/*; echo "SIAP: $(nvidia-smi --query-gpu=name --format=csv,noheader), $(nproc) CPU"

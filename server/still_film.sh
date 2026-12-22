@@ -9,8 +9,8 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"; cd "$REPO"
 OUT="${OUT:-$WORK/still_film}"; LOG="$OUT/log"; mkdir -p "$OUT/jpg" "$LOG" cache
 W=${W:-3840}; SPP=${SPP:-256}; NW=${NW:-3}; BLEND=${BLEND:-$OUT/adegan.blend}
 export PHYSIKA_FX_QUALITY=${PHYSIKA_FX_QUALITY:-final} PHYSIKA_FX_STRICT=${PHYSIKA_FX_STRICT:-1}
-MODS=${MODS:-terrain_detail,kaaba,kiswah,early,physika_fx,arcades,halaman,hijaz,saudi,abraj,city,crowd,pigeons}
-DET=${DET:-terrain_detail,kaaba,kiswah,early,physika_fx,arcades,halaman,hijaz,saudi,abraj,city,crowd,pigeons}
+MODS=${MODS:-terrain_detail,kaaba,kiswah,early,physika_fx,arcades,halaman,hijaz,saudi,abraj,city,debu_kota,crowd,pigeons}
+DET=${DET:-terrain_detail,kaaba,kiswah,early,physika_fx,arcades,halaman,hijaz,saudi,abraj,city,debu_kota,crowd,pigeons}
 note() { echo "$*" | tee -a "$OUT/laporan.txt"; }
 if [ ! -f cache/terrain_scene.npz ] || [ ! -f cache/osm_core.xml ]; then
   git fetch -q origin arsip-media; git show FETCH_HEAD:data/snapshot_data_2026-12-20.tar.gz | tar xz -C cache

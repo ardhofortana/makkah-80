@@ -76,6 +76,10 @@ Tahap 4 hanya mendetailkan babak 1. Tahap 5 mendetailkan semua yang tampak sampa
 | 2 | `halaman.py`, `hijaz.py`, `terrain_detail.py`, `saudi.py` (semua perluasan Saudi) | dtk 20-80 |
 | 3 | `abraj.py`, `city.py` (kota modern, jalan, lalu lintas, lampu malam) | dtk 60-80 |
 
+`debu_kota.py` (tanpa padanan kotak abu-abu) menambah debu pembongkaran dan pembangunan di dtk 19,5-71. Ia membaca jadwal
+dari objek yang sudah dirakit, jadi perubahan jadwal, denah, atau kamera mengubah hash bake-nya (bake ulang ±2 menit di
+4 CPU; perbarui nama berkas di `server/siapkan.sh`).
+
 Batas kepemilikan lantai di gelombang 2: **halaman** memegang semua lantai di dalam `plan.COURT` untuk dtk >= 22, termasuk
 pergantian ke marmer di sekitar dtk 55 dan lantai mataf modern sampai tepi bukaan mataf `saudi`. **terrain_detail**
 memegang semua tanah di luar itu, termasuk pengganti `lantai_marmer` bersama (sekarang cakram datar yang menembus medan,
