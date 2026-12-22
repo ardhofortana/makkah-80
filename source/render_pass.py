@@ -53,6 +53,9 @@ if kind == 'beauty':
     s.render.resolution_percentage = 100
     c.samples = spp; c.use_adaptive_sampling = True; c.adaptive_threshold = float(g('noise', 0.01)); c.adaptive_min_samples = min(16, spp)
     c.use_denoising = False                        # OIDN di komposit, dengan albedo dan normal
+    # LANGKAH_DEBU=3: langkah ray-marching debu 3x lebih panjang. Dtk 53,5 dan 61 di 4K: 66 -> 47 dtk/frame, selisih rata-rata
+    # 0,15/255; bersama 80 sampel 34 dtk/frame, selisih 0,7/255 (tidak terlihat).
+    if os.environ.get('LANGKAH_DEBU'): c.volume_step_rate = float(os.environ['LANGKAH_DEBU'])
     c.max_bounces = 5; c.diffuse_bounces = 3; c.glossy_bounces = 2; c.transmission_bounces = 2; c.transparent_max_bounces = 8
     c.sample_clamp_indirect = 8; c.use_light_tree = True
     vl = s.view_layers[0]
