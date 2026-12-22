@@ -330,7 +330,9 @@ class _T:
         return q, al
 
     def near(self, d0, d1):
-        """1 dekat kamera -> 0 jauh (jarak pandang d0..d1 m): memudarkan detail di bawah ukuran piksel (moire)."""
+        """1 dekat kamera -> 0 jauh (jarak pandang d0..d1 m): memudarkan detail di bawah ukuran piksel (moire).
+        Urutan argumen bebas: jarak yang lebih kecil selalu dianggap sisi dekat."""
+        d0, d1 = min(d0, d1), max(d0, d1)
         cam = self._once('cam', lambda: self.node('ShaderNodeCameraData'))
         return self.ss(cam.outputs['View Distance'], d1, d0)
 
