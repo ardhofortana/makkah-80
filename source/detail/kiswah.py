@@ -1,8 +1,9 @@
-"""Kiswah detail (tahap 4): kain bergaris Yaman dan kain putih simulasi untuk babak 1; keadaan sesudahnya kotak abu-abu.
+"""Kiswah detail (tahap 4 dan 5): semua kain Ka'bah sepanjang film. Tidak ada lagi panel kotak abu-abu.
 
 Pengganti source/greybox/kiswah.py bila 'kiswah' disebut di --detail. Jadwal tetap (atlas_data.json):
-bergaris sejak awal sampai 9,2 -> putih turun 7,0-9,0 (simulasi kain, diam ~9,2) dan terangkat 12,6-13,4 -> merah,
-hitam, sabuk emas, tirai pintu memakai pembuat kotak abu-abu (greybox.kiswah) dengan waktu yang sama.
+bergaris sejak awal sampai 9,2 -> putih turun 7,0-9,0 dan ditarik naik 12,6-13,4 -> merah turun 14,7-16,5 di badan Ibnu
+Zubair, menyesuaikan diri 18,3-19,8 saat bangunan kembali ke denah kini, tampak sampai 29,8 -> hitam turun 27,3-29,2 dan
+tinggal sampai akhir -> sabuk emas 29,6 -> tirai pintu 29,8.
 
 Kain bergaris (dtk 0-9,2, kamera 21-95 m): satu lembar mengelilingi denah Quraisy dari kelim (+-0,3 m) sampai di
 bawah lis atap (8,55 m), dijahit dari panel selebar +-1 m (kampuh tegak, lipatan tiap panel berbeda), lipatan tegak
@@ -12,15 +13,26 @@ tali ke pasak kayu di tanah setiap kampuh (pasak = instance Geometry Nodes); tal
 (mengikat kain putih). Lubang untuk pintu, Hajar Aswad, dan mizab.
 Koordinat untuk bahan M('kiswah_stripe') (konvensi detail/materials.py: garis MENDATAR mengikuti V): UV aktif
 'UVMap' dalam METER, U = jarak keliling searah jarum jam dari sudut Syami (pada jarak 3 cm dari dinding), V = tinggi
-dari kelim nominal 0,30 m ke atas. Kain putih sama (U keliling bentuk diam, V dari kelim putih), jadi garis dan
+dari kelim nominal 0,30 m ke atas. Kain lain sama (U keliling bentuk diam, V dari kelim), jadi garis dan
 tenunan tidak berenang saat kain bergerak.
 
-Kain putih (dtk 7,0-13,4): simulasi kain Blender sekali (blender -t 1), disimpan di cache/bake/kiswah/
+Kain putih (dtk 7,0-13,4): turunnya simulasi kain Blender sekali (blender -t 1), disimpan di cache/bake/kiswah/
 putih_<hash>.npz (+ .json parameter). Hash = sha1 dari semua parameter geometri dan simulasi + versi Blender.
 Awal: kain terlipat rapat (akordeon) di bawah lis atap; dilepas pada dtk 7,0, terurai turun menutupi kain bergaris,
-bertumbukan dengan selubung kain bergaris (proksi, tak dirender) dan tanah. Hasil disimpan di .blend sebagai shape key
-per frame (tidak bergantung berkas luar). Sesudah diam bentuknya ditahan; terangkat 12,6-13,4 dengan skala Z dari tepi
-atas seperti kotak abu-abu (tepi atas ikut naik bersama bangunan Ibnu Zubair).
+bertumbukan dengan selubung kain bergaris (proksi, tak dirender) dan tanah. Naiknya (angkat_bake) memakai penyelesai
+numpy di bawah: tali di kelim setiap +-1,9 m menarik kain ke atap, kain bergumpal dan berlipat di antara tali.
+
+Kain merah dan hitam: penyelesai kain sendiri (kelas Kain: XPBD langkah kecil di numpy, kisi cincin +-10 cm, regang,
+geser, lentur, kelim pemberat, hambatan udara, gesekan dengan dinding, dengan kain di bawahnya, dengan syadzarwan, dan
+tanah). Kain diulur dari atap melewati tembok tepi (kelas Jatuh), jatuh, lalu diam; bentuk diam ditahan. Tidak acak:
+semua benih tetap, satu utas. Bake pertama semua kain +-4,5 menit CPU (7,7 menit di mesin yang penuh), lalu dari cache.
+Isi .blend: shape key per frame selama jatuh, tiap 2 frame saat melambat, lalu Basis (tidak ada berkas luar, tidak ada
+handler). Atribut titik 'kis' = (jarak ke kampuh, jarak ke tepi bebas, nomor acak panel) untuk bahan.
+Kain hitam: jendela di pintu dan sudut Hajar Aswad terbuka; kelim terangkat +-0,4 m, diikat tali katun ke cincin
+kuningan syadzarwan (detail/kaaba.py cincin_syadzarwan). Angin (dtk 30-33 dan 60-62,5, <= 3,4 cm): Displace.
+
+Sabuk (hizam) dan tirai pintu: sulaman emas timbul dengan ornamen MURNI geometris (bintang delapan, cincin, belah
+ketupat, kisi). ATURAN: tidak boleh ada huruf atau bentuk yang terbaca seperti tulisan (docs/BRIEF.md bagian 13).
 """
 import hashlib, json, math, os, random, time
 import numpy as np
@@ -55,6 +67,11 @@ SIM = dict(quality=6, mass=0.25, air=0.6, tension=40.0, compression=20.0, shear=
            fold_dz=0.010, flat_rows=4)
 
 
+# --- kain merah dan hitam (tahap 5) ---
+VERSI5 = 2                        # naikkan bila kode simulasi tahap 5 berubah
+PANEL_KINI = 1.0                  # lebar panel tenun kiswah (kampuh tegak)
+
+
 def ss(e0, e1, x):
     """smoothstep (e0 boleh > e1)."""
     t = np.clip((np.asarray(x, dtype=float) - e0) / (e1 - e0), 0.0, 1.0)
@@ -74,8 +91,10 @@ class Ring:
         for i in range(4):
             a, b, L, t, n = self.W[i]
             fb = sorted(x for x in breaks.get(i, []) if 0.0 < x < L)
-            xs = list(np.linspace(0.0, L, max(2, int(round(L / ds))) + 1))
-            xs = [x for x in xs if all(abs(x - f) > 0.35 * ds for f in fb) or x in (0.0, L)] + fb
+            di = ds if np.isscalar(ds) else ds[i]             # jarak kolom boleh berbeda per dinding
+            xs = list(np.linspace(0.0, L, max(2, int(round(L / di))) + 1))
+            ds_ = di
+            xs = [x for x in xs if all(abs(x - f) > 0.35 * ds_ for f in fb) or x in (0.0, L)] + fb
             for x in sorted(set(round(x, 6) for x in xs)):
                 st.append((0, i, x))
             for k in range(1, K):
@@ -502,7 +521,7 @@ class White:
         used = np.zeros(R * N, bool); used[F.ravel()] = True
         remap = -np.ones(R * N, int); remap[used] = np.arange(used.sum())
         pin = np.zeros(R * N, bool); pin[:N] = True
-        return dict(rest=rest.reshape(-1, 3)[used], init=init.reshape(-1, 3)[used], F=remap[F], pin=np.where(pin[used])[0],
+        return dict(rest=rest.reshape(-1, 3)[used], init=init.reshape(-1, 3)[used], F=remap[F], pin=np.where(pin[used])[0], used=used, rest_grid=rest.reshape(-1, 3),
                     Um=np.concatenate([r.s, [r.P]])[cf], Vm=self.z[rf] - W_BOT)
 
     def params(self, A):
@@ -604,7 +623,12 @@ def build_white(stripe, coll):
     white = White(stripe); A = white.arrays()
     co, hsh, dt = white_frames(white, A)
     poly = gk.plan('quraisy'); cx = sum(p[0] for p in poly) / 4; cy = sum(p[1] for p in poly) / 4
-    org = np.array([cx, cy, W_TOP], np.float32)
+    org = np.round(np.array([cx, cy, W_TOP]) * 256).astype(np.float32) / 256          # kelipatan 1/256 m: bentuk tetap mudah dimampatkan
+    r = white.ring; kol = np.broadcast_to(_tak_tampak(r, (2, 3))[None, :], (len(white.z), r.N)).ravel()[A['used']]     # SE dan SW tak tampak dtk 7-13,4
+
+    def hemat(x):
+        y = _bulat(x); y[kol] = np.round(y[kol] * 64) / 64
+        return y - org
     me = _mesh('kiswah_putih', co[0] - org, A['F'])
     _uv(me, 'UVMap', A['Um'], A['Vm'])                         # meter, dari bentuk diam
     me.materials.append(M('kiswah_white'))
@@ -615,7 +639,7 @@ def build_white(stripe, coll):
     f0 = era.frame(T_W_IN); keys = []
     for k in range(1, len(co)):
         kb = ob.shape_key_add(name=f'f{f0 + k:04d}', from_mix=False)
-        kb.data.foreach_set('co', np.ascontiguousarray(co[k] - org).ravel())
+        kb.data.foreach_set('co', np.ascontiguousarray(hemat(co[k]) if k < len(co) - 1 else co[k] - org).ravel())
         kb.value = 0.0
         keys.append(kb)
     for k, kb in enumerate(keys, start=1):
@@ -627,13 +651,1070 @@ def build_white(stripe, coll):
         for fc in era._fcurves(ad.action):
             for kp in fc.keyframe_points:
                 kp.interpolation = 'LINEAR'
-    # angkat 12,6-13,4: skala Z dari tepi atas, tepi atas ikut naik bersama bangunan Ibnu Zubair (12,6-13,6)
-    for t, sz in ((T_LIFT[0], 1.0), (T_LIFT[1], 0.001)):
-        ob.scale.z = sz; ob.keyframe_insert('scale', index=2, frame=era.frame(t))
-    for t, z in ((T_LIFT[0], W_TOP), (gk.T_ZUBAIR + 1.6, W_TOP + gk.H_NOW - gk.H_QURAISY)):
-        ob.location.z = z; ob.keyframe_insert('location', index=2, frame=era.frame(t))
-    ob.scale.z = 1.0; ob.location.z = W_TOP
+    # angkat 12,6-13,4: kunci bentuk dari simulasi tarikan tali (angkat_bake)
+    ca, fa, _ = angkat_bake(white, A, co[-1], hsh); n0 = len(keys); keys[-1].value = 1.0; keys[-1].keyframe_insert('value', frame=fa)
+    keys[-1].value = 0.0; keys[-1].keyframe_insert('value', frame=fa + 1)
+    for k in range(1, len(ca)):
+        kb = ob.shape_key_add(name=f'f{fa + k:04d}', from_mix=False); kb.data.foreach_set('co', np.ascontiguousarray(hemat(ca[k])).ravel())
+        for ff, val in ((fa + k - 1, 0.0), (fa + k, 1.0)) + (((fa + k + 1, 0.0),) if k < len(ca) - 1 else ()):
+            kb.value = val; kb.keyframe_insert('value', frame=ff)
+        keys.append(kb)
+    for fc in era._fcurves(me.shape_keys.animation_data.action):
+        for kp in fc.keyframe_points:
+            kp.interpolation = 'LINEAR'
     return ob, len(keys), dt
+
+# ================================================================ penyelesai kain (tahap 5)
+
+class Kain:
+    """Penyelesai kain XPBD langkah kecil (small steps) di atas kisi R x N, numpy float32, satu utas, deterministik.
+
+    Baris 0 = tepi atas, kolom melingkar (N bebas). Kendala jarak benang lusi (tegak) dan pakan (mendatar), geser
+    diagonal lembut, lentur (Laplacian kedua, linear), pengikat jarak jauh ke tepi atap (kain tidak melar), hambatan
+    udara menurut arah normal, tabrakan dengan badan cembung (+ selubung kain di bawahnya) dan alas miring, gesekan,
+    dan pencegah lipatan saling menembus (urutan kolom sepanjang dinding dijaga)."""
+
+    def __init__(self, Lh, Lv, alive, mass, bend_h, bend_v, P):
+        f32 = lambda a: np.ascontiguousarray(a, np.float32)
+        self.R, self.N = alive.shape
+        self.P = P
+        self.alive = alive.copy()
+        self.w0 = f32(np.where(alive, 1.0 / mass, 0.0))
+        self.set_rest(Lh, Lv)
+        a = alive
+        self.mh = f32(a & np.roll(a, -1, 1)); self.mv = f32(a[:-1] & a[1:])
+        self.md1 = f32(a[:-1] & np.roll(a, -1, 1)[1:]); self.md2 = f32(a[1:] & np.roll(a, -1, 1)[:-1])
+        ah = a & np.roll(a, 1, 1) & np.roll(a, -1, 1)
+        self.bh = f32(np.where(ah, bend_h, 0.0))
+        av = np.zeros_like(a); av[1:-1] = a[1:-1] & a[:-2] & a[2:]
+        self.bv = f32(np.where(av, bend_v, 0.0))
+        self.imass = f32(1.0 / mass)
+
+    def set_rest(self, Lh, Lv):
+        f32 = lambda a: np.ascontiguousarray(a, np.float32)
+        self.Lh, self.Lv = f32(Lh), f32(Lv)
+        self.Ld1 = f32(np.sqrt(((Lh[:-1] + Lh[1:]) / 2) ** 2 + ((Lv + np.roll(Lv, -1, 1)) / 2) ** 2)); self.Ld2 = self.Ld1
+
+    @staticmethod
+    def _corr(pa, pb, wa, wb, L, m, al, kc):
+        """Koreksi satu kelompok kendala jarak: kembalikan vektor c*(pb-pa); kc = kekakuan relatif saat tertekan."""
+        d = pb - pa
+        l = np.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) + 1e-9
+        e = l - L
+        if kc < 1.0:
+            e = np.where(e < 0, e * np.float32(kc), e)
+        c = e * m / (l * (wa + wb + al) + 1e-12)
+        d *= c
+        return d
+
+    def vertical(self, p, w):
+        kc = self.P['kc_v']
+        for o in (0, 1):
+            a = slice(o, self.R - 1, 2); b = slice(o + 1, self.R, 2)
+            wa, wb = w[a], w[b]
+            d = self._corr(p[:, a], p[:, b], wa, wb, self.Lv[a], self.mv[a], 0.0, kc)
+            p[:, a] += wa * d; p[:, b] -= wb * d
+
+    def horizontal(self, p, w):
+        kc = self.P['kc_h']; N = self.N
+        kel = [(slice(0, N - 1, 2), slice(1, N, 2)), (slice(1, N - 1, 2), slice(2, N, 2)), (slice(N - 1, N), slice(0, 1))]
+        for a, b in kel:                                       # genap, ganjil, sambungan kolom terakhir ke 0
+            d = self._corr(p[:, :, a], p[:, :, b], w[:, a], w[:, b], self.Lh[:, a], self.mh[:, a], 0.0, kc)
+            p[:, :, a] += w[:, a] * d; p[:, :, b] -= w[:, b] * d
+
+    def shear(self, p, w, al):
+        for o in (0, 1):
+            a = slice(o, self.R - 1, 2); b = slice(o + 1, self.R, 2)
+            pb = np.roll(p[:, b], -1, 2); wb = np.roll(w[b], -1, 1)
+            d = self._corr(p[:, a], pb, w[a], wb, self.Ld1[a], self.md1[a], al, 1.0)
+            p[:, a] += w[a] * d; p[:, b] -= np.roll(wb * d, 1, 2)
+            pa = np.roll(p[:, a], -1, 2); wa = np.roll(w[a], -1, 1)
+            d = self._corr(p[:, b], pa, w[b], wa, self.Ld2[a], self.md2[a], al, 1.0)
+            p[:, b] += w[b] * d; p[:, a] -= np.roll(wa * d, 1, 2)
+
+    def bend_acc(self, x):
+        C = (np.roll(x, 1, 2) + np.roll(x, -1, 2) - 2 * x) * self.bh
+        acc = 2 * C - np.roll(C, 1, 2) - np.roll(C, -1, 2)
+        D = np.zeros_like(x); D[:, 1:-1] = (x[:, :-2] + x[:, 2:] - 2 * x[:, 1:-1]) * self.bv[1:-1]
+        acc += 2 * D; acc[:, 1:] -= D[:, :-1]; acc[:, :-1] -= D[:, 1:]
+        return acc * self.imass
+
+    def normals(self, x):
+        du = np.roll(x, -1, 2) - np.roll(x, 1, 2)
+        dv = np.empty_like(x); dv[:, 1:-1] = x[:, 2:] - x[:, :-2]; dv[:, 0] = x[:, 1] - x[:, 0]; dv[:, -1] = x[:, -1] - x[:, -2]
+        n = np.stack([dv[1] * du[2] - dv[2] * du[1], dv[2] * du[0] - dv[0] * du[2], dv[0] * du[1] - dv[1] * du[0]])
+        n /= np.sqrt((n * n).sum(0)) + 1e-9
+        return n
+
+
+class Badan:
+    """Badan cembung (denah 4 sisi, bisa berubah tiap langkah) + selubung e(dinding, x, z) + alas miring syadzarwan."""
+
+    def __init__(self, poly, z_top, gap, env=None, base=None, z_floor=0.03):
+        self.gap, self.z_top, self.env, self.base, self.z_floor = gap, z_top, env, base, z_floor
+        self.set_poly(poly)
+
+    def set_poly(self, poly):
+        W = dk.walls(poly)
+        self.A = np.array([w[0] for w in W], np.float32); self.n = np.array([w[4] for w in W], np.float32)
+        self.t = np.array([w[3] for w in W], np.float32); self.c0 = (self.A * self.n).sum(1)
+        self.cx = (self.A * self.t).sum(1)
+
+    def solve(self, p, x, w, mu, cache):
+        """Dorong keluar titik yang masuk; gesekan pada titik yang menyentuh. cache dihitung ulang tiap beberapa langkah."""
+        s = np.stack([p[0] * self.n[i, 0] + p[1] * self.n[i, 1] - self.c0[i] for i in range(4)])
+        k = s.argmax(0); sd = np.take_along_axis(s, k[None], 0)[0]
+        nx, ny = self.n[:, 0][k], self.n[:, 1][k]
+        if self.env is not None:
+            if cache.get('g') is None or cache['age'] >= 4:
+                tx, ty = self.t[:, 0][k], self.t[:, 1][k]
+                along = p[0] * tx + p[1] * ty - self.cx[k]
+                cache['g'] = self.env(k, along, p[2]); cache['age'] = 0
+            cache['age'] += 1
+            g = cache['g']
+        else:
+            g = self.gap
+        dyn = w > 0
+        hit = (sd < g) & (p[2] < self.z_top) & dyn
+        push = np.where(hit, g - sd, 0.0).astype(np.float32)
+        p[0] += push * nx; p[1] += push * ny
+        if self.base is not None:                          # alas miring: z >= tinggi alas pada jarak sd
+            sdn = np.maximum(sd, g)
+            zb = self.base(k, sdn)
+            low = (p[2] < zb) & dyn
+            p[2] = np.where(low, p[2] + (zb - p[2]) * 0.5, p[2])
+            hit |= low
+        lowf = (p[2] < self.z_floor) & dyn
+        p[2] = np.where(lowf, self.z_floor, p[2]); hit |= lowf
+        fr = np.where(hit, np.float32(mu), np.float32(0.0))
+        p -= fr * (p - x) * 1.0
+        # gesekan tidak boleh memasukkan kembali titik ke badan
+        if mu > 0:
+            sd2 = p[0] * nx + p[1] * ny - self.c0[k]
+            back = np.where(hit & (sd2 < g) & (p[2] < self.z_top), g - sd2, 0.0).astype(np.float32)
+            p[0] += back * nx; p[1] += back * ny
+        return hit
+
+
+class Riak:
+    """Medan acak halus deterministik: jumlah gelombang sinus dalam (s, z, t), nilai +-1."""
+
+    def __init__(self, seed, P, waves=14, k=(1, 9), kz=(0.2, 1.6), om=(1.0, 6.0)):
+        r = np.random.default_rng(seed)
+        self.ks = 2 * np.pi * r.integers(k[0], k[1] + 1, waves) / P                # periodik di keliling
+        self.kz = r.uniform(*kz, waves) * r.choice([-1, 1], waves); self.om = r.uniform(*om, waves) * r.choice([-1, 1], waves)
+        self.ph = r.uniform(0, 2 * np.pi, waves); self.a = 1.0 / np.sqrt(waves / 2.0)
+
+    def __call__(self, s, z, t):
+        out = 0.0
+        for a, b, c, d in zip(self.ks, self.kz, self.om, self.ph):
+            out = out + np.sin(a * s + b * z + c * t + d)
+        return (out * self.a).astype(np.float32)
+
+
+def smooth_noise(s, P, seed, n0, n1):
+    """Derau halus periodik di keliling, +-1 (gelombang n0..n1 per keliling)."""
+    r = np.random.default_rng(seed); out = np.zeros_like(s, dtype=float); tot = 0
+    for n in range(n0, n1 + 1):
+        a = r.uniform(0.4, 1.0) / math.sqrt(n); tot += a * a / 2
+        out += a * np.sin(2 * np.pi * n * s / P + r.uniform(0, 2 * np.pi))
+    return out / math.sqrt(tot) / 1.6
+
+
+# ================================================================ kain merah dan hitam: turun dari tepi atap
+
+class Jatuh:
+    """Kain yang diturunkan dari atap: kain terlipat di balik tembok pembatas, diulur lewat tepi atap (baris yang belum
+    lewat = kinematik di 'lintasan'), lalu menggantung bebas: berat, kelim berat, udara yang terperangkap di belakang
+    kain meniup kelim keluar, rem di akhir uluran mengencangkan lipatan, lalu diam. Baris disimpan menurut s = jarak
+    lintasan akhir dari tepi luar atap (s < 0: bagian yang melipat di atas tembok pembatas, tetap di sana)."""
+
+    SD = 0.09                                     # baris kinematik sampai 9 cm di bawah tepi atap
+
+    def __init__(self, nama, poly, z_top, z_hem, ds, dz, holes, C, seed, breaks_extra=None):
+        self.nama, self.poly, self.z_top, self.z_hem, self.C, self.seed = nama, poly, z_top, z_hem, C, seed
+        self.D, self.r, self.win = C['D'], 0.07, C.get('win', 0.36)
+        self.q = math.pi * self.r / 2; self.ZE = z_top + C.get('atas', 0.03)
+        self.holes = holes
+        br = {i: list((breaks_extra or {}).get(i, [])) for i in range(4)}
+        for i, (a, b, L, t, n) in enumerate(dk.walls(poly)):          # kolom tepat di setiap kampuh
+            npn = max(1, int(round(L / PANEL_KINI))); br[i] += [k * L / npn for k in range(1, npn)]
+            br[i] = [x for k, x in enumerate(br[i]) if all(abs(x - y) > 0.02 for y in br[i][:k])]
+        self.ring = r = Ring(poly, ds, br, d_ref=self.D)
+        N = r.N
+        s_hem = self.ZE - self.r - z_hem; self.s_hem = s_hem
+        rows = [-(self.q + self.win + 0.16), -(self.q + self.win), -(self.q + self.win * 0.5), -self.q, -self.q / 2, 0.0, 0.05, 0.12]
+        n = int(round((s_hem - 0.24 - 0.12) / dz)); body = list(np.linspace(0.12, s_hem - 0.24, n + 1)[1:])
+        foot = [s_hem - 0.18, s_hem - 0.12, s_hem - 0.06, s_hem - 0.025, s_hem]
+        forced = sorted({self.s_of_z(z) for h in holes for z in h['z'] if 0.2 < self.s_of_z(z) < s_hem - 0.3})
+        mid = [x for x in rows[6:] + body if all(abs(x - f) > 0.45 * dz for f in forced)] + forced
+        self.s = np.array(sorted(rows[:6] + mid + foot)); self.R = len(self.s)
+        self.zf = np.where(self.s >= 0, self.ZE - self.r - self.s, self.ZE)      # tinggi akhir tiap baris (bidang luar)
+        self.seams, self.dseam = self._seams()
+        dc = np.min(r.cdist(r.s[:, None], r.s_corner[None, :]), axis=1)
+        wc = ss(0.03, 0.45, dc)
+        nz = lambda sd, a, b: smooth_noise(r.s, r.P, seed + sd, a, b)
+        # lipit di tepi atap: kelonggaran kain menjadi lipatan tegak dengan jarak dan dalam tak teratur
+        self.fase = ph = 2 * np.pi * r.s / C['lipit_lambda'] + 2.6 * nz(1, 6, 30); self.wc = wc
+        amp = C['lipit'] * np.clip(0.62 + 0.55 * nz(2, 5, 22), 0.12, 1.4)
+        self.a = np.maximum(amp * wc * (0.5 + 0.5 * np.sin(ph)) ** 1.3 * (1 - 0.35 * np.exp(-(self.dseam / 0.05) ** 2)), 0.0)
+        # sudut menyusul bidang depan: waktu ulur berbeda di keliling
+        self.delay = C['susul'] * (ss(0.0, 1.0, 1 - np.clip(dc / 4.2, 0, 1)) * 0.72 + 0.28 * (0.5 + 0.5 * nz(3, 2, 9)))
+        self.delay -= self.delay.min()
+        self.U = s_hem + self.q + self.win * 0.95
+        self.alive = self._alive()
+
+    def s_of_z(self, z):
+        return self.ZE - self.r - z
+
+    def _seams(self):
+        r = self.ring; out = list(r.s_corner)
+        for i, (a, b, L, t, n) in enumerate(r.W):
+            npn = max(1, int(round(L / PANEL_KINI)))
+            out += [r.s_of(i, 0.0) + k * L / npn for k in range(1, npn)]
+        out = np.array(out)
+        return out, np.min(r.cdist(r.s[:, None], out[None, :]), axis=1)
+
+    def hole_dist(self, s, z):
+        """Jarak bertanda kasar ke tepi lubang (positif di luar)."""
+        out = np.full(np.broadcast(s, z).shape, 9.0)
+        for h in self.holes:
+            c = 0.5 * (h['s'][0] + h['s'][1]); hw = 0.5 * (h['s'][1] - h['s'][0])
+            dx = self.ring.cdist(s, c) - hw; dz_ = np.maximum(h['z'][0] - z, z - h['z'][1])
+            out = np.minimum(out, np.where((dx < 0) & (dz_ < 0), np.maximum(dx, dz_), np.hypot(np.maximum(dx, 0), np.maximum(dz_, 0))))
+        return out
+
+    def face_mask(self):
+        r = self.ring; N = r.N
+        sc = (r.s + np.where(np.arange(N) == N - 1, r.P, np.roll(r.s, -1))) / 2
+        zc = np.where(self.s[:-1] < 0, self.z_top + 0.03, (self.zf[:-1] + self.zf[1:]) / 2)
+        return ~(self.hole_dist(sc[None, :], zc[:, None]) < -1e-4)
+
+    def _alive(self):
+        F = self.face_mask(); a = np.zeros((self.R, self.ring.N), bool); G = np.roll(F, 1, 1)
+        a[:-1] |= F | G; a[1:] |= F | G
+        return a
+
+    # lintasan ulur ---------------------------------------------------------------------------------
+    def lintas(self, sig, B=None, Bi=None):
+        """Posisi (3, J, N) untuk jarak lintasan sig (J, N): di balik tembok -> mendatar di atas tembok -> tikungan tepi
+        atap -> turun di luar dinding. Lipit a(s) menurut normal lintasan. B = alas kolom di tepi luar, Bi = alas untuk
+        ujung dalam (beda dari B hanya saat denah berubah)."""
+        r = self.ring; B = r.B if B is None else B; Bi = B if Bi is None else Bi
+        th = np.clip(-sig / self.r, 0.0, np.pi / 2); c, s_ = np.cos(th), np.sin(th)
+        inn = np.clip(-sig - self.q, 0.0, self.win); over = np.clip(-sig - self.q - self.win, 0.0, 1.2)
+        luar = over <= 0
+        d = self.D - self.r + self.r * c - inn + self.a * c * luar
+        z = self.ZE - self.r + self.r * s_ - np.maximum(sig, 0.0) - over + self.a * s_ * luar * np.exp(-inn / 0.25)
+        g = inn / self.win; cen = Bi.mean(0); dp = np.maximum(d, 0.0); dn = np.maximum(-d, 0.0) / 6.2
+        out = np.empty((3,) + sig.shape, np.float32)
+        for k in (0, 1):
+            b = B[:, k] * (1 - g) + Bi[:, k] * g
+            out[k] = b + r.Nn[:, k] * dp + (cen[k] - b) * dn
+        out[2] = z
+        return out
+
+    def ulur(self, t):
+        """(panjang terulur, kecepatan) pada t detik sejak kain dilepas: dipercepat v0 -> v1, lalu direm."""
+        C = self.C; T, tr, v0 = C['T'], C['rem'], C['v0']; tb = T - tr
+        v1 = (self.U - 0.5 * v0 * tb) / (0.5 * tb + 0.5 * tr)
+        t = np.clip(t, 0.0, T); a = (v1 - v0) / tb
+        y1 = v0 * t + 0.5 * a * t * t; yb = v0 * tb + 0.5 * a * tb * tb
+        u = np.clip(t - tb, 0, None)
+        return np.where(t < tb, y1, yb + v1 * u - 0.5 * v1 / tr * u * u), np.where(t < tb, v0 + a * t, v1 * (1 - u / tr))
+
+    # simulasi --------------------------------------------------------------------------------------
+    def grid(self):
+        C, r = self.C, self.ring; N, R = r.N, self.R
+        p0 = r.pos(self.D + self.a); seg = np.linalg.norm(np.roll(p0, -1, 0) - p0, axis=1)
+        dh = self.s_hem - self.s                                              # jarak ke kelim
+        full = 1.0 + C['longgar'] * ss(self.s_hem * 0.75, 0.0, dh)
+        Lh = seg[None, :] * full[:, None]
+        seam = np.exp(-(self.dseam / 0.02) ** 2)
+        Lv = np.diff(self.s)[:, None] * (1.0 - C['kerut'] * seam[None, :])
+        mass = (1.0 + C['m_kelim'] * np.exp(-(dh / 0.07) ** 2))[:, None] * (1.0 + 0.5 * seam[None, :])
+        nc = (r.wall >= 0).astype(float)
+        bh = C['lentur_h'] * nc[None, :] * (1 + 1.5 * np.exp(-(dh / 0.08) ** 2))[:, None] * (1 + seam[None, :])
+        h = 0.5 * (seg + np.roll(seg, 1))                                     # B/h^4, dibatasi supaya langkah eksplisit stabil
+        bh = np.minimum(bh * (0.05 / np.maximum(h, 0.02)) ** 4, 12000.0)
+        bv = np.full((R, N), C['lentur_v']) * (1 + 2 * seam[None, :])
+        return Kain(Lh, Lv, self.alive, np.broadcast_to(mass, (R, N)).copy(), bh, bv, C)
+
+    def run(self, f0, f1, adegan, x0=None):
+        """Simulasi frame f0..f1; t = detik sejak f0. adegan(t) -> dict: badan (Badan), lalu opsional B, Bi (alas kolom),
+        skala (skala panjang pakan per kolom), lipit (lipit tepi atap per kolom), pusat (sasaran mendatar (2, R, N),
+        kekakuan), tarik (indeks datar, sasaran (3, k), kekakuan). x0 = bentuk awal (kain
+        sudah tergantung; tanpa uluran). Hasil (F, 3, R, N) float32."""
+        C, r = self.C, self.ring; N, R = r.N, self.R
+        K = self.grid(); nsub = C['sub']; dt = np.float32(1.0 / era.FPS / nsub); Lh0 = K.Lh.copy()
+        s = self.s[:, None]; sd = self.SD
+        wl = np.where((r.wall >= 0) & (np.roll(r.wall, -1) == r.wall), r.wall, -1)
+        tw = np.array([w[3] for w in r.W])
+        tx = np.where(wl >= 0, tw[wl, 0], 0).astype(np.float32); ty = np.where(wl >= 0, tw[wl, 1], 0).astype(np.float32)
+        mmin = (0.18 * Lh0[0] * (wl >= 0)).astype(np.float32); ordm = K.mh * (wl >= 0)
+        ks = r.s[None, :].astype(np.float32)
+        n1 = Riak(self.seed + 11, r.P, 12, (6, 40), (0.1, 0.9), (2.0, 9.0))
+        n2 = Riak(self.seed + 12, r.P, 14, (2, 26), (0.3, 2.2), (1.0, 7.0))
+        Nx, Ny = r.Nn[:, 0].astype(np.float32), r.Nn[:, 1].astype(np.float32)
+        dh = (self.s_hem - self.s)[:, None].astype(np.float32)
+        jatuh = x0 is None
+        x = self.lintas(np.broadcast_to(s - self.U, (R, N))) if jatuh else x0.astype(np.float32).copy()
+        v = np.zeros_like(x); sig = np.broadcast_to(s, (R, N)); kin = sig <= sd
+        out = np.empty((f1 - f0 + 1, 3, R, N), np.float32); out[0] = x
+        cache = {}; nrm = un = None; t0 = time.time(); ka = np.float32(C['udara']); step = 0
+        T = C['T'] + (float(self.delay.max()) if jatuh else 0.0); diam = C['diam']
+        for f in range(1, f1 - f0 + 1):
+            for k in range(nsub):
+                step += 1; t = ((f - 1) + (k + 1) / nsub) / era.FPS
+                if jatuh:
+                    y, vy = self.ulur(t - self.delay)
+                    sig = s - (self.U - y)[None, :]; kin = sig <= sd
+                else:
+                    vy = np.zeros(N)
+                w = np.where(kin, np.float32(0), K.w0)
+                A = adegan(t); B, Bi = A.get('B'), A.get('Bi')
+                if A.get('lipit') is not None:
+                    self.a = A['lipit']
+                if A.get('skala') is not None:
+                    K.Lh = Lh0 * A['skala']
+                if nrm is None or step % 4 == 0:                    # angin: tiupan udara terperangkap di dekat kelim + golakan
+                    nrm = K.normals(x); zz = x[2]
+                    fall = np.maximum(vy, 0)[None, :].astype(np.float32)
+                    late = float(ss(T + 1.0, T - 0.1, t))
+                    un = C['tiup'] * fall * np.exp(-dh / C['tiup_h']) * (0.6 + 0.55 * n1(ks, zz, t))
+                    un = un + C['golak'] * (0.25 + 0.75 * late) * n2(ks, zz, t) * ss(0.0, 2.5, self.ZE - zz)
+                    un = un * float(1 - ss(diam - 0.9, diam - 0.2, t))
+                    un = (un * (Nx * nrm[0] + Ny * nrm[1])).astype(np.float32)
+                vn = (v * nrm).sum(0) - un
+                an = -ka * np.abs(vn) * vn / (1 + ka * np.abs(vn) * dt * 2) * K.imass
+                acc = K.bend_acc(x); acc += an * nrm; acc[2] -= np.float32(9.81)
+                if A.get('pusat') is not None:                      # tarikan mendatar ke dinding baru (denah berubah)
+                    tg, kp = A['pusat']; kp = np.float32(kp)
+                    for a in (0, 1):
+                        acc[a] += kp * (tg[a] - x[a]) - np.float32(1.7) * np.sqrt(kp) * v[a]
+                v += dt * acc
+                late2 = float(ss(T + 0.15, diam, t))                # redaman: dalam (viskositas), udara, pengereman akhir
+                v += np.float32(C['visk']) * (np.roll(v, 1, 2) + np.roll(v, -1, 2) - 2 * v) * K.alive
+                v[:, 1:-1] += np.float32(C['visk']) * (v[:, 2:] + v[:, :-2] - 2 * v[:, 1:-1])
+                v *= np.float32(math.exp(-float(dt) * (C['redam'] + 9.0 * late2)))
+                p = x + v * dt
+                J = int(np.where(kin.any(1))[0].max()) + 1
+                p[:, :J] = np.where(kin[:J], self.lintas(sig[:J], B, Bi), p[:, :J])
+                pe = self.lintas(np.full((1, N), sd), B, Bi)
+                if A.get('tarik') is not None:
+                    idx, tgt, kk = A['tarik']; q = p.reshape(3, -1)
+                    q[:, idx] += (tgt - q[:, idx]) * np.float32(kk)
+                K.vertical(p, w); K.horizontal(p, w)
+                K.shear(p, w, np.float32(1.0 / (C['geser'] * float(dt) ** 2)))
+                # urutan kolom sepanjang dinding dijaga: lipatan tidak saling menembus
+                g = np.roll(p[:2], -1, 2) - p[:2]; g = g[0] * tx + g[1] * ty
+                e = np.where(g < mmin, (mmin - g) * 0.5, 0) * ordm
+                wb = np.roll(w, -1, 1) > 0; ea = e * (w > 0)
+                p[0] += np.roll(e * tx * wb, 1, 1) - ea * tx; p[1] += np.roll(e * ty * wb, 1, 1) - ea * ty
+                # pengikat jarak jauh ke tepi atap: kain tidak melar
+                dd = p - pe; l = np.sqrt((dd * dd).sum(0)); mx = np.maximum(sig - sd, 0) * 1.004 + 0.002
+                c = np.where((l > mx) & (w > 0), mx / (l + 1e-6), 1.0).astype(np.float32)
+                p = np.where(w > 0, pe + dd * c, p)
+                A['badan'].solve(p, x, w, C['gesek'] * (1 + 6 * late2), cache)
+                v = (p - x) / dt; x = p
+            out[f] = x
+            if f % 12 == 0:
+                print(f'[kiswah] {self.nama} frame {f0 + f} ({time.time() - t0:.0f} dtk) v maks {np.abs(v).max():.1f}', flush=True)
+        m = 10                                                       # melebur ke bentuk akhir: diam tanpa lompatan
+        for i in range(m):
+            u = float(ss(0, 1, (i + 1) / m)); j = len(out) - m + i
+            out[j] = out[j] * (1 - u) + out[-1] * u
+        return out, time.time() - t0
+
+
+def selubung(J, x, poly, tambah=0.022, dasar=0.04, sel=0.1):
+    """Fungsi jarak minimum e(dinding, x, z) untuk kain berikutnya: permukaan luar kain J (bentuk diam x) + tambah."""
+    W = dk.walls(poly); a = J.alive; nz = int(math.ceil((J.z_top + 1.0) / sel)); tabs = []
+    X, Y, Z = (x[k][a] for k in range(3)); L_maks = max(w[2] for w in W); nx = int(math.ceil((L_maks + 1.0) / sel)) + 1
+    sd = np.stack([(X - w[0][0]) * w[4][0] + (Y - w[0][1]) * w[4][1] for w in W]); k = sd.argmax(0)
+    T = np.full((4, nx, nz), dasar, np.float32)
+    for i, w in enumerate(W):
+        m = (k == i) & (sd[i] > 0) & (Z < J.z_top - 0.02); al = (X - w[0][0]) * w[3][0] + (Y - w[0][1]) * w[3][1]
+        ix = np.clip(((al[m] + 0.5) / sel).round().astype(int), 0, nx - 1); iz = np.clip((Z[m] / sel).round().astype(int), 0, nz - 1)
+        np.maximum.at(T[i], (ix, iz), (sd[i][m] + tambah).astype(np.float32))
+        for _ in range(2):                                           # pelebaran 1-2 sel lalu diratakan
+            Q = T[i].copy()
+            for dx, dz_ in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                Q = np.maximum(Q, np.roll(T[i], (dx, dz_), (0, 1)) - 0.004)
+            T[i] = Q
+        T[i] = np.maximum(T[i], (T[i] * 2 + np.roll(T[i], 1, 0) + np.roll(T[i], -1, 0) + np.roll(T[i], 1, 1) + np.roll(T[i], -1, 1)) / 6)
+
+    def env(kk, along, z):
+        u = np.clip((along + 0.5) / sel, 0, nx - 1.001); q = np.clip(z / sel, 0, nz - 1.001)
+        i0 = u.astype(np.int32); j0 = q.astype(np.int32); fu = u - i0; fq = q - j0
+        return ((T[kk, i0, j0] * (1 - fu) + T[kk, i0 + 1, j0] * fu) * (1 - fq) +
+                (T[kk, i0, j0 + 1] * (1 - fu) + T[kk, i0 + 1, j0 + 1] * fu) * fq).astype(np.float32)
+    return env
+
+
+def alas_syadzarwan(gap=0.02):
+    """Tinggi permukaan syadzarwan (dinding, jarak keluar) + gap; sisi Hijr (dinding 0) tidak punya."""
+    pr = sorted((max(y, 0.0), z) for y, z in dk.syadzarwan_profil() if z > 0.0) if hasattr(dk, 'syadzarwan_profil') else [(0.0, 0.35), (0.6, 0.35)]
+    ys = np.array([p[0] for p in pr] + [pr[-1][0] + 0.01], np.float32); zs = np.array([p[1] for p in pr] + [0.0], np.float32)
+
+    def base(k, sd):
+        return np.where(k == 0, 0.0, np.interp(sd, ys, zs) + gap).astype(np.float32)
+    return base
+
+
+# --- jadwal dan parameter (waktu sama dengan kotak abu-abu) ---
+T_MERAH, T_MERAH_OUT = (14.7, 16.5), 29.8
+T_HITAM = (27.3, 29.2)
+T_SABUK, T_TIRAI = 29.6, 29.8
+Z_KELIM_M, Z_KELIM_H = 0.42, 0.40             # kelim di atas syadzarwan (0,35 m di dinding)
+Z_SABUK = (8.95, 9.90)                         # sama dengan kotak abu-abu
+_SIM5 = dict(D=0.055, lipit=0.050, lipit_lambda=0.36, susul=0.13, T=1.70, rem=0.32, v0=3.6, longgar=0.02, kerut=0.008,
+             m_kelim=4.0, lentur_h=1900.0, lentur_v=180.0, udara=0.7, tiup=0.35, tiup_h=1.3, golak=1.2, visk=0.02,
+             redam=0.15, diam=2.9, geser=800.0, gesek=0.01, kc_v=0.35, sub=40, kc_h=0.5)
+SIM_MERAH = dict(_SIM5, tiup=0.26, golak=1.0)
+SIM_PINDAH = dict(_SIM5, T=0.9, diam=1.5, tiup=0.0, golak=0.5, redam=0.6)
+SIM_HITAM = dict(_SIM5, D=0.10, atas=0.05, lipit=0.072, lipit_lambda=0.46, susul=0.12, T=1.76, rem=0.34, v0=3.4, m_kelim=7.0, longgar=0.075,
+                 lentur_h=2600.0, lentur_v=240.0, udara=0.28, tiup=0.17, golak=0.7, diam=3.0)
+
+
+def lubang5(ring_poly, keadaan):
+    """Lubang kain merah dan hitam: pintu (merah: takik dari kelim, karena pintu Ibnu Zubair setinggi tanah), Hajar Aswad
+    (takik sudut dari kelim), mizab. s pada Ring denah ring_poly. Kembalikan (lubang, titik kolom wajib per dinding)."""
+    W = dk.walls(ring_poly); r = Ring(ring_poly, 1.0, d_ref=_SIM5['D']); L1 = W[1][2]
+    dn = getattr(dk, 'DOOR_N', dict(u=0.82, w=1.9, z0=1.94, h=3.10, fr=0.20, tinggi=3.60, proud=0.12))
+    xd = L1 - 2.085; hw = dn['w'] / 2 + dn['fr'] + 0.07 + 0.055
+    zt = max(dn['z0'] + dn['tinggi'], dk.DOOR_Z['z0'] + dk.DOOR_Z['h'] + dk.DOOR_Z['fr']) + 0.06
+    zb = -1.0 if keadaan == 'merah' else dn['z0'] - 0.16
+    s1 = r.s_of(1, xd); sa = r.s_c[2]; xm = 0.5 * W[0][2]; sm = r.s_of(0, xm); wa = 0.37
+    out = [dict(name='pintu', s=(s1 - hw, s1 + hw), z=(zb, zt)), dict(name='aswad', s=(sa - wa, sa + wa), z=(-1.0, dk.ASWAD_Z + 0.36)),
+           dict(name='mizab', s=(sm - 0.22, sm + 0.22), z=(12.22, 99.0))]
+    dc = r.s_c[2] - r.s_of(1, L1)                          # setengah busur sudut
+    br = {0: [xm - 0.22, xm + 0.22], 1: [xd - hw, xd + hw, L1 - (wa - dc)], 2: [wa - dc], 3: []}
+    if keadaan == 'merah':                                 # pintu barat Ibnu Zubair (tak pernah tampak dari kamera)
+        xw = 0.14 * W[3][2]; sw = r.s_of(3, xw)
+        out.append(dict(name='pintu_barat', s=(sw - hw, sw + hw), z=(-1.0, zt))); br[3] = [xw - hw, xw + hw]
+    return out, br
+
+
+def jatuh_merah():
+    P = gk.plan('zubair'); hl, br = lubang5(P, 'merah')
+    return Jatuh('merah', P, gk.H_NOW, Z_KELIM_M, (0.085, 0.055, 0.20, 0.27), 0.095, hl, SIM_MERAH, 685, br)
+
+
+def jatuh_hitam():
+    P = gk.plan('now'); hl, br = lubang5(P, 'hitam')
+    return Jatuh('hitam', P, gk.H_NOW, Z_KELIM_H, (0.11, 0.055, 0.075, 0.27), 0.095, hl, SIM_HITAM, 1200, br)
+
+
+def alas_kini(J):
+    """Alas kolom kain merah di denah kini. Dinding NE dan SW memendek 3,1 m di ujung barat laut: kolom di dekat pintu tetap,
+    yang jauh merapat; sebagian besar kelebihan kain dilipat ke dalam (skala panjang pakan), sisanya menjadi lipatan."""
+    P0, P1 = gk.plan('zubair'), gk.plan('now'); W0, W1 = dk.walls(P0), dk.walls(P1); r = J.ring
+    B = r.B.copy(); skala = np.ones(r.N)
+    for i in range(4):
+        m = r.wall == i; L0, L1 = W0[i][2], W1[i][2]; x = r.x[m]
+        if i in (1, 3):
+            u = L0 - x if i == 1 else x                      # jarak dari ujung tenggara yang tidak bergeser
+            q = np.linspace(0, L0, 2001); w = ss(2.9, 6.5, q); I = np.concatenate([[0], np.cumsum((w[1:] + w[:-1]) / 2 * np.diff(q))])
+            kap = (L0 - L1) / I[-1]; un = np.interp(u, q, q - kap * I); x1 = L1 - un if i == 1 else un
+            skala[m] = 1 - 0.78 * kap * ss(2.9, 6.5, u)
+        else:
+            x1 = x * L1 / L0
+        B[m] = np.array(W1[i][0])[None] + np.array(W1[i][3])[None] * x1[:, None]
+    for j in range(r.N):
+        if r.wall[j] < 0:
+            B[j] = P1[-1 - r.wall[j]]
+    return B, skala
+
+
+def _simpan(nama, meta, hitung):
+    """Cache bake: npz + json di BAKE_DIR, kunci sha1 dari meta (parameter + geometri masukan)."""
+    hsh = hashlib.sha1(json.dumps(meta, sort_keys=True).encode()).hexdigest()[:12]
+    os.makedirs(BAKE_DIR, exist_ok=True); fn = os.path.join(BAKE_DIR, f'{nama}_{hsh}.npz')
+    if os.path.exists(fn):
+        print(f'[kiswah] bake {nama} dari cache {os.path.relpath(fn, ROOT)}', flush=True)
+        return dict(np.load(fn)), hsh, None
+    out, dt = hitung()
+    np.savez_compressed(fn, **out)
+    with open(fn[:-4] + '.json', 'w') as fh:
+        json.dump(dict(meta, detik_bake=round(dt, 1)), fh, indent=1, sort_keys=True)
+    print(f'[kiswah] bake {nama} {dt:.0f} dtk -> {os.path.relpath(fn, ROOT)}', flush=True)
+    return out, hsh, dt
+
+
+def _meta(J, **kw):
+    h = hashlib.sha1()
+    for a in (J.s, J.ring.s, J.ring.B, J.ring.Nn, J.a, J.delay, J.alive):
+        h.update(np.ascontiguousarray(np.round(np.asarray(a, float), 6)).tobytes())
+    return dict(versi=VERSI5, sim=J.C, geom=h.hexdigest(), fps=era.FPS, seed=J.seed, **kw)
+
+
+def _bulat(a, q=2048.0):
+    """Bulatkan ke 0,5 mm supaya npz dan .blend mudah dimampatkan (bentuk akhir disimpan penuh)."""
+    return (np.round(np.asarray(a, np.float64) * q) / q).astype(np.float32)
+
+
+def _tak_tampak(r, sisi):
+    """Kolom cincin r di dinding yang tidak pernah menghadap kamera selama kain itu bergerak (>= 0,5 m dari sudut)."""
+    return np.isin(r.wall, sisi) & (np.min(r.cdist(r.s[:, None], r.s_corner[None, :]), axis=1) > 0.5)
+
+
+def _hemat(x, kol, q=64.0):
+    """Bentuk gerak (3, R, N) dengan kolom tak tampak dibulatkan ke 1,6 cm: .blend jauh lebih kecil, gambar sama."""
+    y = np.array(x, np.float32); y[:, :, kol] = np.round(y[:, :, kol] * q) / q
+    return y
+
+
+def merah_bake():
+    """Kain merah: turun di badan Ibnu Zubair (14,7 -> diam 17,6) dan menyusut ke denah kini (18,3 -> 19,5)."""
+    J = jatuh_merah(); f0 = era.frame(T_MERAH[0]); f1 = f0 + int(round(SIM_MERAH['diam'] * era.FPS)); g0 = era.frame(dk.TH) - 1
+    g1 = g0 + int(round(SIM_PINDAH['diam'] * era.FPS))
+    meta = _meta(J, pindah=SIM_PINDAH, frame=[f0, f1, g0, g1], alas=[list(map(float, p)) for p in alas_syadzarwan()(np.array([1, 1, 1]), np.array([0.05, 0.1, 0.3], np.float32)).reshape(1, -1)])
+
+    def hitung():
+        b0 = Badan(gk.plan('zubair'), gk.H_NOW, 0.036)
+        co, d1 = J.run(f0, f1, lambda t: dict(badan=b0))
+        J2 = J; C0 = J.C; J2.C = SIM_PINDAH
+        B1, sk = alas_kini(J); b1 = Badan(gk.plan('now'), gk.H_NOW, 0.036, base=alas_syadzarwan())
+        B0 = J.ring.B; a0 = J.a.copy(); r = J.ring
+        # lipatan di denah kini: dalamnya dihitung supaya panjang kain (sesudah skala) habis terlipat, jarak lipit tetap
+        seg0 = np.linalg.norm(np.roll(r.pos(J.D + a0), -1, 0) - r.pos(J.D + a0), axis=1) * sk * 1.015; seg1 = np.linalg.norm(np.roll(B1, -1, 0) - B1, axis=1)
+        q = np.arange(-6, 7); rs = lambda e: sum(np.roll(e, int(k)) for k in q)       # rasio panjang diratakan +-6 kolom
+        fas = 2 * np.pi * r.s / 0.66 + 3.4 * smooth_noise(r.s, r.P, 1401, 4, 24); jar = np.clip(0.85 + 0.45 * smooth_noise(r.s, r.P, 1402, 5, 30), 0.35, 1.4)
+        lam = 0.66 * rs(seg1) / rs(np.linalg.norm(np.roll(r.B, -1, 0) - r.B, axis=1)).clip(1e-3)
+        am = lam / np.pi * np.sqrt(np.clip(rs(seg0) / rs(seg1).clip(1e-3) - 1, 0.0, 0.5)) * J.wc * jar
+        lip = am * (1 + np.sin(fas)); a1 = np.clip(0.4 * lip, 0.0, 0.035)     # di tepi atap tetap dangkal: tertutup kain hitam
+
+        # lipatan yang sudah ada di badan lama (ofset keluar dan menyamping) dibawa serta, lalu berubah menjadi lipatan baru
+        x0 = co[-1].astype(np.float64); Tt = np.stack([-r.Nn[:, 1], r.Nn[:, 0]], 1)
+        d0 = np.clip((x0[0] - B0[None, :, 0]) * r.Nn[None, :, 0] + (x0[1] - B0[None, :, 1]) * r.Nn[None, :, 1], 0.03, 0.45)
+        g0_ = np.clip((x0[0] - B0[None, :, 0]) * Tt[None, :, 0] + (x0[1] - B0[None, :, 1]) * Tt[None, :, 1], -0.25, 0.25)
+
+        def adegan(t):                                      # tepi atap ditarik ke dinding baru dalam 0,6 dtk, kelim menyusul
+            u = float(ss(0.0, 0.60, t)); ur = ss(0.0, 0.60, t - 0.22 * J.s[:, None] / J.s_hem); um = ss(0.25, 0.95, t)
+            goy = am[None, :] * (1 + np.sin(fas[None, :] + 0.7 * np.sin(0.45 * J.s[:, None] + 0.35 * r.s[None, :])))
+            tg = [((B0[None, :, a] + (B1 - B0)[None, :, a] * ur) + r.Nn[None, :, a] * (d0 * (1 - um) + (0.05 + goy) * um)
+                   + Tt[None, :, a] * g0_ * (1 - um)).astype(np.float32) for a in (0, 1)]
+            return dict(badan=b1, B=B0 + (B1 - B0) * u, Bi=B1, skala=(1 + (sk - 1) * float(ss(0.22, 1.0, t))).astype(np.float32)[None, :], lipit=a0 + (a1 - a0) * u,
+                        pusat=(tg, 90.0 * float(1 - ss(0.85, 1.15, t))))
+        co2, d2 = J2.run(g0, g1, adegan, x0=co[-1]); J2.C = C0; J.a = a0
+        return dict(jatuh=_bulat(co), diam=co[-1], pindah=_bulat(co2), kini=co2[-1]), d1 + d2
+    A, hsh, dt = _simpan('merah', meta, hitung)
+    return J, A, hsh, (f0, g0), dt
+
+
+def hitam_bake(Jm, merah_kini, hsh_merah):
+    J = jatuh_hitam(); f0 = era.frame(T_HITAM[0]); f1 = f0 + int(round(SIM_HITAM['diam'] * era.FPS)); P = gk.plan('now'); r = J.ring
+    ik = _ikatan(J)
+    meta = _meta(J, merah=hsh_merah, frame=[f0, f1], ikat=[round(float(q), 4) for a in ik[1] for q in a])
+
+    def hitung():
+        env = selubung(Jm, merah_kini, P); b = Badan(P, gk.H_NOW, 0.05, env=env, base=alas_syadzarwan())
+        idx, tgt = ik; T0 = SIM_HITAM['T'] + float(J.delay.max())
+
+        def adegan(t):                                      # kelim ditarik ke gelang syadzarwan sesudah mendarat
+            u = float(ss(T0 + 0.05, T0 + 0.7, t))
+            return dict(badan=b, tarik=(idx, tgt, 0.03 * u) if u > 0 else None)
+        co, d = J.run(f0, f1, adegan)
+        return dict(jatuh=_bulat(co), diam=co[-1]), d
+    A, hsh, dt = _simpan('hitam', meta, hitung)
+    return J, A, hsh, f0, dt
+
+
+def _ikatan(J):
+    """Titik kelim yang diikat ke gelang kuningan syadzarwan: (indeks datar, sasaran (3, k))."""
+    r = J.ring; idx, tgt = [], []
+    if hasattr(dk, 'cincin_syadzarwan'):
+        for (c, n) in dk.cincin_syadzarwan():
+            d = np.hypot(r.B[:, 0] + r.Nn[:, 0] * 0.2 - c[0], r.B[:, 1] + r.Nn[:, 1] * 0.2 - c[1]); d[r.wall < 0] = 9
+            j = int(d.argmin())
+            if J.alive[-1, j]:
+                idx.append((J.R - 1) * r.N + j); tgt.append((r.B[j, 0] + r.Nn[j, 0] * 0.125, r.B[j, 1] + r.Nn[j, 1] * 0.125, J.z_hem - 0.015))
+    return np.array(idx, int), np.array(tgt, np.float32).reshape(-1, 3).T
+
+
+# ---------------------------------------------------------------- kain putih terangkat (12,6-13,4)
+
+SIM_ANGKAT = dict(udara=2.4, geser=500.0, visk=0.02, redam=0.8, kc_v=0.95, kc_h=0.6, sub=60, lentur=300.0,
+                  tiup=(2.0, 1.0), lipit=0.060, lipit_lambda=0.50)
+
+
+def angkat_bake(white, A, x_diam, hsh_putih):
+    """Kain putih ditarik ke atap dengan tali di kelim setiap +-1,9 m: kelim melengkung di antara tali, kain di atasnya
+    terkumpul berlipat-lipat, lalu gulungan ditarik lewat tepi atap. Tepi atas naik bersama tembok (12,6 -> 13,6)."""
+    r = white.ring; N, R = r.N, len(white.z); C = SIM_ANGKAT; f0, f1 = era.frame(T_LIFT[0]), era.frame(T_LIFT[1])
+    ut = np.sort(np.concatenate([r.s_of(i, 0.0) + (np.arange(int(round(L / 1.9))) + 0.5) * L / int(round(L / 1.9)) for i, (_, _, L, _, _) in enumerate(r.W)]))
+    kol = np.array([int(np.argmin(r.cdist(r.s, q))) for q in ut])
+    meta = dict(versi=VERSI5, sim=C, putih=hsh_putih, frame=[f0, f1], kol=kol.tolist())
+
+    def hitung():
+        t0 = time.time(); used = A['used']; rest = A['rest_grid'].reshape(R, N, 3).transpose(2, 0, 1)
+        x = rest.astype(np.float32).copy(); q = x.reshape(3, -1); q[:, used] = x_diam.T
+        # titik di dalam lubang tidak ikut
+        Lh = np.linalg.norm(np.roll(rest, -1, 2) - rest, axis=0); Lv = np.linalg.norm(np.diff(rest, axis=1), axis=0)
+        al = used.reshape(R, N); m = np.ones((R, N)); m[-1] = 4.0; m[-2] = 2.0
+        K = Kain(Lh, Lv, al, m, np.where((r.wall >= 0)[None], C['lentur'], 0.0) * np.ones((R, 1)), np.full((R, N), 25.0), C)
+        bd = Badan(gk.plan('zubair'), 99.0, 0.045); kol_dyn = np.isin(r.wall, (1, 2, 3))       # sisi NW berada di dalam bangunan baru
+        dt = np.float32(1.0 / era.FPS / C['sub']); v = np.zeros_like(x); out = [x.copy()]; step = 0; nrm = None; cache = {}
+        rng = np.random.default_rng(684); tunda = rng.uniform(0.0, 0.07, len(kol)); dtali = rng.uniform(0.10, 0.17, len(kol))
+        rn = Riak(684, r.P, 12, (4, 30), (0.3, 2.0), (3.0, 12.0)); s = r.s[None, :].astype(np.float32)
+        zk0 = x[2, -1, kol].copy(); xy0 = x[:2, 0].copy(); dur = T_LIFT[1] - T_LIFT[0]
+        Nx, Ny = r.Nn[:, 0].astype(np.float32), r.Nn[:, 1].astype(np.float32)
+        # lipatan tegak yang lebih rapat dari kisi simulasi: tumbuh saat kelim ditarik, terdalam di kelim dan di dekat tali
+        fas = 2 * np.pi * r.s / C['lipit_lambda'] + 2.4 * smooth_noise(r.s, r.P, 685, 5, 26); br = np.linspace(0, 1, R)[:, None]
+        dekat = np.exp(-(np.min(r.cdist(r.s[:, None], ut[None, :]), axis=1) / 0.45) ** 2)
+        lipl = np.clip(0.55 + 0.5 * smooth_noise(r.s, r.P, 686, 5, 20), 0.1, 1.3)[None, :] * (0.30 + 0.45 * br + 0.45 * br * dekat[None, :])
+        lipl = lipl * (1 + np.sin(fas[None, :] + 0.9 * np.sin(4.0 * br + 0.6 * r.s[None, :]))) * C['lipit'] * ss(0.0, 0.06, br)
+        for f in range(1, f1 - f0 + 1):
+            for k in range(C['sub']):
+                step += 1; t = ((f - 1) + (k + 1) / C['sub']) / era.FPS
+                zt = W_TOP + (gk.H_NOW - gk.H_QURAISY) * float(ss(0.0, 1.0, t))
+                w = K.w0.copy(); w[0] = 0; w[-1, kol] = 0
+                if nrm is None or step % 4 == 0:
+                    nrm = K.normals(x); un = (C['tiup'][0] * rn(s, x[2], t) + C['tiup'][1]) * (Nx * nrm[0] + Ny * nrm[1])
+                vn = (v * nrm).sum(0) - un; ka = np.float32(C['udara'])
+                acc = K.bend_acc(x) - (ka * np.abs(vn) * vn / (1 + 2 * ka * np.abs(vn) * dt)) * nrm; acc[2] -= np.float32(9.81)
+                v += dt * acc; v += np.float32(C['visk']) * (np.roll(v, 1, 2) + np.roll(v, -1, 2) - 2 * v)
+                v *= np.float32(math.exp(-float(dt) * C['redam'])); p = x + v * dt
+                p[:2, 0] = xy0; p[2, 0] = zt
+                u = np.clip((t - tunda) / (dur - 0.16 - tunda), 0, 1); g = 0.35 * u + 0.65 * u * u        # tali: menyentak lalu makin cepat
+                zk = zk0 + (zt - 0.10 - zk0) * g; dk_ = 0.06 + (dtali - 0.06) * np.minimum(1, u * 3)
+                p[0, -1, kol] = r.B[kol, 0] + r.Nn[kol, 0] * dk_; p[1, -1, kol] = r.B[kol, 1] + r.Nn[kol, 1] * dk_; p[2, -1, kol] = zk
+                K.vertical(p, w); K.horizontal(p, w); K.shear(p, w, np.float32(1.0 / (C['geser'] * float(dt) ** 2)))
+                wc = np.where(kol_dyn[None, :], w, 0)
+                bd.solve(p, x, wc, 0.0, cache)
+                p[2] = np.where((w > 0) & (p[2] > zt + 0.05), zt + 0.05, p[2])
+                v = (p - x) / dt; x = p
+            # gulungan ditarik lewat tepi atap ke balik tembok (0,25 dtk terakhir)
+            y = x.copy(); tf = f / era.FPS; q1 = float(ss(dur - 0.27, dur - 0.03, tf)); q2 = float(ss(dur - 0.22, dur - 0.01, tf))
+            for a in (0, 1):
+                y[a] = y[a] + r.Nn[:, a] * lipl * float(ss(0.02, 0.36, tf))
+            if q1 > 0:
+                top = zt + 0.05; y[2] = x[2] + (top - x[2]) * q1 * 0.96
+                dek = ss(0.32, 0.05, top - y[2])                  # hanya kain yang sudah di atas tepi yang masuk
+                for a in (0, 1):
+                    y[a] = y[a] - r.Nn[:, a] * (0.55 * q2 * dek)
+                y[2] -= 0.35 * dek * float(ss(0.75, 1.0, q2))
+            out.append(y)
+        o = np.stack(out).reshape(len(out), 3, -1)[:, :, used].transpose(0, 2, 1)
+        return dict(co=_bulat(o)), time.time() - t0
+    B, hsh, dt = _simpan('angkat', meta, hitung)
+    return B['co'], f0, dt
+
+
+# ================================================================ bahan, sabuk, tirai, objek (tahap 5)
+
+def _lingk(t):
+    """Fungsi kecil di atas perangkai node detail/materials.py: garis halus, bidang halus."""
+    garis = lambda d, w: t.ss(t.m('ABSOLUTE', d), w, w * 0.55)
+    isi = lambda d, w=0.004: t.ss(d, w, -w)                        # 1 di dalam (d < 0)
+    pecah = lambda a, p, o=0.0: t.mul(t.m('SUBTRACT', t.m('FRACT', t.add(t.m('DIVIDE', a, p), 0.5 + o)), 0.5), p)   # sel berpusat 0
+    maks = lambda a, b: t.m('MAXIMUM', a, b)
+    mins = lambda a, b: t.m('MINIMUM', a, b)
+    ab = lambda a: t.m('ABSOLUTE', a)
+    return garis, isi, pecah, maks, mins, ab
+
+
+def _bintang8(t, x, y):
+    """Jarak bintang delapan (dua persegi bersilang): 0 di pusat, r di tepi."""
+    _, _, _, maks, mins, ab = _lingk(t)
+    ax, ay = ab(x), ab(y)
+    return mins(maks(ax, ay), t.mul(t.add(ax, ay), 0.70711))
+
+
+def _bahan5(nama, dasar, build):
+    """Bahan lokal kiswah_* dengan perangkai node bahan final; mode kotak abu-abu memakai palet polos."""
+    import lib.mats
+    if lib.mats.MODE != 'final':
+        return M(dasar)
+    m = bpy.data.materials.get('kiswah_' + nama)
+    if m:
+        return m
+    from detail import materials as dm
+    m = bpy.data.materials.new('kiswah_' + nama); m.use_nodes = True
+    build(dm._T(m), dm)
+    m.diffuse_color = (*dm.pal(dasar), 1)
+    return m
+
+
+def _kerut_halus(t, u, v, dse, dte, kuat=1.0):
+    """Relief yang lebih halus dari kisi simulasi (meter): kerut tegak, kampuh panel dengan jahitan yang mengerut, pita kelim."""
+    c1 = t.noise(t.comb(t.mul(u, 6.5), t.mul(v, 0.50), 1.7), 1.0, detail=2.0, rough=0.5).outputs[0]
+    c2 = t.noise(t.comb(t.add(t.mul(u, 15.0), t.mul(v, 0.9)), t.mul(v, 1.3), 6.1), 1.0, detail=2.0, rough=0.5).outputs[0]
+    md = t.ss(t.noise(t.comb(t.mul(u, 0.55), t.mul(v, 0.35), 9.0), 1.0, detail=1.0).outputs[0], 0.35, 0.68)
+    h = t.add(t.mul(t.mul(c1, t.mad(md, 0.6, 0.4)), 0.020 * kuat), t.mul(c2, 0.006 * kuat))
+    pk = t.noise(t.comb(t.mul(u, 3.0), t.mul(v, 8.0), 3.0), 1.0, detail=1.0).outputs[0]
+    h = t.add(h, t.mul(t.mul(t.ss(dse, 0.10, 0.012), t.m('SUBTRACT', pk, 0.5)), 0.010), t.mul(t.ss(dse, 0.013, 0.004), -0.0035),
+              t.mul(t.ss(dse, 0.030, 0.022), 0.0012))
+    kel = t.ss(dte, 0.105, 0.096)                                   # pita kelim: kain rangkap, jahitan di tepinya
+    return t.add(h, t.mul(kel, 0.0022), t.mul(t.ss(t.m('ABSOLUTE', t.m('SUBTRACT', dte, 0.100)), 0.007, 0.002), -0.0022)), kel
+
+
+def _atr(t):
+    a = t.node('ShaderNodeAttribute', attribute_type='GEOMETRY', attribute_name='kis').outputs['Vector']
+    return t.sep(a)
+
+
+def mat_merah():
+    """Brokat sutra merah: kisi belah ketupat dengan bunga empat kelopak, hanya beda kilau; kampuh panel, kerut, kelim."""
+    def build(t, dm):
+        garis, isi, pecah, maks, mins, ab = _lingk(t)
+        h0, sl, cuv = dm._weave(t, 0.0025, 0.00012); u, v, _ = t.sep(cuv); dse, dte, ac = _atr(t)
+        h, kel = _kerut_halus(t, u, v, dse, dte)
+        x, y = pecah(u, 0.30), pecah(v, 0.44)
+        dl = t.add(t.m('DIVIDE', ab(x), 0.30), t.m('DIVIDE', ab(y), 0.44))
+        lat = garis(t.m('SUBTRACT', dl, 0.5), 0.035)
+        bunga = isi(t.m('SUBTRACT', t.mul(t.add(t.m('SQRT', ab(x)), t.m('SQRT', ab(y))), 1.0), 0.30), 0.012)
+        pat = t.mul(maks(lat, bunga), t.mad(kel, -1.0, 1.0))
+        c = t.cmul(dm.pal('kiswah_red'), t.mul(t.mad(sl, 0.12, 0.94), t.mad(ac, 0.16, 0.92)))
+        c = t.cmul(c, t.add(1.0, t.mul(pat, 0.10), t.mul(kel, -0.18)))
+        t.out(c, t.mixf(pat, 0.66, 0.46), t.bump(t.add(h0, h, t.mul(pat, 0.0006)), 1.0), spec=0.36, sheen=0.28,
+              sheen_r=t.mixf(pat, 0.42, 0.30), sheen_tint=t.tint(c, 0.9))
+    return _bahan5('brokat_merah', 'kiswah_red', build)
+
+
+def mat_hitam():
+    """Sutra hitam berat: pita zigzag menerus tenun senada (jacquard geometris, hanya beda kilau), kampuh panel
+    tiap +-1 m, kerut halus, pita kelim. Dasar tidak hitam mutlak supaya lipatan terbaca dari pantulan langit."""
+    def build(t, dm):
+        garis, isi, pecah, maks, mins, ab = _lingk(t)
+        h0, sl, cuv = dm._weave(t, 0.002, 0.0001); u, v, _ = t.sep(cuv); dse, dte, ac = _atr(t)
+        h, kel = _kerut_halus(t, u, v, dse, dte)
+        zz = t.mul(ab(pecah(u, 0.32)), 0.9)                          # zigzag: naik-turun 14 cm per 32 cm
+        w = pecah(t.add(v, zz), 0.40)
+        pita = isi(t.m('SUBTRACT', ab(w), 0.085), 0.006); tepi = garis(t.m('SUBTRACT', ab(w), 0.125), 0.010)
+        pat = t.mul(t.mul(maks(pita, tepi), t.mad(kel, -1.0, 1.0)), t.near(50.0, 120.0))     # garis menerus, tanpa motif lepas
+        c = t.cmul((0.0066, 0.0060, 0.0060), t.mul(t.mad(sl, 0.25, 0.88), t.mad(ac, 0.22, 0.89)))
+        b = t.out(c, t.mixf(pat, t.mad(sl, 0.06, 0.44), 0.385), t.bump(t.add(h0, h, t.mul(pat, 0.0004)), 1.0), spec=0.40, sheen=0.045,
+                  sheen_r=0.35, sheen_tint=(1.0, 0.88, 0.78))
+        b.inputs['Specular Tint'].default_value = (1.0, 0.84, 0.70, 1.0)         # pantulan langit senja tidak membuat hitam jadi biru
+    return _bahan5('sutra_hitam', 'kiswah_black', build)
+
+
+def _benang_emas(t, dm, g, h, u, v, dasar, kilat=1.0):
+    """Campuran benang emas (logam) di atas dasar sutra; g = tutupan emas 0-1, h = tinggi sulaman (m)."""
+    n = t.noise(t.comb(t.mul(u, 9.0), t.mul(v, 9.0), 2.0), 1.0, detail=3, rough=0.6).outputs[0]
+    ulir = t.mul(t.m('SINE', t.mul(t.add(u, v), dm.TAU / 0.007)), t.near(4.0, 12.0))      # arah jahitan, hanya dari dekat
+    emas = t.cmul((0.74, 0.47, 0.155), t.mad(n, 0.30, 0.84))
+    c = t.mix(g, dasar, emas)
+    hh = t.add(t.mul(h, 1.0), t.mul(t.mul(n, g), 0.0016), t.mul(t.mul(ulir, g), 0.0002))
+    b = t.out(c, t.mixf(g, 0.5, t.mad(n, 0.14, 0.33)), t.bump(hh, 1.0), metal=g, spec=0.5)
+    return b
+
+
+def mat_sabuk():
+    """Hizam: sutra hitam bersulam emas timbul, ornamen MURNI geometris dan simetris (bintang delapan, cincin, belah
+    ketupat, kisi miring, rantai ketupat di tepi). UV: U = nomor sel ornamen (bulat per dinding), V = meter dari tepi bawah."""
+    H = Z_SABUK[1] - Z_SABUK[0]; S = 0.92
+
+    def build(t, dm):
+        garis, isi, pecah, maks, mins, ab = _lingk(t)
+        uv = t.node('ShaderNodeUVMap').outputs['UV']; U, V, _ = t.sep(uv)
+        u = t.mul(U, S); x = pecah(u, S); y = t.m('SUBTRACT', V, H / 2); ay = ab(y)
+        rel = t.add(garis(t.m('SUBTRACT', ay, 0.452), 0.020), garis(t.m('SUBTRACT', ay, 0.338), 0.013), garis(t.m('SUBTRACT', ay, 0.312), 0.005))
+        rantai = t.add(t.m('DIVIDE', ab(pecah(u, S / 8)), 0.046), t.m('DIVIDE', ab(t.m('SUBTRACT', ay, 0.394)), 0.040))   # rantai ketupat
+        tp = t.add(garis(t.m('SUBTRACT', rantai, 0.92), 0.16), isi(t.m('SUBTRACT', rantai, 0.42), 0.08))
+        tengah = isi(t.m('SUBTRACT', ay, 0.305), 0.003)
+        st = _bintang8(t, x, y); r = t.v('LENGTH', t.comb(x, y, 0.0)); luar = isi(t.m('SUBTRACT', 0.262, st), 0.004)     # 1 di luar bintang
+        s2 = _bintang8(t, t.mul(t.add(x, y), 0.70711), t.mul(t.m('SUBTRACT', x, y), 0.70711))
+        g1 = t.add(garis(t.m('SUBTRACT', st, 0.248), 0.016), garis(t.m('SUBTRACT', st, 0.212), 0.007), garis(t.m('SUBTRACT', r, 0.172), 0.010),
+                   isi(t.m('SUBTRACT', s2, 0.118), 0.004))
+        g1 = t.mul(g1, isi(t.m('SUBTRACT', 0.050, r), 0.004)); g1 = t.add(g1, isi(t.m('SUBTRACT', r, 0.030), 0.004))
+        xe = t.m('SUBTRACT', S / 2, ab(x)); lz = t.add(t.m('DIVIDE', xe, 0.135), t.m('DIVIDE', ay, 0.285))        # belah ketupat di antara bintang
+        g2 = t.add(garis(t.m('SUBTRACT', lz, 1.0), 0.085), garis(t.m('SUBTRACT', lz, 0.74), 0.035), isi(t.m('SUBTRACT', lz, 0.46), 0.04))
+        di = isi(t.m('SUBTRACT', lz, 1.08), 0.03)
+        ks = t.add(garis(pecah(t.add(x, y), 0.066), 0.0075), garis(pecah(t.m('SUBTRACT', x, y), 0.066), 0.0075))  # kisi miring pengisi
+        ks = t.mul(t.mul(t.m('MINIMUM', ks, 1.0), luar), t.mad(di, -1.0, 1.0))
+        bid = t.mul(t.add(g1, g2, t.mul(ks, 0.85)), tengah)
+        g = t.m('MINIMUM', t.add(rel, tp, bid), 1.0)
+        h = t.add(t.mul(rel, 0.0085), t.mul(tp, 0.0060), t.mul(t.mul(t.add(g1, g2), tengah), 0.0080), t.mul(t.mul(ks, tengah), 0.0030))
+        _benang_emas(t, dm, g, h, u, V, (0.0075, 0.0070, 0.0072))
+    return _bahan5('sabuk', 'gold', build)
+
+
+TIRAI = dict(w=2.6, z=(1.6, 6.0))              # ukuran dan letak tirai pintu = kotak abu-abu
+
+
+def mat_tirai():
+    """Tirai pintu: sutra hitam dan merah tua bersulam emas: bingkai rantai bintang, bidang atas tiga bintang, medali besar,
+    bidang bawah kisi ketupat, belahan tengah di bagian bawah. UV dalam meter: U dari tengah, V dari tepi bawah."""
+    H = TIRAI['z'][1] - TIRAI['z'][0]; W2 = TIRAI['w'] / 2
+
+    def build(t, dm):
+        garis, isi, pecah, maks, mins, ab = _lingk(t)
+        uv = t.node('ShaderNodeUVMap').outputs['UV']; u, v, _ = t.sep(uv); u = t.m('SUBTRACT', u, 10.0)
+        tepi = mins(t.m('SUBTRACT', W2, ab(u)), mins(v, t.m('SUBTRACT', H, v)))                  # jarak ke tepi tirai
+        rel = t.add(garis(t.m('SUBTRACT', tepi, 0.030), 0.024), garis(t.m('SUBTRACT', tepi, 0.300), 0.014), garis(t.m('SUBTRACT', tepi, 0.330), 0.005))
+        # bingkai: bintang berantai, sel 0,2444 m tegak dan 0,26 m mendatar
+        bing = isi(t.m('SUBTRACT', ab(t.m('SUBTRACT', tepi, 0.165)), 0.118), 0.003)
+        sisi = t.m('GREATER_THAN', t.m('SUBTRACT', ab(u), W2 - 0.29), 0.0)
+        by = t.mixf(sisi, t.m('SUBTRACT', ab(t.m('SUBTRACT', v, H / 2)), H / 2 - 0.165), pecah(v, H / 18, 0.0)); bx = t.mixf(sisi, pecah(u, 0.26), t.m('SUBTRACT', ab(u), W2 - 0.165))
+        sb = _bintang8(t, bx, by); rb = t.v('LENGTH', t.comb(bx, by, 0.0))
+        gb = t.mul(t.add(garis(t.m('SUBTRACT', sb, 0.084), 0.011), isi(t.m('SUBTRACT', sb, 0.050), 0.004)), t.add(isi(t.m('SUBTRACT', 0.022, rb), 0.003), 0.0))
+        gb = t.mul(gb, bing)
+        dal = isi(t.m('SUBTRACT', 0.345, tepi), 0.003)                                            # bidang dalam
+        yt = t.m('SUBTRACT', v, H - 0.72); yb = t.m('SUBTRACT', v, 1.02)
+        pg = t.add(garis(yt, 0.016), garis(t.add(yt, 0.030), 0.005), garis(yb, 0.016), garis(t.add(yb, -0.030), 0.005))
+        atas = isi(t.mul(yt, -1.0), 0.003); bawah = isi(yb, 0.003); tgh = t.mul(isi(yt, 0.003), isi(t.mul(yb, -1.0), 0.003))
+        # bidang atas: tiga bintang
+        xa = pecah(u, 0.62); ya = t.m('SUBTRACT', v, H - 0.53); sa = _bintang8(t, xa, ya)
+        ga = t.mul(t.add(garis(t.m('SUBTRACT', sa, 0.135), 0.012), garis(t.m('SUBTRACT', sa, 0.104), 0.005), isi(t.m('SUBTRACT', sa, 0.070), 0.004)), atas)
+        # medali
+        cy = (1.02 + H - 0.72) / 2; ym = t.m('SUBTRACT', v, cy); sm = _bintang8(t, u, ym); rm = t.v('LENGTH', t.comb(u, ym, 0.0))
+        s2 = _bintang8(t, t.mul(t.add(u, ym), 0.70711), t.mul(t.m('SUBTRACT', u, ym), 0.70711))
+        gm = t.add(garis(t.m('SUBTRACT', sm, 0.700), 0.026), garis(t.m('SUBTRACT', sm, 0.640), 0.008), garis(t.m('SUBTRACT', rm, 0.560), 0.018),
+                   garis(t.m('SUBTRACT', s2, 0.400), 0.018), garis(t.m('SUBTRACT', s2, 0.355), 0.007), garis(t.m('SUBTRACT', rm, 0.270), 0.013), isi(t.m('SUBTRACT', sm, 0.170), 0.005))
+        gm = t.mul(gm, isi(t.m('SUBTRACT', 0.060, rm), 0.004))
+        dm_ = isi(t.m('SUBTRACT', sm, 0.71), 0.004)
+        ks = t.m('MINIMUM', t.add(garis(pecah(t.add(u, v), 0.094), 0.0085), garis(pecah(t.m('SUBTRACT', u, v), 0.094), 0.0085)), 1.0)
+        ttk = isi(t.m('SUBTRACT', t.add(ab(pecah(t.add(u, v), 0.094, 0.5)), ab(pecah(t.m('SUBTRACT', u, v), 0.094, 0.5))), 0.018), 0.004)
+        kt = t.mul(t.mul(t.add(ks, ttk), tgh), t.mad(dm_, -1.0, 1.0))
+        # bidang bawah: ketupat bersusun, dengan belahan di tengah
+        lz = t.add(t.m('DIVIDE', ab(pecah(u, 0.32, 0.5)), 0.16), t.m('DIVIDE', ab(pecah(v, 0.34, 0.0)), 0.17))
+        gw = t.mul(t.add(garis(t.m('SUBTRACT', lz, 0.92), 0.085), isi(t.m('SUBTRACT', lz, 0.50), 0.03)), bawah)
+        g = t.m('MINIMUM', t.add(rel, gb, t.mul(t.add(pg, ga, t.mul(t.add(gm, 0.0), tgh), t.mul(kt, 0.9), gw), dal)), 1.0)
+        belah = t.mul(garis(u, 0.010), isi(t.m('SUBTRACT', v, 1.02), 0.01))
+        g = t.mul(g, t.mad(belah, -1.0, 1.0))
+        h = t.add(t.mul(rel, 0.010), t.mul(gb, 0.007), t.mul(t.mul(t.add(pg, ga, t.mul(gm, tgh), gw), dal), 0.009), t.mul(t.mul(kt, dal), 0.004), t.mul(belah, -0.012))
+        merah = t.mul(t.mul(dm_, tgh), dal)
+        dasar = t.mix(maks(merah, t.mul(bing, 0.0)), (0.0075, 0.0070, 0.0072), (0.105, 0.0040, 0.0035))
+        _benang_emas(t, dm, g, h, u, v, dasar)
+    return _bahan5('tirai', 'gold', build)
+
+
+def _bentuk(ob, urut, akhir):
+    """Shape key dari daftar (frame, bentuk (V, 3)); bentuk bernilai sama berurutan = ditahan. 'akhir' = Basis (diam).
+    Setiap kunci linear 0-1-0 terhadap kejadian tetangga; sesudah kejadian terakhir semua kunci 0 (Basis)."""
+    me = ob.data; ob.shape_key_add(name='Basis')
+    ids = [id(x) for _, x in urut]; kb = {}
+    for k, (f, x) in enumerate(urut):
+        if x is akhir:
+            continue
+        if ids[k] not in kb:
+            b = ob.shape_key_add(name=f'f{f:04d}', from_mix=False); b.data.foreach_set('co', np.ascontiguousarray(x, np.float32).ravel()); kb[ids[k]] = b
+        b = kb[ids[k]]
+        ev = ([(urut[k - 1][0], 0.0)] if k > 0 and ids[k - 1] != ids[k] else []) + [(f, 1.0)] + ([(urut[k + 1][0], 0.0)] if k + 1 < len(urut) and ids[k + 1] != ids[k] else [])
+        for ff, val in ev:
+            b.value = val; b.keyframe_insert('value', frame=ff)
+    ad = me.shape_keys.animation_data
+    if ad and ad.action:
+        for fc in era._fcurves(ad.action):
+            for kp in fc.keyframe_points:
+                kp.interpolation = 'LINEAR'
+    return len(kb)
+
+
+def kain_objek(J, nama, mat, urut, akhir, coll, halus=1, tebal=0.010):
+    """Objek kain dari kisi Jatuh: urut = [(frame, (3, R, N))], akhir = bentuk diam."""
+    r = J.ring; N, R = r.N, J.R; F = J.face_mask(); al = J.alive.ravel(); idx = -np.ones(R * N, int); idx[al] = np.arange(al.sum())
+    rr, cc = np.nonzero(F); i = lambda a, b: idx[a * N + b % N]
+    Q = np.stack([i(rr, cc), i(rr, cc + 1), i(rr + 1, cc + 1), i(rr + 1, cc)], -1)
+    amb = lambda x: x.reshape(3, -1)[:, al].T
+    me = _mesh(nama, amb(akhir), Q)
+    s_ext = np.concatenate([r.s, [r.P]]); cf = np.stack([cc, cc + 1, cc + 1, cc], -1); rf = np.stack([rr, rr, rr + 1, rr + 1], -1)
+    _uv(me, 'UVMap', s_ext[cf], (J.s_hem - J.s)[rf])                     # meter: U keliling, V dari kelim (ikut kain)
+    s2 = np.broadcast_to(r.s[None, :], (R, N)); z2 = np.broadcast_to(J.zf[:, None], (R, N)); dh = (J.s_hem - J.s)[:, None]
+    tepi = np.minimum(np.broadcast_to(dh, (R, N)), np.maximum(J.hole_dist(s2, z2), 0.0))
+    pid = np.searchsorted(np.sort(J.seams), r.s - 1e-6); ac = np.random.default_rng(J.seed).uniform(0, 1, len(J.seams) + 1)[pid]
+    kis = np.stack([np.broadcast_to(J.dseam[None, :], (R, N)), tepi, np.broadcast_to(ac[None, :], (R, N))], -1).reshape(-1, 3)[al]
+    at = me.attributes.new('kis', 'FLOAT_VECTOR', 'POINT'); at.data.foreach_set('vector', kis.astype(np.float32).ravel())
+    me.materials.append(mat)
+    ob = bpy.data.objects.new(nama, me); coll.objects.link(ob)
+    memo = {}
+    ur = []
+    for f, x in urut:
+        if x is akhir:
+            ur.append((f, akhir)); continue
+        if id(x) not in memo:
+            memo[id(x)] = amb(x)
+        ur.append((f, memo[id(x)]))
+    n = _bentuk(ob, ur, akhir)
+    return ob, n
+
+
+def _haluskan(ob, halus=1, tebal=0.010):
+    """Pengubah akhir: subdivisi halus, lalu bibir tebal di tepi bebas (kelim, lubang) saja."""
+    if halus:
+        sb = ob.modifiers.new('halus', 'SUBSURF'); sb.levels = 0; sb.render_levels = halus; sb.boundary_smooth = 'PRESERVE_CORNERS'
+    so = ob.modifiers.new('tebal', 'SOLIDIFY'); so.thickness = tebal; so.offset = -1.0; so.use_rim = True; so.use_rim_only = True; so.use_even_offset = False
+
+
+# --- angin pada kain yang sudah diam ---
+
+ANGIN = ((29.3, 0.0), (30.4, 0.034), (33.0, 0.034), (37.0, 0.006), (58.5, 0.006), (60.3, 0.034), (62.5, 0.034), (66.0, 0.0))
+
+
+def angin5(ob, bobot, coll):
+    """Displace ke luar (0-3,4 cm) dengan awan yang mengalir +-0,7 m/dtk menyusuri dinding; bobot per verteks. Dipakai sama
+    oleh kain hitam, sabuk, dan tirai, jadi ketiganya bergerak bersama."""
+    vg = ob.vertex_groups.new(name='angin'); q = np.round(bobot * 40) / 40
+    for val in np.unique(q):
+        if val > 0:
+            vg.add([int(i) for i in np.where(q == val)[0]], float(val), 'REPLACE')
+    tx = bpy.data.textures.get('kiswah_angin5')
+    if tx is None:
+        tx = bpy.data.textures.new('kiswah_angin5', 'CLOUDS'); tx.noise_scale = 1.5; tx.noise_depth = 1
+        emp = bpy.data.objects.new('kiswah_angin5', None); coll.objects.link(emp); emp.hide_render = True; emp.hide_viewport = True
+        for t in (29.0, 80.0):
+            x = 0.7 * (t - 29.0); emp.location = (0.62 * x, -0.78 * x, 0.10 * x); emp.keyframe_insert('location', frame=era.frame(t))
+        for fc in era._fcurves(emp.animation_data.action):
+            for kp in fc.keyframe_points:
+                kp.interpolation = 'LINEAR'
+    md = ob.modifiers.new('angin', 'DISPLACE'); md.texture = tx; md.texture_coords = 'OBJECT'; md.texture_coords_object = bpy.data.objects['kiswah_angin5']
+    md.vertex_group = 'angin'; md.mid_level = 0.0; md.direction = 'NORMAL'
+    for t, a in ANGIN:
+        md.strength = a; md.keyframe_insert('strength', frame=era.frame(t))
+
+
+def bobot_angin(J, s, z, xt):
+    """Bobot angin kain hitam di (s keliling, z): 0 di tepi atap, penuh di bawah, kecil di sabuk, kelim terikat, dan 0 di
+    bawah tirai pintu (xt = s tengah pintu)."""
+    r = J.ring; dc = np.min(r.cdist(np.asarray(s)[..., None], r.s_corner), axis=-1)
+    w = ss(J.ZE - 0.3, 6.0, z) * (0.35 + 0.65 * ss(0.05, 1.2, dc))
+    w = w * (1 - 0.6 * np.exp(-((z - 9.42) / 0.75) ** 2))
+    w = w * (1 - 0.92 * ss(J.z_hem + 0.9, J.z_hem, z))
+    d = np.maximum(r.cdist(s, xt) - 1.36, np.maximum(1.5 - z, z - 6.1)); return w * ss(0.0, 0.7, d)
+
+
+# --- sabuk dan tirai: digulung turun ---
+
+def gulung(muka, H, h, R0, Nn):
+    """Kain yang sebagian masih tergulung. muka = (3, K, N) bentuk terbentang (baris = jarak merata 0..H dari tepi atas),
+    h (N,) = panjang yang sudah terbentang, R0 (N,) = jari-jari gulungan, Nn (N, 2) = arah keluar."""
+    _, K, N = muka.shape; sg = np.linspace(0, H, K)[:, None]; j = np.clip(h / H * (K - 1), 0, K - 1 - 1e-6); j0 = j.astype(int); fr = j - j0
+    c = np.arange(N); depan = muka[:, j0, c] * (1 - fr) + muka[:, j0 + 1, c] * fr
+    sisa = np.maximum(sg - h[None, :], 0.0); R = R0[None, :] * np.sqrt(np.clip((H - h) / H, 0.02, 1))[...]
+    ph = sisa / np.maximum(R, 1e-4); Rp = R * np.clip(1 - 0.035 * ph, 0.25, 1)
+    dk_ = R - Rp * np.cos(ph); up = -Rp * np.sin(ph)
+    rol = np.stack([depan[0] + Nn[:, 0] * dk_, depan[1] + Nn[:, 1] * dk_, depan[2] + up])
+    return np.where(sg <= h[None, :], muka, rol).astype(np.float32)
+
+
+def _normal_luar(x):
+    """Normal keluar kisi (3, K, N) melingkar."""
+    du = np.roll(x, -1, 2) - np.roll(x, 1, 2); dv = np.gradient(x, axis=1)
+    n = np.stack([du[1] * dv[2] - du[2] * dv[1], du[2] * dv[0] - du[0] * dv[2], du[0] * dv[1] - du[1] * dv[0]])
+    return n / (np.sqrt((n * n).sum(0)) + 1e-9)
+
+
+def _baris(J, x, z):
+    """Permukaan kain J (3, R, N) disampel di tinggi kain z (K,) -> (3, K, N)."""
+    sq = J.s_of_z(np.asarray(z)); j = np.interp(sq, J.s, np.arange(J.R)); j0 = np.minimum(j.astype(int), J.R - 2); f = (j - j0)[None, :, None]
+    return x[:, j0] * (1 - f) + x[:, j0 + 1] * f
+
+
+def sabuk(J, co, f0, akhir, coll):
+    """Hizam di 8,95-9,90 m: jalur sulaman yang mengikuti permukaan kain hitam, digulung turun mulai dtk 29,6 dari sudut
+    Hajar Aswad ke dua arah."""
+    r = J.ring; K = 26; H = Z_SABUK[1] - Z_SABUK[0]; z = np.linspace(Z_SABUK[1], Z_SABUK[0], K)
+    ds_ = r.cdist(r.s, r.s_c[2]); mulai = 0.42 * ds_ / (r.P / 2); fa = era.frame(T_SABUK)
+
+    def muka(x, ang=0.018):
+        b = _baris(J, x, z); n = _normal_luar(b); n[2] *= 0.3; b = b + n * ang
+        return b
+    final = muka(akhir); urut = []; fb = fa + int(math.ceil((0.42 + 0.50) * era.FPS))
+    for f in range(fa - 1, fb):
+        t = (f - fa) / era.FPS - mulai; m = muka(co[min(f - f0, len(co) - 1)]); u = np.clip(t / 0.46, 0, 1); h = H * u * u * (1.9 - 0.9 * u)
+        R0 = 0.058 * ss(-0.02, 0.09, t); m = m - np.stack([r.Nn[:, 0], r.Nn[:, 1], 0 * r.s])[:, None, :] * 0.05 * (1 - ss(0.0, 0.05, t))   # sebelum mulai: di balik kain
+        urut.append((f, _bulat(gulung(m, H, h, R0, r.Nn))))
+    urut.append((fb, final))
+    N = r.N; rr, cc = np.divmod(np.arange((K - 1) * N), N); i = lambda a, b: a * N + b % N
+    Q = np.stack([i(rr, cc), i(rr, cc + 1), i(rr + 1, cc + 1), i(rr + 1, cc)], -1); me = _mesh('sabuk_emas', final.reshape(3, -1).T, Q)
+    # U = nomor sel ornamen: bulat per dinding, sel terpotong tepat di sudut
+    un = np.zeros(N); acc = 0
+    ujung = [r.s_corner[i] for i in range(4)]
+    for i in range(4):
+        a = ujung[i]; b = ujung[(i + 1) % 4]; L = (b - a) % r.P; n = round(L / 0.92); q = (r.s - a) % r.P; m = q < L - 1e-9
+        un[m] = acc + q[m] / L * n; acc += n
+    un = (un - un[0]) % acc; ext = np.concatenate([un, [un[0] + acc]]); un0 = r.s_corner[0]
+    fas = (0.0 - np.interp(un0, r.s, un)) % 1.0                              # fase: sudut = batas sel
+    cf = np.stack([cc, cc + 1, cc + 1, cc], -1); rf = np.stack([rr, rr, rr + 1, rr + 1], -1)
+    _uv(me, 'UVMap', ext[cf] + 0.5 + fas, (z - Z_SABUK[0])[rf])
+    me.materials.append(mat_sabuk())
+    ob = bpy.data.objects.new('sabuk_emas', me); coll.objects.link(ob); n = _bentuk(ob, [(f, x.reshape(3, -1).T if x is not final else final) for f, x in urut], final)
+    return ob, n, np.repeat(z, N), np.tile(r.s, K)
+
+
+def tirai(J, akhir, coll):
+    """Sitara di depan pintu: kain sulaman berat, tergantung di atas kusen (menonjol 17 cm), lipatan tegak lembut, digulung
+    turun mulai dtk 29,8."""
+    P = gk.plan('now'); a, b, L, t, n = dk.walls(P)[1]; dn = getattr(dk, 'DOOR_N', dict(u=0.82, w=1.9, z0=1.94, h=3.1, fr=0.2, tinggi=3.6, proud=0.12))
+    xd = dn['u'] * L; W2 = TIRAI['w'] / 2; z1, z0 = TIRAI['z'][1], TIRAI['z'][0]; H = z1 - z0; M_, K = 53, 89
+    x = np.linspace(-W2, W2, M_); z = np.linspace(z1, z0, K); X, Z = np.meshgrid(x, z)
+    # permukaan kain hitam di sekitar pintu (di luar lubang)
+    r = J.ring; sd = ((akhir[0] - a[0]) * n[0] + (akhir[1] - a[1]) * n[1]); al = (akhir[0] - a[0]) * t[0] + (akhir[1] - a[1]) * t[1] - xd
+    m = J.alive & (r.wall == 1)[None, :] & (np.abs(al) < W2 + 0.25) & (akhir[2] > z0 - 0.3) & (akhir[2] < z1 + 0.3)
+    G = np.full((K, M_), 0.10)
+    ax, az, ad_ = al[m], akhir[2][m], sd[m]
+    for i in range(K):
+        for j in range(M_):
+            q = (np.abs(ax - x[j]) < 0.10) & (np.abs(az - z[i]) < 0.12)
+            if q.any():
+                G[i, j] = max(0.06, ad_[q].max())
+    hw = dn['w'] / 2 + dn['fr'] + 0.07; zt = dn['z0'] + dn['tinggi']; zb = dn['z0'] - 0.10
+    kus = (dn['proud'] + 0.075) * ss(hw + 0.075, hw + 0.0, np.abs(X)) * ss(zt + 0.32, zt - 0.02, Z) * (0.72 + 0.28 * ss(zb - 0.35, zb - 0.02, Z))
+    d = np.maximum(G + 0.024, kus)
+    for _ in range(3):                                          # ratakan tanpa pernah masuk
+        q = d.copy(); q[1:-1] = (d[:-2] + 2 * d[1:-1] + d[2:]) / 4; q[:, 1:-1] = (q[:, :-2] + 2 * q[:, 1:-1] + q[:, 2:]) / 4; d = np.maximum(q, np.maximum(G + 0.022, kus))
+    rng = np.random.default_rng(1979); ph = rng.uniform(0, 6.28, 4); kb = ss(z1, z1 - 2.2, Z)
+    lip = 0.010 * (1 + np.sin(2 * np.pi * X / 0.52 + ph[0] + 0.5 * np.sin(1.1 * Z))) + 0.006 * (1 + np.sin(2 * np.pi * X / 0.27 + ph[1] + 0.4 * Z)) + 0.02 * ss(z0 + 0.9, z0, Z) * (1 + np.sin(2 * np.pi * X / 0.65 + ph[2]))
+    d = d + lip * kb
+    final = np.stack([a[0] + t[0] * (xd + X) + n[0] * d, a[1] + t[1] * (xd + X) + n[1] * d, Z]).astype(np.float32); Nn = np.tile(np.array(n), (M_, 1))
+    fa = era.frame(T_TIRAI); dur = 0.75; urut = []; fb = fa + int(math.ceil((dur + 0.10) * era.FPS))
+    for f in range(fa - 1, fb):
+        tt = (f - fa) / era.FPS - 0.05 * np.abs(x) / W2; u = np.clip(tt / dur, 0, 1); h = H * (0.35 * u + 0.65 * u * u) * (1 - 0.0 * u)
+        g = final - np.array([n[0], n[1], 0.0], np.float32)[:, None, None] * 0.10 * float(1 - ss(0.0, 0.05, (f - fa) / era.FPS))
+        urut.append((f, _bulat(gulung(g, H, h, np.full(M_, 0.085) * ss(-0.02, 0.09, tt), Nn))))
+    urut.append((fb, final))
+    rr, cc = np.divmod(np.arange((K - 1) * (M_ - 1)), M_ - 1); i = lambda p, q: p * M_ + q
+    Q = np.stack([i(rr, cc), i(rr, cc + 1), i(rr + 1, cc + 1), i(rr + 1, cc)], -1); me = _mesh('sitara', final.reshape(3, -1).T, Q)
+    cf = np.stack([cc, cc + 1, cc + 1, cc], -1); rf = np.stack([rr, rr, rr + 1, rr + 1], -1); _uv(me, 'UVMap', x[cf] + 10.0, (z - z0)[rf])
+    me.materials.append(mat_tirai()); ob = bpy.data.objects.new('sitara', me); coll.objects.link(ob)
+    n_ = _bentuk(ob, [(f, q.reshape(3, -1).T if q is not final else final) for f, q in urut], final)
+    return ob, n_, Z.ravel(), r.s_of(1, xd) + X.ravel()
+
+
+def tali_kini(J, akhir, coll):
+    """Tali katun dari kelim kain hitam ke cincin kuningan syadzarwan."""
+    if not hasattr(dk, 'cincin_syadzarwan'):
+        return None
+    idx, tgt = _ikatan(J); b = dk.Buf(); q = akhir.reshape(3, -1)[:, idx]; W = dk.walls(gk.plan('now')); cc = dk.cincin_syadzarwan(); k = 0
+    r = J.ring
+    for (c, n) in cc:
+        d = np.hypot(q[0] - c[0], q[1] - c[1])
+        if len(d) == 0 or d.min() > 0.45:
+            continue
+        p0 = q[:, int(d.argmin())] + np.array([n[0] * 0.006, n[1] * 0.006, 0.03]); p1 = np.array([c[0] + n[0] * 0.05, c[1] + n[1] * 0.05, c[2] - 0.035])
+        pts = [tuple(p0 + (p1 - p0) * u + np.array([0, 0, -0.012 * math.sin(math.pi * u)])) for u in np.linspace(0, 1, 6)]
+        _tube(b, pts, 0.007, 6); _blob(b, tuple(p0), 0.017); _ring(b, tuple(p1 + np.array([0, 0, 0.006])), 0.012, 0.007, 8, 5); k += 1
+    if not b.v:
+        return None
+    return b.obj('kiswah_tali_kini', [dk.X('rope', 'wood') if _has_final('rope') else rope_material()], coll, smooth=True)
+
+
+def build5(coll):
+    """Merah (14,7-29,8), hitam (27,3 ->), sabuk (29,6 ->), tirai (29,8 ->)."""
+    t0 = time.time(); F = era.frame; vis = gkw._vis
+    Jm, A, hm, (f0, g0), _ = merah_bake(); co, ak = A['jatuh'], A['kini']; diam = A['diam']; n = len(co)
+    kol = _tak_tampak(Jm.ring, (2, 3)); co = [_hemat(x, kol) for x in co]            # SE dan SW tak tampak dtk 14,7-20
+    cepat = F(16.9) - f0; fr = list(range(0, cepat + 1)) + list(range(cepat + 2, n - 1, 2))
+    urut = [(f0 + k, co[k]) for k in fr] + [(f0 + n - 1, diam), (g0, diam)]
+    p = [_hemat(x, kol) for x in A['pindah']]; urut += [(g0 + k, p[k]) for k in range(1, 9)] + [(g0 + k, p[k]) for k in range(10, len(p) - 1, 2)] + [(g0 + len(p) - 1, ak)]
+    m, nk = kain_objek(Jm, 'kiswah_merah', mat_merah(), urut, ak, coll); _haluskan(m); vis(m, T_MERAH[0], T_MERAH_OUT)
+    print(f'[kiswah] merah {len(m.data.vertices)} verteks, {nk} shape key ({time.time() - t0:.0f} dtk)', flush=True)
+    Jh, B, hh, h0, _ = hitam_bake(Jm, ak, hm); co, ak = B['jatuh'], B['diam']; n = len(co)
+    kol = _tak_tampak(Jh.ring, (0, 3)); co = [_hemat(x, kol) for x in co]            # NW dan SW tak tampak dtk 27,3-31
+    cepat = F(29.5) - h0; fr = list(range(0, cepat + 1)) + list(range(cepat + 2, n - 1, 2))
+    h, nk = kain_objek(Jh, 'kiswah_hitam', mat_hitam(), [(h0 + k, co[k]) for k in fr] + [(h0 + n - 1, ak)], ak, coll)
+    al = Jh.alive.ravel(); r = Jh.ring; xt = r.s_of(1, 0.82 * r.W[1][2]); S2 = np.broadcast_to(r.s[None], Jh.alive.shape).ravel()[al]; Z2 = np.broadcast_to(Jh.zf[:, None], Jh.alive.shape).ravel()[al]
+    angin5(h, bobot_angin(Jh, S2, Z2, xt), coll); _haluskan(h); vis(h, T_HITAM[0], None)
+    print(f'[kiswah] hitam {len(h.data.vertices)} verteks, {nk} shape key ({time.time() - t0:.0f} dtk)', flush=True)
+    b, nk, zb, sb = sabuk(Jh, co, h0, ak, coll); angin5(b, bobot_angin(Jh, sb, zb, xt), coll); _haluskan(b, 0, 0.014); vis(b, T_SABUK, None)
+    q, nk2, zq, sq = tirai(Jh, ak, coll); angin5(q, 0.30 * ss(6.0, 2.0, zq), coll); _haluskan(q, 1, 0.016); vis(q, T_TIRAI, None)
+    tl = tali_kini(Jh, ak, coll)
+    if tl:
+        vis(tl, T_TIRAI, None)
+    print(f'[kiswah] sabuk {len(b.data.vertices)} verteks/{nk} kunci, tirai {len(q.data.vertices)}/{nk2} ({time.time() - t0:.0f} dtk)', flush=True)
 
 
 # ---------------------------------------------------------------- build
@@ -649,15 +1730,4 @@ def build(scene):
     w, nk, dt = build_white(st, coll)
     gkw._vis(w, T_W_IN, T_W_OUT)
     print(f'[kiswah] kain putih {len(w.data.vertices)} verteks, {nk} shape key', flush=True)
-    # keadaan sesudah babak 1: kotak abu-abu, waktu sama
-    th = gk.T_HAJJAJ + 0.8
-    r1 = gkw._shell('kiswah_merah_zubair', 'zubair', M('kiswah_red'), coll); gkw._vis(r1, 14.7, th); gkw._drop(r1, 14.7, 16.5)
-    r2 = gkw._shell('kiswah_merah', 'now', M('kiswah_red'), coll); gkw._vis(r2, th, 29.8)
-    b = gkw._shell('kiswah_hitam', 'now', M('kiswah_black'), coll, z_lo=gkw.BOTTOM - 0.02, gap=0.09)
-    gkw._vis(b, 27.3, None); gkw._drop(b, 27.3, 29.2)
-    belt = gkw._shell('sabuk_emas', 'now', M('gold'), coll, z_lo=8.95, z_hi=9.9, gap=0.13); gkw._vis(belt, 29.6, None)
-    sh, iq, aw, ym = gk.plan('now')
-    c = (iq[0] + (aw[0] - iq[0]) * 0.82, iq[1] + (aw[1] - iq[1]) * 0.82)
-    ang = math.degrees(math.atan2(aw[1] - iq[1], aw[0] - iq[0]))
-    sit = geo.box('sitara', 2.6, 0.08, 4.4, (c[0] + 0.75 * 0.83, c[1] + 0.75 * 0.55, 1.6), ang, M('gold'), coll)
-    gkw._vis(sit, 29.8, None)
+    build5(coll)
