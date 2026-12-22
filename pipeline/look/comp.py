@@ -72,7 +72,11 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
     try:
         dd = chan(ch, 'Denoising Depth')[..., 0]
         vol = (dd > 0) & (mist * cam['mist'] > dd * 1.02 + 1.0)
-        mist = np.where(vol, dd / cam['mist'], mist).astype(np.float32)
+        # Kebalikannya: di figur yang sedang pudar (Mix Shader dengan Transparent) dan di balik tepi volume, sebagian
+        # piksel menulis mist ~0 padahal benda di sana 70-230 m jauhnya. Tanpa haze piksel itu menjadi bintik hitam di
+        # antara tetangganya (dtk 61, 4K). 'Denoising Depth' di piksel itu cocok dengan pass Depth, jadi dipakai juga.
+        dekat = (mist < 0.999) & (dd < 0.9 * cam['mist']) & (mist * cam['mist'] < dd * 0.8 - 1.0)
+        mist = np.where(vol | dekat, dd / cam['mist'], mist).astype(np.float32)
     except KeyError:
         pass
     try: em = chan(ch, 'Emission')
