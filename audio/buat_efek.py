@@ -1,14 +1,14 @@
 """Buat efek suara dengan ElevenLabs ke audio/efek/<id>_<varian>.mp3 (yang sudah ada dilewati).
   python3 audio/buat_efek.py            # hanya hitung perkiraan kredit
-  python3 audio/buat_efek.py --ya       # buat (3 sekaligus); berhenti bila kredit tidak cukup atau habis
+  python3 audio/buat_efek.py --ya       # buat (2 sekaligus); berhenti bila kredit tidak cukup atau habis
   python3 audio/buat_efek.py --ya --satu  # satu berkas terpendek saja
 """
 import json, os, sys, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 D = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, D)
 from efek import EFEK
-FORMAT = os.environ.get('FORMAT', 'mp3_44100_192')       # paket gratis: mp3_44100_128
-API, PER_DTK = 'https://api.elevenlabs.io/v1', 40        # kredit per detik (bila durasi ditentukan)
+FORMAT = os.environ.get('FORMAT', 'mp3_44100_128')       # 192 butuh paket Creator
+API, PER_DTK = 'https://api.elevenlabs.io/v1', 10        # kredit per detik, diukur 22 Des 2026 (header Character-Cost)
 
 def minta(jalur, data=None):
     r = urllib.request.Request(API + jalur, None if data is None else json.dumps(data).encode(), {'content-type': 'application/json'})
@@ -37,5 +37,5 @@ def buat(q):
 if '--ya' in sys.argv:
     if sisa is not None and total > sisa: sys.exit('Kredit tidak cukup; tidak ada yang dibuat.')
     if '--satu' in sys.argv: perlu = [min(perlu, key=lambda q: q[3])]          # uji izin dan mutu dengan satu berkas terpendek
-    with ThreadPoolExecutor(3) as ex: list(ex.map(buat, perlu))
+    with ThreadPoolExecutor(2) as ex: list(ex.map(buat, perlu))
     if habis: sys.exit('berhenti: ' + habis[0])
