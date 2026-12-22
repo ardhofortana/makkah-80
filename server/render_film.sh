@@ -5,6 +5,7 @@
 # Memakai adegan yang sama dengan render babak 1 (cache/babak1.blend: semua modul; detail babak 1, jamaah, merpati);
 # dirakit dulu bila belum ada. Bisa diulang atau dilanjutkan: frame yang sudah dirender atau dikomposit dilewati.
 # KIRIM_KE=hasil/final W=3840 SPP=256 OUT=~/makkah/final RANGE=1-960 ...   # tiap 2 detik film langsung dikirim ke R2 (segmen.py)
+# NP=2: dua proses render sekaligus di satu GPU; selagi satu menyiapkan frame di CPU, yang lain memakai GPU.
 # Hasil: ~/makkah/film_pratinjau/film_pratinjau.mp4, film_pratinjau_tinjauan.mp4 (kode waktu), lembar_kontak.jpg,
 # laporan.txt.
 set -euo pipefail
@@ -13,7 +14,7 @@ exec 8>"$WORK/.render_film.lock"   # satu render pratinjau sekaligus (antrian bi
 flock -n 8 || { echo "Pratinjau film sedang dirender oleh proses lain; tidak dijalankan dua kali."; exit 0; }
 REPO="$(cd "$(dirname "$0")/.." && pwd)"; cd "$REPO"
 OUT="${OUT:-$WORK/film_pratinjau}"; LOG="$OUT/log"; mkdir -p "$OUT" "$LOG"
-W=${W:-1280}; SPP=${SPP:-64}; NW=${NW:-3}; RANGE=${RANGE:-1-1921}; SUNW=${SUNW:-1024}
+W=${W:-1280}; SPP=${SPP:-64}; NW=${NW:-3}; NP=${NP:-1}; RANGE=${RANGE:-1-1921}; SUNW=${SUNW:-1024}
 export PHYSIKA_FX_QUALITY=${PHYSIKA_FX_QUALITY:-final}
 export PHYSIKA_FX_STRICT=${PHYSIKA_FX_STRICT:-1}
 REP="$OUT/laporan.txt"
@@ -68,9 +69,20 @@ nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv,noheader,nounits
 t0=$SECONDS
 rc=1
 for try in 1 2 3; do          # 1.921 render dalam satu proses: bila Blender berhenti di tengah, lanjutkan dari frame berikutnya
-  rc=0
-  "$BLENDER" -b "$BLEND" --python source/render_pass.py -- beauty --times "$T" --w "$W" --spp "$SPP" --out "$OUT" 2>&1 \
-    | tee -a "$LOG/beauty.log" | grep --line-buffered -E '^\[pass\] (perangkat|jendela)|Error|Traceback' || rc=$?
+  rc=0; bp=()
+  for k in $(seq 0 $((NP - 1))); do      # NP proses: bagian berurutan, batasnya di kelipatan 48 frame (potongan segmen.py)
+    Tk=$("$PYTHON" -c "
+A, B, n, k = $A, $B, $NP, $k
+c = [A] + [f for f in range(1 + 48 * ((A - 1) // 48 + 1), B + 1, 48)]      # awal tiap potongan
+i = [round(j * len(c) / n) for j in range(n + 1)]
+a = c[i[k]] if i[k] < len(c) else B + 1; b = c[i[k + 1]] - 1 if i[k + 1] < len(c) else B
+print(','.join(f'{(f - 1) / 24:.4f}' for f in range(a, b + 1)))")
+    [ -n "$Tk" ] || continue
+    ( set -o pipefail; "$BLENDER" -b "$BLEND" --python source/render_pass.py -- beauty --times "$Tk" --w "$W" --spp "$SPP" --out "$OUT" 2>&1 \
+      | tee -a "$LOG/beauty.log" | grep --line-buffered -E '^\[pass\] (perangkat|jendela)|Error|Traceback' ) &
+    bp+=($!)
+  done
+  for p in "${bp[@]}"; do wait "$p" || rc=$?; done
   left=$(for f in $(seq "$A" "$B"); do [ -f "$OUT/beauty_$(printf %04d "$f").exr" ] || echo; done | wc -l)
   [ "$left" -eq 0 ] && break
   echo "Beauty berhenti (percobaan $try), $left frame tersisa; dilanjutkan"
