@@ -3,7 +3,7 @@
     blender -b adegan.blend --python source/perpanjang.py -- --out adegan85.blend
 
 Tidak ada yang dirakit ulang: semua objek dan kunci sampai dtk 80 tetap, jadi bingkai 1-1921 yang sudah dirender menyambung
-persis. Yang ditambahkan: kunci kamera, matahari dan langit, jam di Menara Jam, gerak jamaah, angin kiswah, dan bagian kota yang
+persis. Yang ditambahkan: kunci kamera, matahari dan langit, jam di Menara Jam, gerak jamaah, kawanan burung senja, angin kiswah, dan bagian kota yang
 baru masuk bingkai (detail/city.py ekstra_orbit; tidak dibuat bila modul city tidak ada di adegan).
 """
 import math, os, sys, time
@@ -84,13 +84,68 @@ def jamaah():
     return n
 
 
-kamera(); matahari(); nj = jarum_jam(); nc = jamaah(); na = 0
+# Kawanan Senja sesudah dtk 80: berbelok dari arah tenggara ke barat daya dan terbang menjauh ke matahari terbenam, naik pelan.
+# Titik di dtk 80 = nilai jalur lama di detik itu, jadi jalur sampai dtk 80 tidak berubah.
+SENJA_LANJUT = dict(v=[(82.0, 11.5), (90, 12.0)], h=[(80.4, 125.0), (81.2, 140.0), (83.0, 196.0), (84.2, 224.0), (85.0, 234.0), (90, 238.0)],
+                    vz=[(81.0, -.4), (82.5, 1.0), (90, 1.0)])
+
+
+# Jalur pusat kawanan di layar (x, y pecahan bingkai dari kiri atas; jarak m): melambat di kanan Menara Jam, lalu mengecil.
+SENJA_LAYAR = [(81.0, .50, .300, 35.5), (82.2, .45, .295, 44.0), (83.6, .465, .260, 64.0), (85.0, .50, .225, 92.0)]
+
+
+def rencana_senja():
+    """Burung kawanan Senja sampai dtk 85: (burung dengan posisi dan rot dari terbangnya sendiri, geseran kawanan (N, 3)).
+    Kamera mengorbit 137 m/dtk sedangkan kawanan hanya ~35 m darinya; tanpa geseran burung terlempar mundur ke kanan. Jadi
+    sesudah dtk 80 pusat kawanan mengikuti SENJA_LAYAR (kecepatan awal = kecepatan di layar pada dtk 80); arah badan, kemiringan,
+    dan susunan burung tetap dari terbangnya sendiri."""
+    import numpy as np
+    from greybox import pigeons as gb
+    gb.NF = F1 + 2; jadwal = [dict(f, t1=T1) if f['name'] == 'Senja' else f for f in gb.schedule()]; gb.schedule = lambda: jadwal
+    sp = gb.FLIGHTS['Senja']
+    for k, baru in SENJA_LANJUT.items():
+        lama = [q for q in sp[k] if q[0] <= T0]
+        sp[k] = lama + ([(T0, float(np.interp(T0, *zip(*sp[k]))))] if lama[-1][0] < T0 else []) + baru
+    B = [b for b in gb.plan() if b['flock'] == 'Senja']; k = B[0]['k']; t = k / era.FPS
+    G = np.mean([b['P'] for b in B], 0); i0 = int(np.flatnonzero(k == round(T0 * era.FPS))[0])
+    S = np.array([[float(np.squeeze(v)) for v in gb.project(t[i], G[i:i + 1])] for i in (i0 - 2, i0)])
+    asp = 9 / 16; X = [[T0, *S[1]]] + [[q[0], q[1] - .5, (.5 - q[2]) * asp, q[3]] for q in SENJA_LAYAR]
+    X = np.array(X); T, X = X[:, 0], X[:, 1:]; h = np.diff(T); M = np.zeros_like(X); M[0] = (S[1] - S[0]) * era.FPS / 2
+    d = np.diff(X, axis=0) / h[:, None]; M[1:-1] = (d[:-1] * h[1:, None] + d[1:] * h[:-1, None]) / (h[:-1] + h[1:])[:, None]; M[-1] = d[-1]
+    N = G.copy()
+    for i in range(i0 + 1, len(t)):
+        u = min(t[i], T[-1]); j = min(int(np.searchsorted(T, u, 'right')) - 1, len(T) - 2); w = (u - T[j]) / h[j]
+        q = ((2 * w**3 - 3 * w**2 + 1) * X[j] + (w**3 - 2 * w**2 + w) * h[j] * M[j] + (3 * w**2 - 2 * w**3) * X[j + 1] + (w**3 - w**2) * h[j] * M[j + 1])
+        N[i] = gb.unproject(u, *q)
+    return gb, B, N - G
+
+
+def kawanan():
+    import re
+    from detail import pigeons as dp
+    gb, B, C = rencana_senja(); n = 0
+    for b in B:
+        ob = bpy.data.objects.get(b['name'])
+        if ob is None: continue
+        fr = (b['k'] + 1).astype(float); P = b['P'] + C
+        for fc in era._fcurves(ob.animation_data.action):
+            if fc.data_path == 'location': gb._set_curve(fc, fr, P[:, fc.array_index])
+            elif fc.data_path == 'rotation_euler': gb._set_curve(fc, fr, b['rot'][:, fc.array_index])
+        kepak, lain = dp.extra_keys(b); nilai = {f'kepak_{i}': kepak[:, i] for i in range(len(dp.POSES))}; nilai.update(lain)
+        for fc in era._fcurves(ob.data.shape_keys.animation_data.action):
+            m = re.search(r"key_blocks\[[\"'](.+?)[\"']\]", fc.data_path)
+            if m and m.group(1) in nilai: gb._set_curve(fc, fr, nilai[m.group(1)], dp.KEPAK_INTERP)
+        n += 1
+    return n
+
+
+kamera(); matahari(); nj = jarum_jam(); nc = jamaah(); nk = kawanan(); na = 0
 for ob in sc.objects:
     if ob.name.startswith('kiswah_angin'):
         for c in kurva(ob, 'location'):
             if c.keyframe_points[-1].co[0] >= F0 - 1: c.extrapolation = 'LINEAR'; na += 1
 sc.frame_end = F1
-print(f'[perpanjang] kunci f{F0}-f{F1}: {nj} jarum jam, {nc} kurva jamaah, {na} kurva angin; {time.time() - mulai:.0f} dtk', flush=True)
+print(f'[perpanjang] kunci f{F0}-f{F1}: {nj} jarum jam, {nc} kurva jamaah, {na} kurva angin, {nk} burung; {time.time() - mulai:.0f} dtk', flush=True)
 if 'city' in bpy.data.collections and '--tanpa-kota' not in A:
     sc.frame_set(1); from detail import city; city.ekstra_orbit(sc)
 sc.frame_set(F0)
