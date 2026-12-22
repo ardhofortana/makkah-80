@@ -703,28 +703,45 @@ def _tz(x, y, r=4.0):
     return max(0.0, max(terrain.height(x + a, y + b) for a, b in ((0, 0), (r, 0), (-r, 0), (0, r), (0, -r))))
 
 
-def _plaza(S, rid, nama, t_lo, t_hi, bahan, sumbu_v, cell=130.0, z=0.25):
-    """Lantai plaza per petak 130 m (greybox._plaza: petak dan waktu sama), mengikuti medan pada kisi 6,5 m; kereb di tepi;
-    tiang sorot di GB._mast_points; tiang lampu di sumbu lajur."""
+def _plaza(S, rid, nama, t_lo, t_hi, bahan, sumbu_v, g=6.5, z=0.25):
+    """Lantai plaza yang dipasang ubin demi ubin (6,5 m) dari masjid ke luar, tidak mendahului pembongkaran rumah di tempat
+    itu; ubin dikelompokkan per 2 frame. Mengikuti medan; kereb di tepi; tiang sorot di GB._mast_points; tiang lampu di
+    sumbu lajur."""
     ring = GB._clean(osm.multipolygon_outers(rid)[0]); bangunan = [GB._clean(r) for r in osm.multipolygon_outers('1472531')]
     xs = [p[0] for p in ring]; ys = [p[1] for p in ring]; x0, y0 = min(xs), min(ys)
-    nx, ny = int(math.ceil((max(xs) - x0) / cell)), int(math.ceil((max(ys) - y0) / cell)); n = 0; keys = {}
-    for i in range(nx):
-        for j in range(ny):
-            xa, ya = x0 + i * cell, y0 + j * cell
-            planes = [((xa, 0), (-1, 0)), ((xa + cell, 0), (1, 0)), ((0, ya), (0, -1)), ((0, ya + cell), (0, 1))]
-            bm = _potong(ring, 0.0, 0.0, planes)
-            if bm is None:
-                continue
-            pts = GB._samples(ring, planes, 20.0, (xa, xa + cell, ya, ya + cell)) or [(xa + cell / 2, ya + cell / 2)]
-            key = keys[(i, j)] = K(f'{nama}_{n}', GB._t_clear(pts, t_lo, t_hi), mi='pop'); n += 1
-            for k in range(1, 20):
-                for co, no in (((xa + 6.5 * k, 0, 0), (1, 0, 0)), ((0, ya + 6.5 * k, 0), (0, 1, 0))):
-                    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no)
-            for v in bm.verts:
-                v.co.z = _tz(v.co.x, v.co.y) + z
-            S.mesh(key).add_bm(bm, bahan, bahan); bm.free()
-    at = lambda x, y: keys.get((int((x - x0) // cell), int((y - y0) // cell))) or min(keys.items(), key=lambda q: math.dist((x0 + (q[0][0] + 0.5) * cell, y0 + (q[0][1] + 0.5) * cell), (x, y)))[1]
+    ds = [math.hypot(*p) for p in ring]; d0, d1 = min(ds), max(ds); acak = random.Random(SEED + 9); geser = {}
+    def at(x, y):
+        """Kunci waktu di titik (x, y): jarak dari Ka'bah + sedikit acak per ubin, dibulatkan ke 2 frame."""
+        q = (int((x - x0) // g), int((y - y0) // g)); r = geser.setdefault(q, acak.uniform(-0.05, 0.05))
+        t = t_lo + (t_hi - t_lo) * min(max((math.hypot(x, y) - d0) / max(d1 - d0, 1.0) + r, 0.0), 1.0)
+        n = round(max(t, GB._t_clear([(x, y)], t_lo, t_hi)) * 12); return K(f'{nama}_{n}', n / 12.0, mi='pop')
+    bm = _potong(ring, 0.0, 0.0)
+    for co, no, a, b in (((1, 0), (1, 0, 0), x0, max(xs)), ((0, 1), (0, 1, 0), y0, max(ys))):
+        for k in range(1, int((b - a) / g) + 1):
+            c = (co[0] * (a + g * k), co[1] * (a + g * k), 0.0)
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=c, plane_no=no)
+    kelompok = {}
+    for f in bm.faces:
+        c = f.calc_center_median(); kelompok.setdefault(at(c.x, c.y), []).append([(v.co.x, v.co.y) for v in f.verts])
+    bm.free(); tinggi = {}
+    for key, muka in kelompok.items():
+        b2 = bmesh.new(); vs = {}
+        for m in muka:
+            pts = []
+            for q in m:
+                r = (round(q[0], 3), round(q[1], 3))
+                if r not in tinggi:
+                    tinggi[r] = _tz(*q) + z
+                if r not in vs:
+                    vs[r] = b2.verts.new((q[0], q[1], tinggi[r]))
+                if vs[r] not in pts:
+                    pts.append(vs[r])
+            if len(pts) > 2:
+                try:
+                    b2.faces.new(pts)
+                except ValueError:
+                    pass
+        S.mesh(key).add_bm(b2, bahan, bahan); b2.free()
     # kereb batu di tepi yang tidak menempel bangunan
     m = len(ring)
     for i in range(m):

@@ -59,7 +59,7 @@ PARAPET_N = 0.42
 # Selubung luar pintu sama untuk semua zaman: x +-(w/2 + fr + 0,07), z dari z0 - 0,10 sampai z0 + tinggi, menonjol proud + 0,05.
 # Ambang 1,94 m (al-Hajjaj, 4 hasta); daun emas kini mulai 2,22 m. h = tinggi daun.
 DOOR_N = dict(u=0.82, w=1.9, z0=1.94, h=3.10, fr=0.20, tinggi=3.60, proud=0.12)
-T_PINTU_LOGAM, T_PINTU_EMAS = 30.0, 58.5   # jati -> perak bersepuh (dtk kotak abu-abu) -> emas (1979 di BRIEF 2)
+T_PINTU_LOGAM, T_PINTU_EMAS = 30.75, 58.5   # jati -> perak bersepuh (di balik tirai, yang tertutup penuh sejak 30,6) -> emas (1979 di BRIEF 2)
 
 
 # ---------------------------------------------------------------- geometri dasar
