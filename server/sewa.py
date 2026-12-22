@@ -4,6 +4,7 @@
   sewa.py daftar                         # VM yang menyala
   sewa.py pilihan                        # RTX 4090/5090 yang tersedia
   sewa.py sewa TIPE NAMA [--ya]          # sewa 1 VM; cloud-init memasang pekerja.py yang mendaftar ke PINTU. Tanpa --ya: hanya cek
+  sewa.py ulang ID                       # reboot keras: tugas yang sedang jalan berhenti, berkas tetap, pekerja lanjut ke tugas berikutnya
   sewa.py matikan ID                     # hentikan VM (semua berkasnya hilang)
 PINTU=https://... (alamat Worker) wajib untuk sewa. VM baru muncul di `pintu/admin.py daftar` dan harus diizinkan dengan kodenya."""
 import json, os, sys, time, urllib.error, urllib.request
@@ -59,6 +60,9 @@ elif a[0] == 'sewa':
                                    'selector': {'ByInstanceTypeAndLocation': {'datacenters': [dc], 'instance_type': a[1]}}, 'with_public_ip': ip})
         print('id', d['instance_ids'])
     else: print('citra', citra().rsplit('/', 1)[1]); print('belum disewa (tambahkan --ya)')
+elif a[0] == 'ulang':
+    if a[1] not in [i['id'] for i in menyala()]: sys.exit('tidak ada VM menyala dengan id itu')
+    print(api('instances/reset', {'selector': {'ById': [a[1]]}}, '~upcoming'))
 elif a[0] == 'matikan':
     if a[1] not in [i['id'] for i in menyala()]: sys.exit('tidak ada VM menyala dengan id itu')
     print('dimatikan', [t.get('id', t) if isinstance(t, dict) else t for t in api('instances/terminate', {'selector': {'ById': [a[1]]}})['terminated']])
