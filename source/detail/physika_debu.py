@@ -21,7 +21,7 @@ P = dict(
     lo=(-78.0, -78.0, -0.6), hi=(78.0, 78.0, 27.0),
     kisar=17.0, tepi=5.0,                 # m di luar kotak rumah yang dibaca; pita pudar di tepinya
     t0=8.0, sig_h=(0.45, 0.95), sig_z=(0.35, 0.40),   # sigma = a + b * umur (dtk)
-    gain=0.14, ext_max=0.30,             # kepadatan physika -> pemadaman /m, batas lembut
+    gain=0.20, ext_max=0.32,             # kepadatan physika -> pemadaman /m, batas lembut
     potong=0.0025,                        # /m: di bawah ini ruang kosong
 )
 
