@@ -57,6 +57,11 @@ def tempel(o, m, x, y, warna, a):
     X0, Y0, X1, Y1 = max(x0, 0), max(y0, 0), min(x0 + w, W), min(y0 + h, H)
     if X1 <= X0 or Y1 <= Y0: return
     q = m[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0, None] * a; o[Y0:Y1, X0:X1] += (warna - o[Y0:Y1, X0:X1]) * q
+@functools.lru_cache(32)
+def bayangan(isi, font, px): r = round(14 * U); return np.clip(cv2.GaussianBlur(np.pad(teks(isi, font, px), r * 2), (0, 0), 6 * U) * 1.5, 0, 1), r * 2
+def tulisan(o, isi, font, px, x, y, warna, a, gelap):
+    if a > 0 and gelap > 0: b, r = bayangan(isi, font, px); tempel(o, b, x - r, y - r, 0., a * gelap)
+    tempel(o, teks(isi, font, px), x, y, warna, a)
 @functools.lru_cache(2)
 def teduh():
     y = np.clip((np.arange(H) / U - 760) / 320, 0, 1)[:, None] ** 1.4; x = np.clip(1.25 - np.arange(W) / U / 1300, 0, 1)[None, :]; return (y * x).astype(np.float32)[..., None]
@@ -68,8 +73,8 @@ def label(o, s):
     dasar = f32(.945, .925, .885) * kertas; o += (dasar - o) * teduh() * (kuat + .18 * kertas); w = 1 - kertas * (1 - f32(.13, .125, .14))
     if judul:
         a = antara(s, t0 + .05, t0 + .40) * (1 - antara(s, t1 - .22, t1 - .02)); dy = (1 - antara(s, t0 + .05, t0 + .55)) * 14
-        tempel(o, teks(judul, 'InterDisplay-SemiBold', 58), 82 * U, (910 + dy) * U, w, a)
-        b = antara(s, t0 + .15, t0 + .55) * (1 - antara(s, t1 - .22, t1 - .02)); tempel(o, teks(ket, 'Inter-Regular', 27), 84 * U, (982 + dy * 1.4) * U, w, b * .86)
+        tulisan(o, judul, 'InterDisplay-SemiBold', 58, 82 * U, (910 + dy) * U, w, a, .45 * (1 - kertas))
+        b = antara(s, t0 + .15, t0 + .55) * (1 - antara(s, t1 - .22, t1 - .02)); tulisan(o, ket, 'Inter-Regular', 27, 84 * U, (982 + dy * 1.4) * U, w, b * .9, .55 * (1 - kertas))
     n = 9; c = 8; L = (1752 - c * (n - 1)) / n
     for k in range(n):
         q0, q1 = JADWAL[k][0], JADWAL[k + 1][0]; isi = np.clip((s - q0) / (q1 - q0), 0, 1); x0 = 84 + k * (L + c); Y0, Y1 = round(1040 * U), round(1043 * U)
