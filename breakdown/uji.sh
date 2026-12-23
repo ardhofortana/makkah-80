@@ -11,5 +11,5 @@ r --f 1921-1922 --jenis asli --spp 80 --mb 1 --persist 1
 $BLENDER -b ~/makkah/film/animatic_v4.blend --python source/render_frames.py -- --stills 45 --res 3840 --spp 64 --out $O/low 2>&1 | grep -E "^\[render\]|Error" | tail -2
 nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader
 time "$PYTHON" breakdown/olah.py $O --kerja 4
-cd $O; for f in *.png low/*.png; do ffmpeg -v error -y -i $f -vf format=yuvj444p -q:v 3 $(basename $f .png).jpg; done; ls -la *.png | awk '{print $5,$NF}'
+cd $O; for f in low/*.png; do ffmpeg -v error -y -i $f -vf format=yuvj444p -q:v 3 low_$(basename $f .png).jpg; done; ls -la *.jpg | awk '{print $5,$NF}'
 for f in *.jpg *.json; do python3 "$PEKERJA" kirim $f hasil/$NAMA/uji/$f >/dev/null; done; echo UJI_SELESAI
