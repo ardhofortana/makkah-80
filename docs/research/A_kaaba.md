@@ -3,8 +3,8 @@
 Research notes for Blender modellers. Compiled 2026-12-20.
 
 **Read this first: how these numbers were gathered**
-- In this session WebFetch could not reach `saudipedia.com` or `en.wikipedia.org` (blocked by the network allowlist), so I could not open those pages. Every number tagged with a URL below comes from **search-engine extracts of that page**, not from reading the page myself. Even grade-A items should be checked against the page once someone can open it.
-- The shared WebSearch budget ran out partway through. Items 1–7 were researched. Items 8–12 (Zamzam, mataf paving, kiswah, Black Stone, Ottoman lamps) **could not be searched**. What is written for them is unverified background knowledge, marked **"UNVERIFIED"**, with no URL. Do not model from those numbers until someone has checked them.
+- During this research `saudipedia.com` and `en.wikipedia.org` could not be reached, so those pages were not opened. Every number tagged with a URL below comes from **search-engine extracts of that page**, not from reading the page itself. Even grade-A items should be checked against the page once someone can open it.
+- The web search quota ran out partway through. Items 1–7 were researched. Items 8–12 (Zamzam, mataf paving, kiswah, Black Stone, Ottoman lamps) **could not be searched**. What is written for them is unverified background knowledge, marked **"UNVERIFIED"**, with no URL. Do not model from those numbers until someone has checked them.
 - Grades: **A** = official or consistent across independent sources. **B** = documented but approximate, or sources conflict (all values listed). **C** = my own estimate or derivation (method stated).
 - Cubits: early sources do not agree on one cubit length. Saudipedia notes that historians used "hand cubits" and "iron cubits", so old figures are inconsistent ([Saudipedia dims](https://saudipedia.com/en/article/1241/religion/the-grand-mosque/a-list-of-the-dimensions-of-the-four-sides-of-the-holy-kaaba)). Where I convert, I give a range of **0.46–0.54 m per cubit** (hand cubit to "black" cubit). That range is my assumption (C).
 
@@ -178,7 +178,7 @@ UNVERIFIED (C):
 - Ottoman: a paved oval mataf of polished stone/marble, with gravel (*hasba*) courtyard areas crossed by paved causeways to the gates.
 - Later: white heat-reflective marble (reported as Thassos, Greece) from the late 1970s–80s.
 - 2013–2016: mataf expansion, with a temporary ring bridge, removed in 2016.
-- Mataf extents at given dates were not found. The arcades/expansion agent may have them.
+- Mataf extents at given dates were not found. See [B_mosque.md](B_mosque.md).
 
 ## 10. Kiswah (not researched)
 

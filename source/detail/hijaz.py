@@ -1,28 +1,28 @@
-"""Kota tradisional Hijaz, kualitas final (tahap 5, dtk 0-66): rumah di luar +-110 m dari Ka'bah sejak abad ke-7, seluruh
-kota sesudah dtk 26, sampai kota rapat +-1880 (foto Sadiq Bey). Pengganti penuh greybox/hijaz.py.
+"""Traditional Hijazi town, final quality (stage 5, 0-66 s): houses beyond ±110 m from the Ka'bah from the 7th century, the whole
+town after 26 s, up to the dense town of ±1880 (Sadiq Bey's photos). Full replacement for greybox/hijaz.py.
 
-Tata letak, tapak, tinggi, jadwal, dan letak rawashin DIIMPOR dari greybox.hijaz (plan_city, house_boxes dengan urutan
-acak yang sama, roof_z) dan lib.citytime, bukan disalin. Yang baru hanya bentuk dan bahannya:
+Layout, footprints, heights, schedule, and rawashin positions are IMPORTED from greybox.hijaz (plan_city, house_boxes with the same
+random order, roof_z) and lib.citytime, not copied. Only the shapes and materials are new:
 
-  - zaman: rumah yang berdiri sebelum dtk 15 dari batu dan lumpur saja; plester kapur baru pada rumah yang tumbuh sesudahnya.
-    Generasi tinggi: batu setempat abu-abu hangat, sebagian berplester krem aus, rangka kayu mendatar. Warna menerus dari
-    rumah ke rumah lewat atribut muka mesh (detail/hijaz_parts.py, 'hijaz_dinding'); tidak ada hitam atau putih polos;
-  - badan rumah: satu atau dua blok (teras lebih rendah satu lantai di sebagian rumah, seperti foto 1880; puncak tertinggi
-    tetap roof_z greybox), dinding berlubang sungguhan untuk jendela dan pintu, parapet polos, berkisi bata, atau bergerigi;
-  - atap: lantai lumpur atau kapur bertambal, sekat rendah, kepala tangga, kamar atap (kotak greybox), kubah kecil,
-    naungan, jemuran, tikar, dipan, gentong, kayu;
-  - rawashin bertumpuk, jendela, pintu, toko, tenda, karung, gerobak: instans purwarupa lewat Geometry Nodes.
+  - period: houses standing before 15 s are of stone and mud only; lime plaster only on houses that grow after that.
+    Tall generation: warm grey local stone, part of it in worn cream plaster, horizontal timber framing. Colour runs continuously
+    from house to house through mesh face attributes (detail/hijaz_parts.py, 'hijaz_dinding'); no flat black or white;
+  - house body: one or two blocks (a terrace one storey lower on some houses, as in the 1880 photo; the highest point
+    stays greybox roof_z), walls with real openings for windows and doors, parapets plain, brick-latticed, or crenellated;
+  - roof: patched mud or lime floor, low screens, stair heads, roof rooms (grey-box boxes), small domes,
+    shades, drying laundry, mats, daybeds, water jars, wood;
+  - stacked rawashin, windows, doors, shops, awnings, sacks, carts: prototype instances via Geometry Nodes.
 
-Tingkat detail menurut jarak kamera terdekat selama rumah itu berdiri DAN ada di dalam bingkai (jarak disetarakan lensa
-35 mm; piksel per meter di 4K = 3733 / jarak):
-    0  < D_PENUH   bukaan berceruk dengan purwarupa jendela, kisi parapet tembus, lis, isi atap lengkap
-    1  < D_SEDANG  bukaan dangkal di mesh, rawashin sederhana, kisi lewat bahan, isi atap besar saja
-    2  terlihat, lebih jauh: badan dan parapet, jendela lewat bahan
-    3  tidak pernah masuk bingkai: kotak (hanya bayangan dan pantulan cahaya)
+Level of detail by the closest camera distance while the house stands AND is inside the frame (distance normalised to a
+35 mm lens; pixels per metre at 4K = 3733 / distance):
+    0  < D_PENUH   recessed openings with window prototypes, see-through parapet lattice, mouldings, full roof clutter
+    1  < D_SEDANG  shallow openings in the mesh, simple rawashin, lattice through the material, large roof clutter only
+    2  visible, farther away: body and parapet, windows through the material
+    3  never enters the frame: box (only for shadows and bounced light)
 
-Pergantian generasi: rumah tinggi naik menembus yang rendah pada dtk 33,5-41,5 seperti greybox; yang rendah disembunyikan
-begitu yang tinggi selesai naik (greybox menunggu dtk 43; di sini lantai teras dan ceruk jendela lebih rendah atau lebih
-dalam dari kotak greybox, jadi yang rendah tidak boleh tinggal di dalamnya).
+Generation change: tall houses rise through the low ones at 33.5-41.5 s as in the grey-box; the low one is hidden
+as soon as the tall one has finished rising (the grey-box waits until 43 s; here the terrace floors and window recesses are lower or
+deeper than the grey-box boxes, so the low house must not remain inside them).
 """
 import math, random, time
 from array import array
@@ -35,21 +35,21 @@ from detail import hijaz_parts as HP
 NAME = 'hijaz'
 SEED = GB.SEED
 D_PENUH, D_SEDANG = {'tall': 300.0, 'low': 230.0}, {'tall': 620.0, 'low': 480.0}
-D_GANG = 280.0                # isi gang (karung, gerobak, tenda) hanya sedekat ini
-Z_MASJID = 12.2               # di bawah ini muka yang menempel masjid tertutup dinding, kubah, dan parapetnya
-TH = 0.32                     # tebal parapet
+D_GANG = 280.0                # alley clutter (sacks, carts, awnings) only this close
+Z_MASJID = 12.2               # below this, faces abutting the mosque are covered by its walls, domes, and parapet
+TH = 0.32                     # parapet thickness
 S = GB.STOREY
-SISI = (((1, 0), (0, 1)), ((-1, 0), (0, -1)), ((0, 1), (-1, 0)), ((0, -1), (1, 0)))       # (normal, arah s) tiap muka
+SISI = (((1, 0), (0, 1)), ((-1, 0), (0, -1)), ((0, 1), (-1, 0)), ((0, -1), (1, 0)))       # (normal, s direction) of each face
 PHI = (0.0, math.pi, 0.5 * math.pi, -0.5 * math.pi)
 DINDING, ATAP, KAYU, GELAP = range(4)
 BAHAN = ('hijaz_dinding', 'hijaz_atap', 'hijaz_kayu', 'hijaz_gelap')
-NQ = 21                       # angka per muka: p0 a b (9) uv0 duv (4) bahan rumah lis (3) tepi (4) cadangan (1)
+NQ = 21                       # numbers per face: p0 a b (9) uv0 duv (4) material house moulding (3) edge (4) spare (1)
 
 
-# ------------------------------------------------------------------------------------------------- jarak kamera
+# ------------------------------------------------------------------------------------------------- camera distance
 
 def jarak_tampak(lots, gen, dt=0.25):
-    """Jarak kamera terdekat (setara 35 mm) selama rumah berdiri dan ada di bingkai; inf = tidak pernah tampak."""
+    """Closest camera distance (35 mm equivalent) while the house stands and is in the frame; inf = never visible."""
     ada = [L for L in lots if L.get(gen)]
     out = np.full(len(lots), np.inf)
     if not ada:
@@ -75,19 +75,19 @@ def jarak_tampak(lots, gen, dt=0.25):
     return out
 
 
-# ------------------------------------------------------------------------------------------------- penampung kota
+# ------------------------------------------------------------------------------------------------- town containers
 
 class Ember:
-    """Semua rumah dengan masa hidup yang sama: muka mesh dan titik instans."""
+    """All houses with the same lifetime: mesh faces and instance points."""
 
     def __init__(self):
-        self.q, self.pts, self.kotak = array('d'), [], []         # kotak: (x, y, dasar, puncak) per rumah
+        self.q, self.pts, self.kotak = array('d'), [], []         # kotak (box): (x, y, base, top) per house
 
 
 class Kota:
     def __init__(self, lots, lay):
         self.lots, self.R = lots, lay.R
-        self.purwa = HP.Purwa(); self.ember = {}; self.rumah = []        # rumah: baris atribut
+        self.purwa = HP.Purwa(); self.ember = {}; self.rumah = []        # rumah (house): attribute rows
         self.lorong = [z for _, z, t0, t1 in GB.ALLEYS if t1 > 900]
         self.n = {}
 
@@ -98,7 +98,7 @@ class Kota:
         return GB.roof_z(L, 'tall') if L.get('tall') else -1e9
 
     def hadang(self, x, y, gen):
-        """Tinggi penghalang di titik dunia (larik): puncak rumah tetangga, tepi masjid, atau -1e9 bila terbuka."""
+        """Height of the obstruction at world points (array): neighbouring house top, mosque edge, or -1e9 if open."""
         R = self.R
         i = np.clip(((x + R.half) / R.res).astype(int), 0, R.n - 1); j = np.clip(((R.half - y) / R.res).astype(int), 0, R.n - 1)
         own = R.own[j, i]; z = np.array([self.puncak(k, gen) if k >= 0 else -1e9 for k in own])
@@ -111,7 +111,7 @@ def _lin(c):
     return [x ** 2.2 for x in c]
 
 
-# ------------------------------------------------------------------------------------------------- satu rumah
+# ------------------------------------------------------------------------------------------------- one house
 
 class Rumah:
     def __init__(self, K, E, L, gen, lod, d):
@@ -119,10 +119,10 @@ class Rumah:
         self.rng = random.Random(SEED * 100003 + L['i'] * 2 + (gen == 'tall'))
         self.c, self.s = math.cos(L['rot']), math.sin(L['rot']); self.hid = len(K.rumah)
         self.zt = GB.roof_z(L, gen); self.base = L['base']; self.puncak = self.zt; self.zr = self.zt - 1.0
-        g = 0.1 if gen == 'tall' else 0.0                       # greybox: generasi tinggi 0,1 m lebih lebar tiap sisi
+        g = 0.1 if gen == 'tall' else 0.0                       # greybox: the tall generation is 0.1 m wider on each side
         self.hx, self.hy = L['sx'] / 2 + g, L['sy'] / 2 + g
 
-    # --- dasar
+    # --- basics
     def dunia(self, x, y):
         return self.L['x'] + x * self.c - y * self.s, self.L['y'] + x * self.s + y * self.c
 
@@ -136,7 +136,7 @@ class Rumah:
 
     @staticmethod
     def rentang(rect, k):
-        """(jarak bidang sepanjang normal, s0, s1) muka k persegi (x0, x1, y0, y1)."""
+        """(plane distance along the normal, s0, s1) of face k of rectangle (x0, x1, y0, y1)."""
         x0, x1, y0, y1 = rect
         return ((x1, y0, y1), (-x0, -y1, -y0), (y1, -x1, -x0), (-y0, x0, x1))[k]
 
@@ -146,7 +146,7 @@ class Rumah:
         return (nx * d + tx * s, ny * d + ty * s) if z is None else (nx * d + tx * s, ny * d + ty * s, z)
 
     def dinding(self, k, d, s0, s1, z0, z1, lubang=(), m=DINDING, lis=0.0, v0=None, dalam=False):
-        """Dinding tegak muka k pada jarak d, dikurangi lubang [(s0, s1, z0, z1)]. dalam = muka menghadap ke dalam."""
+        """Vertical wall of face k at distance d, minus holes [(s0, s1, z0, z1)]. dalam = the face points inwards."""
         if s1 - s0 < 1e-3 or z1 - z0 < 1e-3:
             return
         (nx, ny), (tx, ty) = SISI[k]; vr = self.zr if v0 is None else v0; uo = 37.0 * k
@@ -165,7 +165,7 @@ class Rumah:
             keping(a, b, z, z1)
 
     def ceruk(self, k, d, h, dp, belakang=None, lis=0.0):
-        """Empat sisi dalam lubang sedalam dp, dan bidang belakang bila diberi bahan."""
+        """The four inner sides of a hole dp deep, and a back plane if given a material."""
         (nx, ny), (tx, ty) = SISI[k]; s0, s1, z0, z1 = h[:4]; w, t = s1 - s0, z1 - z0; vr = self.zr; n = (-nx * dp, -ny * dp, 0.0)
         self.quad(self.titik(k, d, s0, z0), n, (0, 0, t), (s0, z0 - vr), (dp, t), DINDING, lis)
         self.quad(self.titik(k, d, s1, z1), n, (0, 0, -t), (s1, z1 - vr), (dp, -t), DINDING, lis)
@@ -183,7 +183,7 @@ class Rumah:
             self.quad((x0, y1, z0), (x1 - x0, 0, 0), (0, y0 - y1, 0), (x0, y0), (x1 - x0, y1 - y0), m, lis)
 
     def lantai(self, x0, x1, y0, y1, z, pinggir=0.75):
-        """Lantai atap; tepi = 1 di kaki parapet."""
+        """Roof floor; tepi (edge) = 1 at the foot of the parapet."""
         if self.lod >= 2 or min(x1 - x0, y1 - y0) < 2 * pinggir + 0.3:
             t = 0.0 if self.lod >= 2 else 0.6
             self.quad((x0, y0, z), (x1 - x0, 0, 0), (0, y1 - y0, 0), (x0, y0), (x1 - x0, y1 - y0), ATAP, 0.0, (t,) * 4); return
@@ -193,9 +193,9 @@ class Rumah:
                 self.quad((X[i], Y[j], z), (X[i + 1] - X[i], 0, 0), (0, Y[j + 1] - Y[j], 0), (X[i], Y[j]), (X[i + 1] - X[i], Y[j + 1] - Y[j]), ATAP, 0.0,
                           (g(i, j), g(i + 1, j), g(i + 1, j + 1), g(i, j + 1)))
 
-    # --- parapet dan lantai satu blok
+    # --- parapet and floor of one block
     def teras(self, rect, zf, zt, gaya, luar):
-        """Lantai, parapet di muka `luar` (muka luarnya juga, zf..zt), dan isi kisi. Mengembalikan persegi lantai dalam."""
+        """Floor, parapet on the `luar` (outer) faces (their outer face too, zf..zt), and lattice infill. Returns the inner floor rectangle."""
         x0, x1, y0, y1 = rect; L0 = self.lod == 0; th = TH if self.gen == 'tall' else 0.26
         xi0, xi1 = x0 + (th if 1 in luar else 0), x1 - (th if 0 in luar else 0); yi0, yi1 = y0 + (th if 3 in luar else 0), y1 - (th if 2 in luar else 0)
         dlm = (xi0, xi1, yi0, yi1); self.lantai(*dlm, zf)
@@ -215,7 +215,7 @@ class Rumah:
                 for i in range(n):
                     p = self.titik(k, d, s0 + w * (i + 0.22)); q = self.titik(k, d - 0.18, s0 + w * (i + 0.78))
                     self.balok(min(p[0], q[0]), max(p[0], q[0]), min(p[1], q[1]), max(p[1], q[1]), zp, zt, lis=0.8)
-        # puncak parapet; LOD 0 dengan bibir yang sedikit menonjol
+        # parapet top; LOD 0 with a slightly protruding lip
         o = 0.045 if L0 and gaya != 'gerigi' and self.gen == 'tall' else 0.0; zc = zp - 0.09
         for k in luar:
             if k < 2: r = ((xi1 if k == 0 else x0 - o), (x1 + o if k == 0 else xi0), y0 - o * (3 in luar), y1 + o * (2 in luar))
@@ -230,9 +230,9 @@ class Rumah:
                     self.inst('pasak', x + (0.17 if x == x0 else -0.17), y + (0.17 if y == y0 else -0.17), zp, 0.0, (0.9, 0.9, 0.9), var=self.vb)
         return dlm
 
-    # --- bukaan
+    # --- openings
     def pasang(self, k, d, B):
-        """Bukaan B = [(s0, s1, z0, z1, jenis)] jadi ceruk dan instans; mengembalikan lubang."""
+        """Openings B = [(s0, s1, z0, z1, kind)] become recesses and instances; returns the holes."""
         for h in B:
             s0, s1, z0, z1, j = h; c = (s0 + s1) / 2; x, y = self.titik(k, d, c); w, t = s1 - s0, z1 - z0
             if self.lod == 0:
@@ -244,7 +244,7 @@ class Rumah:
         return B
 
     def muka(self, k, d, s0, s1, zf, zb, raw, gaya, tetangga):
-        """Rencana jendela satu muka blok: baris per lantai dari atap ke bawah, kolom menurut gaya."""
+        """Window plan for one block face: one row per storey from the roof down, columns by style."""
         rng, B = self.rng, []; W = s1 - s0
         if W < 2.2:
             return B
@@ -281,7 +281,7 @@ class Rumah:
         return B
 
     def pintu_jalan(self, k, d, s0, s1, B, tetangga, depan):
-        """Pintu atau toko di lantai dasar muka terbuka, menurut tinggi tanah di depannya."""
+        """A door or shop on the ground floor of an open face, set by the ground height in front of it."""
         rng = self.rng; W = s1 - s0
         if W < 2.6:
             return
@@ -298,9 +298,9 @@ class Rumah:
             if a[3] < self.zr - 0.4:
                 B.append(a)
 
-    # --- atap
+    # --- roof
     def kamar(self, rect, zf, zp, menghadap, kubah=False):
-        """Kamar atap: dinding dengan pintu dan jendela, atap berbibir rendah atau berkubah."""
+        """Roof room: walls with a door and windows, a low-lipped or domed roof."""
         x0, x1, y0, y1 = rect; bibir = 0.22 if not kubah else 0.10
         for k in range(4):
             d, s0, s1 = self.rentang(rect, k); B = []; c = (s0 + s1) / 2; W = s1 - s0
@@ -321,9 +321,9 @@ class Rumah:
         self.puncak = max(self.puncak, zp + (min(x1 - x0, y1 - y0) / 2 * 1.35 if kubah else 0.0))
 
     def isi_atap(self, dlm, zf, zt, terpakai, banyak):
-        """Taburan isi atap di persegi lantai; terpakai = persegi yang sudah diisi (kamar, kepala tangga)."""
+        """Scatter roof clutter over the floor rectangle; terpakai = rectangles already occupied (room, stair head)."""
         rng = self.rng; x0, x1, y0, y1 = dlm; W, D = x1 - x0, y1 - y0
-        naik = self.zt + 0.95                                  # tidak boleh jauh di atas puncak greybox (siluet, Ka'bah tak tertutup)
+        naik = self.zt + 0.95                                  # must not be far above the grey-box top (silhouette, the Ka'bah is not blocked)
         def taruh(nama, a, b, tinggi=0.0, skala=(1.0, 1.0), coba=9, tepi=False):
             s = rng.uniform(*skala)
             if tinggi and zf + tinggi * s > naik: s = (naik - zf) / tinggi
@@ -356,7 +356,7 @@ class Rumah:
             taruh('naungan', 1.35, 1.05, 2.0, (0.9, 1.2))
 
     def sekat(self, dlm, zf, zt, terpakai):
-        """Sekat rendah pembagi teras (tempat tidur keluarga), sering berkisi."""
+        """Low screen dividing a terrace (family sleeping areas), often latticed."""
         rng = self.rng; x0, x1, y0, y1 = dlm; W, D = x1 - x0, y1 - y0
         if max(W, D) < 6.0:
             return
@@ -384,9 +384,9 @@ class Rumah:
                 for u in lb: self.ceruk(k, d, u, 2 * q, lis=0.7)
         self.quad((r[0], r[2], zf + h), (r[1] - r[0], 0, 0), (0, r[3] - r[2], 0), (r[0], r[2]), (r[1] - r[0], r[3] - r[2]), DINDING, 0.7); terpakai.append(r)
 
-    # --- gang
+    # --- alley
     def isi_gang(self, k, d, s0, s1, B, depan, tetangga):
-        """Tenda, karung, gerobak, peti di kaki dinding terbuka (hanya yang > 2 piksel di 4K)."""
+        """Awnings, sacks, carts, crates at the foot of open walls (only those > 2 pixels at 4K)."""
         rng, L = self.rng, self.L; W = s1 - s0
         def boleh(c, a, b):
             X, Y = zip(*(self.dunia(*self.titik(k, d + q, c + p)) for p in (-a, 0, a) for q in (0.3, b))); X, Y = np.array(X), np.array(Y)
@@ -402,14 +402,14 @@ class Rumah:
             if not depan and nm == 'gerobak': nm, o = 'peti', 0.6
             if boleh(c, a, o + 0.7): taruh(nm, c, o, math.pi / 2 if nm == 'gerobak' else rng.uniform(-0.15, 0.15), rng.uniform(0.9, 1.05))
 
-    # --- rakit
+    # --- assemble
     def baris(self):
-        """Atribut rumah: warna plester, batu, atap (linear), benih, sifat."""
+        """House attributes: plaster, stone, roof colour (linear), seed, properties."""
         rng, L, tall = self.rng, self.L, self.gen == 'tall'; x, y = L['x'], L['y']
-        kw = 0.5 + 0.28 * math.sin(x / 171.0 + 1.3) * math.cos(y / 143.0 - 0.7) + 0.22 * math.sin((x + y) / 77.0)       # rona per kampung
+        kw = 0.5 + 0.28 * math.sin(x / 171.0 + 1.3) * math.cos(y / 143.0 - 0.7) + 0.22 * math.sin((x + y) / 77.0)       # tint per quarter
         mix = lambda a, b, f: [p + (q - p) * f for p, q in zip(a, b)]
         kapur = (L['mat_tall'] if tall else L['mat_low']) == 'plaster'
-        lama = L[self.gen][0] < 15.0                         # berdiri sebelum dtk 15: tanpa kapur
+        lama = L[self.gen][0] < 15.0                         # standing before 15 s: no lime
         h = min(max(0.55 * rng.random() + 0.45 * kw, 0.0), 1.0)
         if tall or (kapur and not lama):
             t = rng.triangular(0.0, 1.0, 0.45); W = mix((0.60, 0.488, 0.375), (0.79, 0.698, 0.578), t); W = mix(W, (0.68, 0.60, 0.515), 0.40 * h)
@@ -421,20 +421,20 @@ class Rumah:
         elif lama: tutup = rng.uniform(0.50, 1.0) if L['mat_low'] == 'mud' else rng.uniform(0.05, 0.55)
         else: tutup = rng.uniform(0.45, 0.95) if kapur or L['mat_low'] == 'mud' else rng.uniform(0.05, 0.5)
         q = rng.random(); t = rng.random()
-        if tall and q < 0.42: A = mix((0.60, 0.54, 0.445), (0.72, 0.66, 0.56), t)                                    # adukan kapur dan abu
-        elif q < 0.84 or not tall: A = mix((0.50, 0.41, 0.305), (0.63, 0.53, 0.405), t)                                # lumpur
+        if tall and q < 0.42: A = mix((0.60, 0.54, 0.445), (0.72, 0.66, 0.56), t)                                    # lime and ash mortar
+        elif q < 0.84 or not tall: A = mix((0.50, 0.41, 0.305), (0.63, 0.53, 0.405), t)                                # mud
         else: A = mix((0.48, 0.43, 0.36), (0.57, 0.515, 0.435), t)
         self.K.rumah.append((L['x'], L['y'], self.c, self.s, *_lin(W), tutup, *_lin(Bt), rng.random(), *_lin(A),
                              (rng.uniform(0.35, 1.0) if tall else rng.uniform(0.0, 0.35)), rng.uniform(0.35, 1.0), self.pola, L['gmean'] - self.zr, 0.001 + 0.998 * self.vk))
 
     def bangun(self, kotak):
-        """kotak = daftar kotak greybox.house_boxes (badan, kamar atap, rawashin) rumah ini."""
+        """kotak = this house's box list from greybox.house_boxes (body, roof room, rawashin)."""
         rng, L, tall, lod = self.rng, self.L, self.gen == 'tall', self.lod
         full = (-self.hx, self.hx, -self.hy, self.hy)
         self.vk, self.vb = rng.random(), rng.random(); self.corak = rng.randrange(3); self.pasak = rng.random() < 0.35; self.lk = rng.choice((0.0, 0.0, 0.6))
         self.jenis = f'jendela{rng.choice((0, 0, 2, 4))}'; self.jcampur = tuple(f'jendela{k}' for k in ((0, 1, 2, 3, 4, 5) if tall else (0, 0, 1, 4)))
         self.jarak = rng.uniform(1.7, 2.3); self.rapat = rng.choice((1, 1, 2, 2, 3))
-        # kamar atap dan rawashin greybox dalam sumbu rumah
+        # grey-box roof room and rawashin in house axes
         kmr, raw = None, []
         for b in kotak[1:]:
             dx, dy = b[0] - L['x'], b[1] - L['y']; lx, ly = dx * self.c + dy * self.s, -dx * self.s + dy * self.c
@@ -456,19 +456,19 @@ class Rumah:
             for k in range(4):
                 d, s0, s1 = self.rentang(full, k); self.dinding(k, d, s0, s1, self.base, zt)
             self.lantai(*full, zt); self.selesai(); return
-        # --- blok: satu badan, atau badan tinggi + teras satu lantai lebih rendah
+        # --- block: one body, or a tall body + a terrace one storey lower
         turun = S if tall else 3.2; blok = [(full, zf, zt, gaya_p, (0, 1, 2, 3))]; belah = None
         n = L['n_tall'] if tall else L['n_low']
         if n >= (3 if tall else 2) and min(self.hx, self.hy) > 3.6 and rng.random() < (0.5 if tall else 0.4) and zf - turun > L['gmax'] + 2.6:
             ax = 0 if self.hx * rng.uniform(0.85, 1.15) >= self.hy else 1; H = (self.hx, self.hy)[ax]
             sg = rng.choice((-1, 1)) if kmr is None else (1 if (kmr[0] + kmr[1] if ax == 0 else kmr[2] + kmr[3]) > 0 else -1)
-            f = rng.uniform(-0.38, -0.02) * H * sg                                     # bidang batas; bagian tinggi di sisi sg
+            f = rng.uniform(-0.38, -0.02) * H * sg                                     # dividing plane; the tall part is on side sg
             hp2 = rng.uniform(1.0, 1.7) if tall else 0.55; g2 = gaya_p if gaya_p != 'gerigi' else 'polos'
-            kd, ks = ((0, 1) if sg > 0 else (1, 0)) if ax == 0 else ((2, 3) if sg > 0 else (3, 2))        # muka luar tinggi, muka luar rendah
+            kd, ks = ((0, 1) if sg > 0 else (1, 0)) if ax == 0 else ((2, 3) if sg > 0 else (3, 2))        # outer face of the tall part, outer face of the low part
             lain = (2, 3) if ax == 0 else (0, 1); hi, lo = list(full), list(full)
             i = 2 * ax; hi[i if sg > 0 else i + 1] = f; lo[i + 1 if sg > 0 else i] = f
             zl = zf - turun; belah = (ks, tuple(hi), zl); blok = [(tuple(hi), zf, zt, gaya_p, (kd, *lain)), (tuple(lo), zl, zl + hp2, g2, (ks, *lain))]
-        # rawashin: disejajarkan ke lantai, dibuang di atas teras yang lebih rendah
+        # rawashin: aligned to the storeys, dropped above the lower terrace
         rk = {k: [] for k in range(4)}
         for k, s, z, bw in raw:
             j = round((zf - 0.25 - z) / S - 0.0); z = zf - S * max(1, j) + 0.42
@@ -487,7 +487,7 @@ class Rumah:
                 if lod == 0: self.inst(f'raw{vr}_{int(pc)}', x, y, z, PHI[k] - math.pi / 2, (bw / HP.RW, rng.uniform(0.95, 1.2), 1.0), var=min(0.999, max(0.0, warna_raw + rng.uniform(-0.01, 0.01))))
                 else: self.inst(f'rawjauh{int(pc)}', x, y, z, PHI[k] - math.pi / 2, (bw / HP.RW, 1.0, 1.0), var=warna_raw)
         gaya = 'rendah' if not tall else rng.choices(('acak', 'deret', 'rapat'), (0.26, 0.38, 0.36))[0]
-        # muka yang paling terbuka mendapat pintu
+        # the most open face gets a door
         def tt(k):
             d = self.rentang(full, k)[0]
             def f(s):
@@ -521,7 +521,7 @@ class Rumah:
             if lod < 2:
                 if tall and rng.random() < (0.55 if lod == 0 else 0.4): self.sekat(dlm, f0, t0, pakai)
                 self.isi_atap(dlm, f0, t0, pakai, 1.0 if tall else 0.8)
-        if belah:                                                                     # dinding bagian tinggi di atas teras rendah
+        if belah:                                                                     # wall of the tall part above the low terrace
             ks, hi, zl = belah; d, s0, s1 = self.rentang(hi, ks); B = []
             if lod < 2:
                 c = (s0 + s1) / 2 + rng.uniform(-0.2, 0.2) * (s1 - s0); B.append((c - 0.45, c + 0.45, zl + 0.08, zl + 2.0, 'pintu3'))
@@ -536,7 +536,7 @@ class Rumah:
         self.selesai()
 
     def _raw_masjid(self, rk, full, blok):
-        """Rumah yang menempel masjid: rawashin di lantai atas muka yang menghadap halaman (di atas atap serambi)."""
+        """Houses abutting the mosque: rawashin on the upper storeys of the face towards the courtyard (above the portico roof)."""
         for k in range(4):
             d, s0, s1 = self.rentang(full, k)
             if rk[k] or s1 - s0 < 5.0: continue
@@ -552,7 +552,7 @@ class Rumah:
                     if z > Z_MASJID + 0.6: rk[k].append((c, z, 2.5))
 
     def muka_rendah(self, k, d, s0, s1, zf, zg, tetangga):
-        """Rumah rendah: jendela kecil tinggi, sedikit."""
+        """Low houses: a few small, high windows."""
         rng, B = self.rng, []; W = s1 - s0; n = max(1, int(W / 3.4)); nl = 2 if zf - zg > 5.2 else 1
         for j in range(nl):
             z = zf - 3.2 * j - rng.uniform(1.15, 1.45)
@@ -571,7 +571,7 @@ class Rumah:
         return (dlm[1] - r[1], r[0] - dlm[0], dlm[3] - r[3], r[2] - dlm[2])[k]
 
     def hiasan(self, k, d, s0, s1, zf, gy, buka, B, rl):
-        """Lis di kaki parapet dan antarlantai, talang, ujung balok atap (rumah rendah)."""
+        """Mouldings at the parapet foot and between storeys, water spouts, roof beam ends (low houses)."""
         rng = self.rng; tx, ty = SISI[k][1]
         if self.gen == 'tall':
             def lis(z, h, o):
@@ -594,10 +594,10 @@ class Rumah:
         self.E.kotak.append((self.L['x'], self.L['y'], self.base, self.puncak))
 
 
-# ------------------------------------------------------------------------------------------------- mesh ember
+# ------------------------------------------------------------------------------------------------- bucket mesh
 
 def _mesh(name, E, H, coll, org):
-    """Mesh satu ember dari larik muka (jajar genjang) dan tabel atribut rumah."""
+    """Mesh of one bucket from the face array (parallelograms) and the house attribute table."""
     Q = np.frombuffer(E.q, float).reshape(-1, NQ); h = H[Q[:, 14].astype(int)]; n = len(Q)
     p, a, b = Q[:, 0:3], Q[:, 3:6], Q[:, 6:9]; V = np.stack([p, p + a, p + a + b, p + b], 1)
     X = h[:, None, 0] + V[:, :, 0] * h[:, None, 2] - V[:, :, 1] * h[:, None, 3]; Y = h[:, None, 1] + V[:, :, 0] * h[:, None, 3] + V[:, :, 1] * h[:, None, 2]
@@ -628,7 +628,7 @@ def _mesh(name, E, H, coll, org):
 
 def build(scene):
     t0 = time.time(); coll = geo.coll(NAME); cap_t = dict(GB.CAP_DEFAULT)
-    for k in cap_t:                         # waktu bukit lama dari objek medan bila ada (sama dengan greybox)
+    for k in cap_t:                         # old-hill times from the terrain objects, if present (same as the grey-box)
         ob = bpy.data.objects.get('bukit_' + k)
         if ob is not None and 0 < ob.get('t_out', 999) < 900:
             cap_t[k] = (float(ob['t_out']), cap_t[k][1])
@@ -640,9 +640,9 @@ def build(scene):
             sp = L.get(gen)
             if not sp:
                 continue
-            bx = GB.house_boxes(L, gen, lay.R, rng)                     # urutan acak sama dengan greybox.build
+            bx = GB.house_boxes(L, gen, lay.R, rng)                     # same random order as greybox.build
             t_in, t_out, out = sp
-            if gen == 'low' and out[0] == 'pop' and L.get('tall'):      # hilang begitu generasi tinggi selesai naik
+            if gen == 'low' and out[0] == 'pop' and L.get('tall'):      # gone as soon as the tall generation has finished rising
                 t_out = min(t_out, L['tall'][0] + GB.DUR_IN)
             d = float(D[gen][L['i']]); lod = 0 if d < D_PENUH[gen] else 1 if d < D_SEDANG[gen] else 2 if d < 1e8 else 3
             E = K.ember.setdefault((gen, t_in, t_out, out), Ember()); q0 = len(E.q); Rumah(K, E, L, gen, lod, d).bangun(bx)
@@ -659,18 +659,18 @@ def build(scene):
         mode_out, dur_out, h_out = out
         if h_out is None:
             h_out = tinggi + 1.0
-        else:                               # turun bersama bukit lama, tetapi pasti terkubur di bawah medan kini (greybox)
+        else:                               # goes down with the old hill, but certain to be buried under the present terrain (grey-box)
             h_out = max(h_out, float(np.max(Kt[:, 3] - terrain.height(Kt[:, 0], Kt[:, 1]))) / 1.05 + 1.0)
         for ob in obs:
             z0 = ob.location.z
             era.span(ob, t_in=t_in if t_in > 0 else None, t_out=t_out, mode_in='pop', mode_out=mode_out, dur_out=max(dur_out, 0.01), height=h_out)
-            if t_in > 0:                    # naik dari bawah tanah (gabungan lintas medan: geser, bukan skala)
+            if t_in > 0:                    # rises from underground (merged across terrain: translate, not scale)
                 era._key(ob, 'location', 2, t_in, z0 - tinggi - 0.5); era._key(ob, 'location', 2, t_in + GB.DUR_IN, z0)
             ob['gen'] = gen; nob += 1
         E.q = None
     tp = sum(K.purwa.tri.values()); tv = sum(K.purwa.tri[k] * v for k, v in K.n.items())
-    print(f'[hijaz] rumah per tingkat (penuh/sedang/jauh/tak tampak): rendah {[nl.get(("low", i), 0) for i in range(4)]}, tinggi {[nl.get(("tall", i), 0) for i in range(4)]}', flush=True)
-    print(f'[hijaz] segitiga per tingkat: {({f"{g}{l}": 2 * v for (g, l), v in sorted(nq_.items())})}', flush=True)
-    print(f'[hijaz] segitiga unik {2 * nq + tp} (rumah {2 * nq}, purwarupa {tp} dalam {len(K.purwa.tri)}); instans {np_} (= {tv / 1e6:.1f} juta segitiga tampil); objek {nob}', flush=True)
-    print('[hijaz] instans: ' + ', '.join(f'{k} {v}' for k, v in sorted(K.n.items(), key=lambda q: -q[1])[:14]), flush=True)
-    print(f'[hijaz] waktu: tata letak {t1 - t0:.0f}, jarak {t2 - t1:.0f}, rumah {t3 - t2:.0f}, objek {time.time() - t3:.0f}, total {time.time() - t0:.0f} dtk', flush=True)
+    print(f'[hijaz] houses per level (full/medium/far/never visible): low {[nl.get(("low", i), 0) for i in range(4)]}, tall {[nl.get(("tall", i), 0) for i in range(4)]}', flush=True)
+    print(f'[hijaz] triangles per level: {({f"{g}{l}": 2 * v for (g, l), v in sorted(nq_.items())})}', flush=True)
+    print(f'[hijaz] unique triangles {2 * nq + tp} (houses {2 * nq}, prototypes {tp} in {len(K.purwa.tri)}); instances {np_} (= {tv / 1e6:.1f} million triangles shown); objects {nob}', flush=True)
+    print('[hijaz] instances: ' + ', '.join(f'{k} {v}' for k, v in sorted(K.n.items(), key=lambda q: -q[1])[:14]), flush=True)
+    print(f'[hijaz] time: layout {t1 - t0:.0f}, distance {t2 - t1:.0f}, houses {t3 - t2:.0f}, objects {time.time() - t3:.0f}, total {time.time() - t0:.0f} s', flush=True)

@@ -1,5 +1,5 @@
-"""Pembuat mesh kotak abu-abu. Semua ukuran meter, koordinat adegan. Asal objek selalu di dasar (z lokal 0),
-supaya mesin era (lib/era.py) bisa menumbuhkan objek dengan skala Z."""
+"""Grey-box mesh builders. All sizes in metres, scene coordinates. Object origin is always at the base (local z 0),
+so that the era engine (lib/era.py) can grow objects with Z scale."""
 import math
 import bpy, bmesh
 from mathutils import Vector
@@ -7,7 +7,7 @@ from mathutils import Vector
 _colls = {}
 
 def coll(name, parent=None):
-    """Koleksi bernama di bawah scene (dibuat sekali)."""
+    """Named collection under the scene (created once)."""
     if name in _colls and _colls[name].name in bpy.data.collections:
         return _colls[name]
     c = bpy.data.collections.get(name) or bpy.data.collections.new(name)
@@ -27,8 +27,8 @@ def _obj(name, bm, collection, mat, loc=(0, 0, 0), rot_z=0.0):
     return ob
 
 def prism(name, poly, height, z0=0.0, mat=None, collection=None, top_poly=None):
-    """Prisma dari poligon XY (koordinat dunia, berlawanan atau searah jarum jam bebas).
-    Asal objek di titik tengah poligon pada ketinggian z0."""
+    """Prism from an XY polygon (world coordinates, either clockwise or counter-clockwise).
+    Object origin at the polygon's centre, at height z0."""
     cx = sum(p[0] for p in poly) / len(poly); cy = sum(p[1] for p in poly) / len(poly)
     bm = bmesh.new()
     vs = [bm.verts.new((p[0] - cx, p[1] - cy, 0.0)) for p in poly]
@@ -39,14 +39,14 @@ def prism(name, poly, height, z0=0.0, mat=None, collection=None, top_poly=None):
     ext = bmesh.ops.extrude_face_region(bm, geom=[f])
     top = [g for g in ext['geom'] if isinstance(g, bmesh.types.BMVert)]
     bmesh.ops.translate(bm, verts=top, vec=(0, 0, height))
-    if top_poly is not None:   # atap miring sederhana: pindahkan titik atas
+    if top_poly is not None:   # simple sloped roof: move the top vertices
         for v, p in zip(top, top_poly):
             v.co.x, v.co.y = p[0] - cx, p[1] - cy
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return _obj(name, bm, collection, mat, (cx, cy, z0))
 
 def box(name, sx, sy, sz, loc=(0, 0, 0), rot_z=0.0, mat=None, collection=None):
-    """Kotak sx x sy x sz, dasar di loc (z), diputar rot_z derajat (berlawanan jarum jam dari atas, sumbu X)."""
+    """Box sx x sy x sz, base at loc (z), rotated rot_z degrees (counter-clockwise seen from above, X axis)."""
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=(sx, sy, sz), verts=bm.verts)
@@ -66,7 +66,7 @@ def dome(name, r, loc=(0, 0, 0), seg=12, mat=None, collection=None):
     return _obj(name, bm, collection, mat, loc)
 
 def wall_ring(name, poly, thickness, height, z0=0.0, mat=None, collection=None):
-    """Dinding tertutup mengikuti poligon (tebal ke dalam dan ke luar sama)."""
+    """Closed wall following a polygon (same thickness inwards and outwards)."""
     bm = bmesh.new()
     n = len(poly)
     cx = sum(p[0] for p in poly) / n; cy = sum(p[1] for p in poly) / n
@@ -89,7 +89,7 @@ def wall_ring(name, poly, thickness, height, z0=0.0, mat=None, collection=None):
     return _obj(name, bm, collection, mat, (cx, cy, z0))
 
 def join(objs, name):
-    """Gabung objek menjadi satu (asal objek pertama). Mengembalikan objek gabungan."""
+    """Join objects into one (origin of the first). Returns the joined object."""
     objs = [o for o in objs if o is not None]
     if not objs:
         return None
@@ -102,7 +102,7 @@ def join(objs, name):
     return objs[0]
 
 def base_at_ground(ob):
-    """Geser asal objek ke dasar bounding box (di tempat), tanpa memindahkan geometri."""
+    """Move the object origin to the bottom of the bounding box (in place), without moving the geometry."""
     me = ob.data
     zmin = min(v.co.z for v in me.vertices)
     for v in me.vertices:
@@ -110,7 +110,7 @@ def base_at_ground(ob):
     ob.location.z += zmin
 
 def rect(cx, cy, w, d, rot_deg=0.0):
-    """Poligon persegi panjang w (sumbu lokal X) x d berpusat di (cx, cy), diputar rot_deg (CCW dari atas)."""
+    """Rectangle polygon w (local X axis) x d centred at (cx, cy), rotated rot_deg (CCW seen from above)."""
     r = math.radians(rot_deg); c, s = math.cos(r), math.sin(r)
     pts = [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)]
     return [(cx + x * c - y * s, cy + x * s + y * c) for x, y in pts]

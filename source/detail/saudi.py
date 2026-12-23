@@ -1,20 +1,20 @@
-"""Perluasan Saudi, kualitas final (tahap 5, dtk 50-80): Mas'a 2 dan 4 lantai, galeri pertama, sayap Raja Fahd, serambi
-Utsmani satu baris dan Riwaq Saudi di tepi mataf, gedung utara, gerbang, 13 menara, jembatan, plaza OSM, lampu malam.
-Pengganti penuh greybox/saudi.py.
+"""Saudi expansions, final quality (stage 5, 50-80 s): 2- and 4-storey Mas'a, first gallery, King Fahd wing, one-row
+Ottoman portico and Saudi Riwaq at the edge of the mataf, north building, gates, 13 minarets, bridges, OSM plazas, night lights.
+Full replacement for greybox/saudi.py.
 
-Denah, jadwal, tinggi, dan pembagian bagian (tetap / dibongkar dtk 66 / tepi garis Fahd) DIIMPOR dari greybox.saudi (GB)
-dan lib.plan: Polar, SEGS1, T_SEG1, _fahd_parts, _t_masa, _wedge, _piece, _t_clear, _plaza, NIGHT, tinggi H_*, dst.
-Nama objek mesh sama dengan kotak abu-abu (galeri1_utara, masa_4lantai_2, ...); instansnya bernama inst_<nama> dan
-memakai kunci waktu yang sama. Yang baru hanya isinya:
+Plan, schedule, heights and the division into parts (permanent / demolished at 66 s / edge on the Fahd line) are IMPORTED from
+greybox.saudi (GB) and lib.plan: Polar, SEGS1, T_SEG1, _fahd_parts, _t_masa, _wedge, _piece, _t_clear, _plaza, NIGHT, heights H_*, etc.
+Mesh object names are the same as in the grey-box (galeri1_utara, masa_4lantai_2, ...); their instances are named inst_<name> and
+use the same time keys. Only the content is new:
 
-  - badan bangunan (Denah) = pita kutub / prisma yang sama, sisi luarnya bahan jendela atau dinding dalam;
-  - di depannya petak fasad instans (detail/saudi_parts.py) sepanjang setiap tepi OSM: `_sisi`;
-  - atap: bahan pelat bernat (saudi_atap*) pada bidang atap yang sama, parapet, lampu langit, mesin tata udara, kepala
-    tangga, tiang lampu: `_atap_grid`. Tapak benda atap dicatat di HALANGAN (dipakai crowd bila mau menghindar);
-  - plaza: ubin mengikuti medan dengan kisi 6,5 m (bukan segitiga besar yang ditembus medan), tepi berkereb, tiang sorot.
+  - building bodies (Denah) = the same polar bands / prisms, with window or inner-wall material on the outer side;
+  - in front of them instanced facade bays (detail/saudi_parts.py) along every OSM edge: `_sisi`;
+  - roofs: jointed slab material (saudi_atap*) on the same roof planes, parapets, skylights, air-handling units, stair
+    heads, lamp posts: `_atap_grid`. Footprints of roof objects are recorded in HALANGAN (used by crowd if it wants to avoid them);
+  - plazas: tiles follow the terrain on a 6.5 m grid (not large triangles that the terrain pokes through), kerbed edges, floodlight poles.
 
-Lantai di dalam plan.COURT dan lantai mataf modern sampai tepi bukaan (Polar 'm') milik modul halaman; modul ini
-memasang lantai mulai dari tepi bukaan ke luar. Data (c) OpenStreetMap contributors, ODbL.
+The floor inside plan.COURT and the modern mataf floor up to the edge of the opening (Polar 'm') belong to the courtyard module; this module
+lays floor from the edge of the opening outwards. Data (c) OpenStreetMap contributors, ODbL.
 """
 import math, random
 from collections import namedtuple
@@ -32,7 +32,7 @@ SEED = 1955
 C, MS = GB.C, GB.MS
 H1, PAR = GB.H1, GB.PAR
 BK, JD, BT, MR = 'saudi_bukaan', 'saudi_jendela', 'saudi_batu', 'saudi_marmer'
-HALANGAN = []                # (x, y, jari-jari, z atap, dtk mulai, dtk hilang) benda atap, diisi build()
+HALANGAN = []                # (x, y, radius, roof z, start s, removal s) roof objects, filled by build()
 Kunci = namedtuple('Kunci', 'nama t d t_out mo do bz mi')
 
 
@@ -41,14 +41,14 @@ def K(nama, t, d=1.0, t_out=None, mo='pop', do=0.5, bz=0.0, mi='grow'):
 
 
 class Site:
-    """Titik instans dan mesh denah per kunci waktu."""
+    """Instance points and plan meshes per time key."""
 
     def __init__(self):
         self.pr, self.pts, self.bag = Protos(), {}, {}
         self.rnd = random.Random(SEED)
 
     def put(self, key, name, fn, x, y, z=0.0, rz=0.0, scl=(1.0, 1.0, 1.0)):
-        """Satu instans; z mutlak (dasar purwarupa)."""
+        """One instance; absolute z (prototype base)."""
         self.pts.setdefault(key, []).append((x, y, z, rz, scl, self.pr.get(name, fn), 0.001 + 0.998 * self.rnd.random()))
 
     def mesh(self, key):
@@ -70,13 +70,13 @@ class Site:
                     _naik(ob, k, *g)
 
 
-# ================================================================================================= bangunan naik bergelombang
+# ================================================================================================= buildings rising in a wave
 
 def _gelombang(k):
-    """(tunda(x, y), jeda) untuk bagian yang luas: bangunan naik sebagai gelombang yang berjalan sepanjang ruasnya, bukan satu
-    lempeng atap yang muncul sekaligus di tanah. jeda = beda waktu ujung ke ujung (dtk); lama naik = k.d - jeda, jadi waktu
-    selesai tidak berubah. None = naik serempak (objek kecil)."""
-    def sudut(a0, a1, jeda, c=C):                               # dari sudut a0 (dulu) ke a1 (akhir) di sekitar c, derajat
+    """(delay(x, y), spread) for large parts: the building rises as a wave travelling along its segment, not as one
+    roof slab that appears all at once on the ground. spread = time difference end to end (s); rise duration = k.d - spread, so the finish
+    time does not change. None = rise simultaneously (small objects)."""
+    def sudut(a0, a1, jeda, c=C):                               # from angle a0 (first) to a1 (last) around c, degrees
         m, h = (a0 + a1) / 2, (a1 - a0) / 2
         def f(x, y):
             d = (math.degrees(math.atan2(y - c[1], x - c[0])) - m + 180.0) % 360.0 - 180.0
@@ -92,7 +92,7 @@ def _gelombang(k):
         a, b, _ = GB._fahd_parts(P)[int(ekor)]; return sudut(b, a, 0.4)
     if n == 'fahd_atap_kubah':
         return sudut(P.kfc, P.kfa, 0.35)
-    if n.startswith('gedung_utara_') and ekor.isdigit():        # dari sisi masjid ke luar: irisan yang mulai bersamaan tetap menyatu
+    if n.startswith('gedung_utara_') and ekor.isdigit():        # from the mosque side outwards: slices that start together stay joined
         r = [math.hypot(*q) for q in GB._clean(osm.multipolygon_outers('1472531')[2 if 'luar' in n else 1])]; r0, r1 = min(r), max(r)
         return (lambda x, y: 0.45 * min(max((math.hypot(x, y) - r0) / (r1 - r0), 0.0), 1.0)), 0.45
     if n == 'gedung_utara_atap':
@@ -105,7 +105,7 @@ def _gelombang(k):
 
 
 def _grup_naik(titik):
-    """Node: z' = z * naik(t - t_in - tunda) dan 3 m di bawah tanah sebelum gilirannya; titik=True juga menskala 'scl' instans."""
+    """Node: z' = z * rise(t - t_in - delay) and 3 m below ground before its turn; titik=True (points) also scales the instance 'scl'."""
     nama = 'saudi_naik_titik' if titik else 'saudi_naik'; ng = bpy.data.node_groups.get(nama)
     if ng:
         return ng
@@ -144,7 +144,7 @@ def _grup_naik(titik):
 
 
 def _naik(ob, k, tunda, jeda):
-    """Pasang gelombang pada satu objek denah atau titik instans."""
+    """Attach the wave to one plan object or instance point object."""
     me = ob.data; L = ob.location; titik = 'scl' in me.attributes
     me.attributes.new('tunda', 'FLOAT', 'POINT').data.foreach_set('value', [tunda(v.co.x + L.x, v.co.y + L.y) for v in me.vertices])
     mod = ob.modifiers.new('naik', 'NODES'); mod.node_group = _grup_naik(titik)
@@ -152,13 +152,13 @@ def _naik(ob, k, tunda, jeda):
     for q, v in (('t_in', k.t), ('lama', max(k.d - jeda, 0.2))):
         getattr(mod.properties.inputs, ids[q]).value = float(v)
     if titik:
-        ob.modifiers.move(len(ob.modifiers) - 1, 0)             # sebelum titik diganti instans
+        ob.modifiers.move(len(ob.modifiers) - 1, 0)             # before the points are replaced by instances
 
 
-# ================================================================================================= tepi dan petak fasad
+# ================================================================================================= edges and facade bays
 
 def _rapi(pts, tol, tutup=True):
-    """Buang titik yang hampir segaris dan ruas < 0,5 m."""
+    """Remove nearly collinear points and segments < 0.5 m."""
     p = [tuple(q) for q in pts]
     while len(p) > (3 if tutup else 2):
         n = len(p); best = None
@@ -177,23 +177,23 @@ def _rapi(pts, tol, tutup=True):
 
 
 def _sisi(S, kunci, pts, t, L0, petak, polos=None, z=0.0, minL=2.6, tutup=True, tol=0.35, lampu=None, tiang=None):
-    """Petak fasad sepanjang poligon/polyline (CCW, luar di kanan). petak, polos = (nama, fungsi pembuat); petak nominal
-    selebar L0, polos selebar 1 m, keduanya diregang sepanjang x. kunci(x, y) -> Kunci atau None (tidak dibangun).
-    Sudut dimiter menurut tebal t. lampu = (tiap n petak, masuk m, z). tiang = (z atap, tinggi parapet, jarak sumbu
-    parapet dari tepi): tiang batu di sudut yang menutup celah parapet."""
+    """Facade bays along a polygon/polyline (CCW, outside on the right). petak (bay), polos (plain) = (name, builder function); petak has
+    nominal width L0, polos is 1 m wide, both stretched along x. kunci(x, y) -> Kunci or None (not built).
+    Corners are mitred by the thickness t. lampu = (every n bays, inset m, z). tiang = (roof z, parapet height, distance of the
+    parapet axis from the edge): stone posts at corners that close the parapet gap."""
     p = _rapi(pts, tol, tutup); n = len(p); m = n if tutup else n - 1
     E = []
     for i in range(m):
         a, b = p[i], p[(i + 1) % n]; L = math.dist(a, b)
         E.append((a, b, L, (b[0] - a[0]) / L, (b[1] - a[1]) / L))
-    def miter(e0, e1):                                          # perpanjangan ruas di sudut: t tan(belok / 2)
+    def miter(e0, e1):                                          # extension of a segment at a corner: t tan(turn / 2)
         cr = e0[3] * e1[4] - e0[4] * e1[3]; dt = e0[3] * e1[3] + e0[4] * e1[4]
         return max(-1.2 * t, min(1.2 * t, t * math.tan(math.atan2(cr, dt) / 2) if dt > -0.95 else 0.0))
     jl = 0
     for i in range(m) if tiang else ():
         if i == 0 and not tutup:
             continue
-        e0, e1 = E[i - 1], E[i]; bx, by = e0[4] + e1[4], -(e0[3] + e1[3]); q = math.hypot(bx, by)       # garis bagi ke luar
+        e0, e1 = E[i - 1], E[i]; bx, by = e0[4] + e1[4], -(e0[3] + e1[3]); q = math.hypot(bx, by)       # outward bisector
         if q < 0.3 or abs(e0[3] * e1[4] - e0[4] * e1[3]) < 0.12:
             continue
         o = tiang[2] * 2.0 / q; x, y = e1[0][0] + bx / q * o, e1[0][1] + by / q * o; key = kunci(x, y)
@@ -222,9 +222,9 @@ def _sisi(S, kunci, pts, t, L0, petak, polos=None, z=0.0, minL=2.6, tutup=True, 
 
 
 def _potong(poly, z0, h, planes=()):
-    """Seperti GB._piece (prisma poligon yang dipotong bidang tegak), tetapi memakai triangulasi Delaunay berkendala:
-    cincin OSM gedung utara menyentuh dirinya sendiri di lekuk, dan triangulasi biasa menutup lekuk itu dengan segitiga
-    terbalik (tampak sebagai lubang cokelat di kotak abu-abu). bmesh atau None bila kosong."""
+    """Like GB._piece (polygon prism cut by vertical planes), but uses constrained Delaunay triangulation:
+    the OSM ring of the north building touches itself at a notch, and ordinary triangulation closes that notch with a flipped
+    triangle (visible as a brown hole in the grey-box). bmesh or None if empty."""
     poly = GB._clean(poly); n = len(poly)
     vs, _, fs, *_ = delaunay_2d_cdt([Vector(p) for p in poly], [(i, (i + 1) % n) for i in range(n)], [], 0, 1e-4)
     bm = bmesh.new(); V = [bm.verts.new((v.x, v.y, z0)) for v in vs]
@@ -260,7 +260,7 @@ def _dalam(x, y, poly, tepi=0.0):
 
 
 def _benda(S, daerah, name, fn, x, y, rz, lx, ly, z, halang=True):
-    """Taruh satu benda atap bila seluruh tapaknya (lx x ly, diputar rz) ada di satu daerah. daerah(x, y) -> Kunci."""
+    """Place one roof object if its whole footprint (lx x ly, rotated rz) is in one area. daerah (area) (x, y) -> Kunci."""
     c, s = math.cos(rz), math.sin(rz); keys = set()
     for a in (-0.5, 0.0, 0.5):
         for b in (-0.5, 0.0, 0.5):
@@ -279,8 +279,8 @@ def _benda(S, daerah, name, fn, x, y, rz, lx, ly, z, halang=True):
 # ================================================================================================= Mas'a
 
 def _blok_masa(S, key, x0, x1, y0, y1, H, levels, pitch, dep, petak, atap, ujung):
-    """Satu ruas Mas'a (greybox._arcade_block): inti dengan dinding dalam menyala, pelat lantai, petak serambi di muka
-    timur dan barat, dan di ujung utara / selatan bila ruas itu ujung bangunan."""
+    """One Mas'a segment (greybox._arcade_block): core with lit inner walls, floor slabs, portico bays on the east
+    and west faces, and at the north / south end if the segment is the end of the building."""
     mb = S.mesh(key)
     ya, yb = y0 + (dep if ujung[0] else 0.0), y1 - (dep if ujung[1] else 0.0)
     cx0, cx1 = x0 + dep, x1 - dep
@@ -337,7 +337,7 @@ def _masa3(S):
         for i in range(n):
             y = ys[k] + (i + 0.5) * q
             if min(abs(y - MS['y_safa'] - 16.0), abs(y - MS['y_marwah'] + 16.0)) < 20.0:
-                continue                                        # kubah Safa dan Marwah
+                continue                                        # Safa and Marwah domes
             S.put(key, 'sky_besar', lambda: SP.sky_panjang(13.0, 4.2, 1.7, 8), MS['x'], y, H, math.pi / 2)
             for sx in (-1, 1):
                 if (i + k + (sx > 0)) % 2:
@@ -352,14 +352,14 @@ def _masa3(S):
         S.put(key, 'kubah_masa', lambda: SP.kubah(13.0, 0.0, 4.0, seg=96, nj=28, puncak=2.5, alas=1.6), MS['x'], y, H)
 
 
-# ================================================================================================= galeri pertama
+# ================================================================================================= first gallery
 
 def _ruas(th):
     return next((i for i, (_, a, b) in enumerate(GB.SEGS1) if a <= th < b), len(GB.SEGS1) - 1)
 
 
 class Galeri:
-    """Kunci waktu bagian galeri pertama menurut titik: tetap, dibongkar dtk 66, tepi garis Fahd (greybox._saudi1)."""
+    """Time key of a first-gallery part by point: permanent, demolished at 66 s, edge on the Fahd line (greybox._saudi1)."""
 
     def __init__(self, P):
         self.P = P
@@ -373,7 +373,7 @@ class Galeri:
         return K(f'galeri1_dalam_{nama}', t, GB.DUR_SEG1, GB.T_OTT_OUT0, 'sink', GB.T_OTT_OUT1 - GB.T_OTT_OUT0)
 
     def di(self, x, y, masuk=0.6, luar=0.0):
-        """Kunci di titik (x, y): jari-jari digeser `masuk` ke pusat dulu (untuk titik di muka luar)."""
+        """Key at point (x, y): the radius is first shifted `masuk` towards the centre (for points on the outer face)."""
         th = GB._ang(x, y); r = math.dist((x, y), C) - masuk; v = self.P.val(th)
         if not v['ok']:
             return None
@@ -381,7 +381,7 @@ class Galeri:
         return self.kunci(_ruas(th), 'K' if pc['K'][0] <= r <= pc['K'][1] else 'R')
 
     def atap(self, x, y, m0=1.7, m1=2.2):
-        """Kunci bila (x, y) di atap galeri (jarak radial m0 dari parapet dalam, m1 dari tepi luar)."""
+        """Key if (x, y) is on the gallery roof (radial distance m0 from the inner parapet, m1 from the outer edge)."""
         th = GB._ang(x, y); v = self.P.val(th); r = math.dist((x, y), C)
         if not v['ok'] or r < v['g'] + m0 or r > v['o1'] - m1:
             return None
@@ -389,7 +389,7 @@ class Galeri:
 
 
 def _pita(G, S, ths, i, kf):
-    """Badan galeri pertama untuk satu rentang sudut (greybox._gal_ring): pita kutub per bagian."""
+    """Body of the first gallery for one angular range (greybox._gal_ring): a polar band per part."""
     P = G.P; V = [P.val(t) for t in ths]; PC = [P.pieces(t) for t in ths]
     g = [v['g'] for v in V]; o = [v['o1'] for v in V]; w = [v['g'] + v['ld'] for v in V]
     ws = [v['g'] + v['ld'] if v['ld'] > 0.3 else v['g'] for v in V]
@@ -402,7 +402,7 @@ def _pita(G, S, ths, i, kf):
     band(g, ws, *GB.LV1, MR, BT, BT)
     band(g, ws, H1 - 1.0, H1 - 0.01, 'saudi_atap', BT, BT)
     sempit = [(t, v) for t, v in zip(ths, V) if v['ok'] and v['ld'] < 2.0]
-    if len(sempit) > 1:                                         # pita sempit tanpa serambi: parapet polos di muka dalam
+    if len(sempit) > 1:                                         # narrow band without a portico: plain parapet on the inner face
         tt = [t for t, _ in sempit]; gg = [v['g'] for _, v in sempit]
         for a, b, z0, z1, m in ((0.15, 0.55, H1, H1 + 1.1, BT), (0.05, 0.65, H1 + 1.1, H1 + 1.2, MR)):
             GB._clip_polar(S.mesh(G.kunci(i, 'K')), tt, [x + a for x in gg], [x + b for x in gg], [-1e9] * len(tt), [1e9] * len(tt), z0, z1, m, m, m, 0.0)
@@ -420,7 +420,7 @@ def _saudi1(S, P):
     for i, (nama, a, b) in enumerate(GB.SEGS1):
         for p, q, kf in P.split_kf(a, b):
             _pita(G, S, P.sub(p, q), i, kf)
-    # --- serambi dalam: petak di antara baris pilar greybox._piers (plan.BAY_U / BAY_V), pilar pojok
+    # --- inner portico: bays between the pillar rows of greybox._piers (plan.BAY_U / BAY_V), corner pillars
     u0, u1, v0, v1 = OU['u0'] - GAP, OU['u1'] + GAP, OU['v0'] - GAP, OU['v1'] + GAP; sz = 1.4
     def grid(lo, hi, c, step):
         return [lo] + [c + k * step for k in range(math.ceil((lo + sz - c) / step), math.floor((hi - sz - c) / step) + 1)] + [hi]
@@ -446,7 +446,7 @@ def _saudi1(S, P):
             x, y = plan.to_world(u + su * 0.55, v + sv * 0.55); key = serambi(x, y)
             if key:
                 S.put(key, 'pilar_sudut', SP.pilar_sudut, x, y, 0.0, rot)
-    # --- fasad luar mengikuti cincin OSM; parapet polos di sisi Mas'a dan garis Fahd
+    # --- outer facade follows the OSM ring; plain parapet on the Mas'a side and the Fahd line
     ths = [t for t in P.ths]; runs = []
     for t0, t1 in zip(ths, ths[1:]):
         tm = (t0 + t1) / 2; v = P.val(tm)
@@ -468,7 +468,7 @@ def _saudi1(S, P):
         if jenis == 'osm':
             _sisi(S, G.di, pts, 0.45, 4.6, luar, pol, tutup=False, tol=0.25, lampu=(3, 2.2, H1), tiang=(H1, PAR, 0.05))
         elif jenis:
-            if jenis == 'masa':                                 # sisi Mas'a di selatan bukit Safa tidak tertutup Mas'a: tetap berpetak
+            if jenis == 'masa':                                 # Mas'a side south of Safa hill is not covered by the Mas'a: keeps its bays
                 buka = [p for p in pts if p[1] < MS['y_safa'] + 1.0]
                 if len(buka) > 1 and math.dist(buka[0], buka[-1]) > 2.5:
                     _sisi(S, G.di, buka, 0.45, 4.6, luar, pol, tutup=False, tol=0.25)
@@ -476,7 +476,7 @@ def _saudi1(S, P):
                 if len(pts) < 2:
                     continue
             _sisi(S, tepi, pts, 0.0, 1.0, ('parapet_polos', _parapet_polos), None, minL=0.3, tutup=False, tol=0.05)
-    for t0, t1 in zip(ths, ths[1:]):                            # muka ujung galeri (Safa): dinding jari-jari ikut berpetak
+    for t0, t1 in zip(ths, ths[1:]):                            # end face of the gallery (Safa): radial wall also gets bays
         a, b = P.val(t0), P.val(t1)
         if a['ok'] == b['ok']:
             continue
@@ -484,15 +484,15 @@ def _saudi1(S, P):
         if v['o1'] - v['g'] > 3.0:
             e = [GB._pt(th, v['g'] + v['ld']), GB._pt(th, v['o1'])]; d = 0.3 if b['ok'] else -0.3
             _sisi(S, lambda x, y: G.di(*GB._pt(th + d, math.dist((x, y), C)), 0.0), e if b['ok'] else e[::-1], 0.45, 4.6, luar, pol, tutup=False)
-    for t0, t1 in zip(ths, ths[1:]):                            # muka potong di Safa: terbuka ketika sisi timur dibongkar (dtk 66)
+    for t0, t1 in zip(ths, ths[1:]):                            # cut face at Safa: exposed when the east side is demolished (66 s)
         a, b = P.val(t0), P.val(t1); k0, k1 = P.pieces(t0)['K'][1], P.pieces(t1)['K'][1]
         if not (a['ok'] and b['ok']) or (k0 >= a['o1']) == (k1 >= b['o1']) or abs(min(k0, a['o1']) - min(k1, b['o1'])) < 6.0:
             continue
         e = [GB._pt(t0, min(k0, a['o1'])), GB._pt(t1, min(k1, b['o1']))]
         ks = K('galeri1_muka_safa', GB.T_OTT_OUT0, GB.T_OTT_OUT1 - GB.T_OTT_OUT0)
         _sisi(S, lambda x, y: ks, e, 0.45, 4.6, luar, pol, tutup=False)
-        print(f'[saudi] muka potong Safa: sudut {t0:.1f}, panjang {math.dist(*e):.0f} m')
-    # --- sayap barat Mas'a di ujung Marwah
+        print(f'[saudi] Safa cut face: angle {t0:.1f}, length {math.dist(*e):.0f} m')
+    # --- west wing of the Mas'a at the Marwah end
     annex = GB._annex(); i8 = len(GB.SEGS1) - 1; XM = GB.X_MASA3
     for kel, planes in (('K', [((XM, 0.0), (1.0, 0.0))]), ('R', [((XM, 0.0), (-1.0, 0.0))])):
         bm = _potong(annex, 0.0, H1, planes)
@@ -503,13 +503,13 @@ def _saudi1(S, P):
             return None
         return G.kunci(i8, 'K' if x < XM else 'R')
     _sisi(S, sayap, annex, 0.45, 4.6, luar, pol, tol=0.3, lampu=(3, 2.2, H1), tiang=(H1, PAR, 0.05))
-    # --- gerbang dan menara
+    # --- gates and minarets
     for nama, pair in GB.GATES1.items():
         _gerbang(S, G.kunci(_ruas(GB._ang(*GB._mid(pair))), 'K'), pair, {}, GB.H_GATE)
     for pos in [p for pair in GB.GATES1.values() for p in pair] + GB.MIN_SAFA:
         t = GB.T_SEG1 + GB.DT_SEG1 * _ruas(GB._ang(*pos))
         _menara(S, 'menara89_saudi1', pos, 89.0, 1.0, min(t + GB.DUR_SEG1 + 0.1, plan.SAUDI1['t1'] - 1.0), 1.0)
-    # --- benda atap pada kisi pelat (2 x 2 petak serambi), sumbu masjid
+    # --- roof objects on the slab grid (2 x 2 portico bays), mosque axes
     larang = GB.gate_polys()
     def daerah(x, y):
         k = G.atap(x, y)
@@ -534,7 +534,7 @@ def _saudi1(S, P):
 
 
 def _gerbang(S, key, pair, kw, H):
-    """Blok gerbang di letak greybox._gate (depth, out, inset sama)."""
+    """Gate block at the position of greybox._gate (same depth, out, inset)."""
     depth, out, inset = kw.get('depth', 16.0), kw.get('out', 3.0), kw.get('inset', 7.5)
     mx, my, L, tx, ty, nx, ny = GB._gate_frame(*pair); w = L - inset
     S.put(key, f'gerbang_{w:.1f}_{depth:.0f}_{H:.0f}', lambda: SP.gerbang(w, depth, H), mx + nx * (out - depth / 2), my + ny * (out - depth / 2), 0.0,
@@ -547,7 +547,7 @@ def _menara(S, nama, pos, H, s, t, dur):
     S.put(K(f'{nama}_{n}', t, dur), f'menara_{H:.0f}', lambda: SP.menara(H, s), pos[0], pos[1], 0.0, math.radians(a if s != 1.0 else plan.ROT))
 
 
-# ================================================================================================= sayap Raja Fahd
+# ================================================================================================= King Fahd wing
 
 def _fahd(S, P):
     t0 = plan.FAHD['t0']; parts = GB._fahd_parts(P); keys = [K(f'fahd_sayap_{k}', t, 1.0) for k, (_, _, t) in enumerate(parts)]
@@ -563,7 +563,7 @@ def _fahd(S, P):
     pita = [(4.3, 9.0), (13.0, 17.0)]
     _sisi(S, ruas, ring, 0.45, 4.8, ('muka_luar_fahd', lambda: SP.muka_luar(4.8, H1, pita)), ('polos_galeri', lambda: SP.polos(H1)), tutup=False, tol=0.25,
           lampu=(3, 2.2, H1), tiang=(H1, PAR, 0.05))
-    # atap bertingkat dengan jendela atas, tiga kubah
+    # tiered roof with clerestory windows, three domes
     z2 = 25.0; roof = GB._clean(osm.way_xy(GB.KF_ROOF)); kr = K('fahd_atap_kubah', t0 + 2.4, 0.6, bz=H1)
     S.mesh(kr).prism(roof, H1, z2, JD, 'saudi_atap_fahd')
     _sisi(S, lambda x, y: kr, roof, 0.35, 5.0, ('pita_fahd', lambda: SP.pita_jendela(5.0, z2 - H1, n=2, sill=1.6)), ('polos_pita_fahd', lambda: SP.polos_pita(z2 - H1)),
@@ -579,7 +579,7 @@ def _fahd(S, P):
         return not (any(math.dist((x, y), d[:2]) < d[2] + 2.4 for d in domes) or any(_jarak(x, y, g) < 1.0 or GB._inside(x, y, g) for g in GB.gate_polys() + esk)
                     or any(math.dist((x, y), m) < 6.5 for m in GB.minaret_points()))
     d25 = lambda x, y: kr if _dalam(x, y, roof, 1.6) and bebas(x, y) else None
-    def d19(x, y):                                              # atap utama (19,5 m) di dalam dan di luar pita bertingkat
+    def d19(x, y):                                              # main roof (19.5 m) inside and outside the tiered band
         th = GB._ang(x, y)
         if not P.in_kf(th) or GB._inside(x, y, roof) or _jarak(x, y, roof) < 1.6 or not bebas(x, y):
             return None
@@ -600,7 +600,7 @@ def _fahd(S, P):
                 _benda(S, d19, 'tangga', SP.rumah_tangga, x, y, a, 5.2, 4.0, H1)
             elif q > 0.88:
                 _benda(S, d19, 'ventilasi', SP.ventilasi, x, y, a, 1.2, 1.2, H1)
-    # bangunan eskalator, menara
+    # escalator buildings, minarets
     ke = K('fahd_eskalator', t0 + 2.2, 0.7)
     for wid in GB.ESCALATORS:
         xy = GB._clean(osm.way_xy(wid)); S.mesh(ke).prism(xy, 0.0, 25.0, JD, 'saudi_atap_fahd')
@@ -611,7 +611,7 @@ def _fahd(S, P):
         _menara(S, 'menara89_fahd', pos, 89.0, 1.0, t0 + 2.2, 0.8)
 
 
-# ================================================================================================= tepi mataf modern
+# ================================================================================================= edge of the modern mataf
 
 def _riwaq(S, P):
     H = GB.H_RIWAQ; pts = []
@@ -619,20 +619,20 @@ def _riwaq(S, P):
         key = K(f'riwaq_{nama}', GB.T_RIWAQ + 0.04 * k, 1.2); ths = P.sub(a, b); R = [GB.riwaq_radii(P.val(t)) for t in ths]
         g = [r[0] for r in R]; w = [r[1] for r in R]; o = [r[2] for r in R]; mb = S.mesh(key)
         mb.polar(ths, w, o, 0.0, H, 'saudi_atap_putih', BK, MR, minw=0.0)
-        mb.polar(ths, [P.val(t)['m'] for t in ths], w, 0.0, 0.05, MR, MR, MR)      # lantai serambi, mulai tepi bukaan mataf
+        mb.polar(ths, [P.val(t)['m'] for t in ths], w, 0.0, 0.05, MR, MR, MR)      # portico floor, from the edge of the mataf opening
         for z0, z1 in ((9.2, 10.4), (18.4, 19.6), (H - 1.0, H - 0.01)):
             mb.polar(ths, [x + 0.1 for x in g], w, z0, z1, 'saudi_atap_putih' if z1 > 20 else MR, MR, MR)
         mb.polar(ths, [x - 0.55 for x in o], [x - 0.15 for x in o], H, H + 1.1, MR, MR, MR); mb.polar(ths, [x - 0.65 for x in o], [x - 0.05 for x in o], H + 1.1, H + 1.2, MR, MR, MR)
         pts += [(x, y, th) for x, y, _, th in GB._along(P, a, b, lambda v: v['off']['rp'], GB.PITCH)]
-    pts.sort(key=lambda p: GB._ang(p[0], p[1]))                 # SEGS1 berurutan searah jarum jam: urutkan supaya sambungan ruas terisi
+    pts.sort(key=lambda p: GB._ang(p[0], p[1]))                 # SEGS1 is ordered clockwise: sort so the segment joints are filled
     n = len(pts); rnd = random.Random(SEED + 3)
     for i in range(n):
         (x0, y0, t0), (x1, y1, t1) = pts[i], pts[(i + 1) % n]; L = math.dist((x0, y0), (x1, y1))
         if L > 30.0:
             continue
-        nb = max(1, round(L / GB.PITCH))                        # di sudut cincin jarak dua titik bisa > satu petak
+        nb = max(1, round(L / GB.PITCH))                        # at ring corners the distance between two points can be > one bay
         xm, ym = (x0 + x1) / 2, (y0 + y1) / 2; k = _ruas(GB._ang(xm, ym)); key = K(f'riwaq_{GB.SEGS1[k][0]}', GB.T_RIWAQ + 0.04 * k, 1.2)
-        rz = math.atan2(y1 - y0, x1 - x0)                       # CCW: kiri = ke mataf = +y
+        rz = math.atan2(y1 - y0, x1 - x0)                       # CCW: left = towards the mataf = +y
         for q in range(nb):
             u = (q + 0.5) / nb
             S.put(key, 'muka_riwaq', lambda: SP.muka_riwaq(GB.PITCH), x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, 0.0, rz, (L / nb / GB.PITCH, 1.0, 1.0))
@@ -648,7 +648,7 @@ def _riwaq(S, P):
 
 
 def _portico(S, P):
-    """Serambi Utsmani satu baris (greybox._portico): petak per ruas cincin OSM, tiang di garis depan, kubah per petak."""
+    """One-row Ottoman portico (greybox._portico): bays per OSM ring segment, columns on the front line, a dome per bay."""
     Z = GB.PZ; LO = GB.LO; rf = lambda v: v['off']['fr']
     kunci = lambda th: (lambda k: K(f'serambi_utsmani_baru_{GB.SEGS1[k][0]}', GB.T_PORT + 0.1 * k, 0.6))(_ruas((th - LO) % 360.0 + LO))
     brk = sorted({GB._ang(x, y) for x, y in P.inner}); brk.append(brk[0] + 360.0)
@@ -674,10 +674,10 @@ def _portico(S, P):
         mb.polar(ths, [v['off']['b0'] for v in V], [v['off']['b1'] for v in V], Z['spring'], Z['band'], 'arcades_batu', 'arcades_batu', 'arcades_batu')
 
 
-# ================================================================================================= gedung utara
+# ================================================================================================= north building
 
 def _persegi(xy):
-    """(cx, cy, lx, ly, sudut) dari jejak persegi panjang OSM (sisi panjang = lx)."""
+    """(cx, cy, lx, ly, angle) from an OSM rectangular outline (long side = lx)."""
     p = _rapi(GB._clean(xy), 0.3); cx = sum(q[0] for q in p) / len(p); cy = sum(q[1] for q in p) / len(p)
     i = max(range(len(p)), key=lambda i: math.dist(p[i], p[(i + 1) % len(p)])); a, b = p[i], p[(i + 1) % len(p)]
     ang = math.atan2(b[1] - a[1], b[0] - a[0]); c, s = math.cos(ang), math.sin(ang)
@@ -686,7 +686,7 @@ def _persegi(xy):
 
 
 def _zm(zb):
-    """Tinggi lis utama gedung utara: di antara pita jendela kedua dan ketiga."""
+    """Height of the main cornice of the north building: between the second and third window bands."""
     return (zb[1][1] + zb[2][0]) / 2
 
 
@@ -713,7 +713,7 @@ def _utara(S):
               lampu=(4, 3.0, H), tiang=(H, 1.0, 0.45))
     di2 = lambda x, y: next((k for a0, a1, k in kunci['utara'] if a0 <= math.degrees(math.atan2(y, x)) % 360.0 < a1), None)
     di3 = lambda x, y: next((k for a0, a1, k in kunci['utara_luar'] if a0 <= math.degrees(math.atan2(y, x)) % 360.0 < a1), None)
-    # atap gedung utara, paviliun kaca, kubah kaca
+    # north building roofs, glass pavilion, glass domes
     roof = GB._clean(osm.way_xy(GB.N_ROOF)); kr = K('gedung_utara_atap', T3, 0.8, bz=H2); ZR = 42.0; mb = S.mesh(kr)
     mb.prism(roof, H2, ZR, JD, at)
     _sisi(S, lambda x, y: kr, roof, 0.35, 5.6, ('pita_utara', lambda: SP.pita_jendela(5.6, ZR - H2, n=2, sill=1.2)), ('polos_pita_utara', lambda: SP.polos_pita(ZR - H2)), z=H2,
@@ -728,19 +728,19 @@ def _utara(S):
         _sisi(S, lambda x, y: kr, xy, 0.35, 5.0, (f'pita_lentera_{zb - z0:.1f}', lambda: SP.pita_jendela(5.0, zb - z0, n=2, sill=0.6, par=0.0)), (f'polos_lentera_{zb - z0:.1f}', lambda: SP.polos_pita(zb - z0, par=0.0)),
               z=z0, minL=3.0, tol=0.3)
         S.put(kr, f'kubah_kaca_{wid}', lambda: SP.kubah_kaca([(p[0] - cx, p[1] - cy) for p in xy], zb - H2, zt - H2), cx, cy, H2)
-    # Gerbang Raja Abdullah, menara 137,5 m
+    # King Abdullah Gate, 137.5 m minarets
     _gerbang(S, K('gerbang_raja_abdullah', T3 - 0.2, 1.0), GB.GATE_ABDULLAH, GB.GATE_ARGS[4][1], 52.0)
     for k, pos in enumerate(GB.MIN137):
         _menara(S, 'menara137_utara', pos, 137.5, 1.35, T3 - 0.1 + 0.12 * k, 1.0)
-    # jembatan
+    # bridges
     for wid in GB.BRIDGES:
         tg = osm.core()['ways'][wid][1]; z0, z1 = osm.num(tg.get('min_height'), 9.5), osm.num(tg.get('height'), 21.0)
         xy = GB._clean(osm.way_xy(wid)); kb = K('jembatan_utara', T3 + 0.4, 0.6, bz=9.5)
         S.mesh(kb).prism(xy, z0, z1, JD, at)
-        def panjang(x, y, xy=xy):                               # hanya sisi panjang; ujungnya menempel gedung
+        def panjang(x, y, xy=xy):                               # long sides only; their ends abut the buildings
             return None if any(_jarak(x, y, r) < 2.0 for r in (r2, r3, GB._clean(rings[0]))) and _jarak(x, y, r2) + _jarak(x, y, r3) < 6.0 else kb
         _sisi(S, panjang, xy, 0.35, 6.4, (f'pita_jembatan_{z1 - z0:.1f}', lambda: SP.pita_jendela(6.4, z1 - z0, n=1, sill=2.2)), None, z=z0, minL=4.0, tol=0.3, lampu=(4, 2.2, z1))
-    # benda atap: kipas di sekitar Ka'bah, searah nat bahan atap (busur 15 m pada R 480, jari-jari 12 m)
+    # roof objects: a fan around the Ka'bah, aligned with the joints of the roof material (15 m arcs at R 480, radial 12 m)
     larang = GB.gate_polys() + pak; mins = GB.minaret_points()
     def bebas(x, y, m=1.6):
         return not any(GB._inside(x, y, p) or _jarak(x, y, p) < m for p in larang) and not any(math.dist((x, y), q) < 9.0 for q in mins)
@@ -752,7 +752,7 @@ def _utara(S):
         for ir in range(int(150 / dr), int(700 / dr)):
             a, r = (ia + 0.5) * da, (ir + 0.5) * dr; x, y = r * math.cos(a), r * math.sin(a); rz = a + 0.5 * math.pi; q = S.rnd.random()
             if GB._inside(x, y, r3):
-                if ia % 6 == 0:                                 # dinding rendah radial membagi atap besar menjadi teras
+                if ia % 6 == 0:                                 # low radial walls divide the large roof into terraces
                     aa = ia * da; _benda(S, d30, 'dinding_12', lambda: SP.dinding_rendah(12.0), r * math.cos(aa), r * math.sin(aa), aa, 12.0, 0.7, H3, False)
                 if ir % 4 == 0:
                     lw = r * da; rr = ir * dr
@@ -784,22 +784,22 @@ def _utara(S):
                     _benda(S, d35, 'tangga', SP.rumah_tangga, x, y, rz, 5.2, 4.0, H2)
 
 
-# ================================================================================================= plaza
+# ================================================================================================= plazas
 
 def _tz(x, y, r=4.0):
-    """Tinggi medan tertinggi di sekitar titik: lantai plaza tidak ditembus medan."""
+    """Highest terrain height around a point: so the terrain does not poke through the plaza floor."""
     return max(0.0, max(terrain.height(x + a, y + b) for a, b in ((0, 0), (r, 0), (-r, 0), (0, r), (0, -r))))
 
 
 def _plaza(S, rid, nama, t_lo, t_hi, bahan, sumbu_v, g=6.5, z=0.25):
-    """Lantai plaza yang dipasang ubin demi ubin (6,5 m) dari masjid ke luar, tidak mendahului pembongkaran rumah di tempat
-    itu; ubin dikelompokkan per 2 frame. Mengikuti medan; kereb di tepi; tiang sorot di GB._mast_points; tiang lampu di
-    sumbu lajur."""
+    """Plaza floor laid tile by tile (6.5 m) from the mosque outwards, never ahead of the demolition of the houses at that
+    place; tiles are grouped per 2 frames. Follows the terrain; kerb at the edge; floodlight poles at GB._mast_points; lamp posts on
+    the lane axes."""
     ring = GB._clean(osm.multipolygon_outers(rid)[0]); bangunan = [GB._clean(r) for r in osm.multipolygon_outers('1472531')]
     xs = [p[0] for p in ring]; ys = [p[1] for p in ring]; x0, y0 = min(xs), min(ys)
     ds = [math.hypot(*p) for p in ring]; d0, d1 = min(ds), max(ds); acak = random.Random(SEED + 9); geser = {}
     def at(x, y):
-        """Kunci waktu di titik (x, y): jarak dari Ka'bah + sedikit acak per ubin, dibulatkan ke 2 frame."""
+        """Time key at point (x, y): distance from the Ka'bah + a little randomness per tile, rounded to 2 frames."""
         q = (int((x - x0) // g), int((y - y0) // g)); r = geser.setdefault(q, acak.uniform(-0.05, 0.05))
         t = t_lo + (t_hi - t_lo) * min(max((math.hypot(x, y) - d0) / max(d1 - d0, 1.0) + r, 0.0), 1.0)
         n = round(max(t, GB._t_clear([(x, y)], t_lo, t_hi)) * 12); return K(f'{nama}_{n}', n / 12.0, mi='pop')
@@ -830,7 +830,7 @@ def _plaza(S, rid, nama, t_lo, t_hi, bahan, sumbu_v, g=6.5, z=0.25):
                 except ValueError:
                     pass
         S.mesh(key).add_bm(b2, bahan, bahan); b2.free()
-    # kereb batu di tepi yang tidak menempel bangunan
+    # stone kerb on edges that do not touch a building
     m = len(ring)
     for i in range(m):
         a, b = ring[i], ring[(i + 1) % m]; L = math.dist(a, b); q = max(1, round(L / 5.0)); dx, dy = (b[0] - a[0]) / L, (b[1] - a[1]) / L
@@ -848,7 +848,7 @@ def _plaza(S, rid, nama, t_lo, t_hi, bahan, sumbu_v, g=6.5, z=0.25):
         k = at(x, y); S.put(K(k.nama + '_tiang', k.t + 0.2, 0.6), 'tiang_sorot', SP.tiang_sorot, x, y, _tz(x, y, 1.0) + z)
     rnd = random.Random(SEED + 5)
     us = [plan.to_local(*p) for p in ring]; ua, ub = min(p[0] for p in us), max(p[0] for p in us); va, vb = min(p[1] for p in us), max(p[1] for p in us)
-    lo, hi, la, lb = (va, vb, ua, ub) if sumbu_v else (ua, ub, va, vb)       # lajur: q = 4,5 + 9 k
+    lo, hi, la, lb = (va, vb, ua, ub) if sumbu_v else (ua, ub, va, vb)       # lanes: q = 4.5 + 9 k
     for i in range(math.ceil((lo - 4.5) / 9.0), math.floor((hi - 4.5) / 9.0) + 1):
         if i % 3:
             continue
@@ -859,8 +859,8 @@ def _plaza(S, rid, nama, t_lo, t_hi, bahan, sumbu_v, g=6.5, z=0.25):
 
 
 def _celah(S):
-    """Halaman batu di antara galeri pertama, Mas'a dan gedung utara (lekuk selebar +-30 m yang di kotak abu-abu berupa medan
-    telanjang). Tepi utaranya garis lurus dari sudut gedung utara ke sudut sayap Mas'a."""
+    """Stone courtyard between the first gallery, the Mas'a and the north building (a notch about 30 m wide that in the grey-box is bare
+    terrain). Its north edge is a straight line from the north building corner to the Mas'a wing corner."""
     r1, r2 = [GB._clean(r) for r in osm.multipolygon_outers('1472531')[:2]]; annex = GB._annex()
     pa = max((p for p in r2 if p[0] > -90.0), key=lambda p: p[0] * 0.5 + p[1]); pb = max(annex, key=lambda p: p[1] - 0.2 * abs(p[0] - GB.X_MASA3))
     bm = _potong([(-150.0, 120.0), (GB.X_MASA3, 120.0), (GB.X_MASA3, pb[1] - 1.0), (pb[0], pb[1] - 1.0), (pa[0], pa[1] - 1.0), (-150.0, 200.0)], 0.0, 0.0)
@@ -875,13 +875,13 @@ def _celah(S):
     S.mesh(key).add_bm(bm, 'saudi_plaza_utara', 'saudi_plaza_utara'); bm.free()
 
 
-# ================================================================================================= lampu malam
+# ================================================================================================= night lights
 
-F_MATAF, F_MAST, F_ATAP = 0.9, 3.4, 0.8          # pengali terhadap kekuatan lampu kotak abu-abu: plaza dan pelataran utara paling terang
+F_MATAF, F_MAST, F_ATAP = 0.9, 3.4, 0.8          # multipliers on the grey-box light strengths: plazas and the north forecourt are brightest
 
 
 def _lampu(coll):
-    """Lampu malam dengan letak dan kunci waktu greybox._lights (GB._light: energi 0 -> penuh pada GB.NIGHT)."""
+    """Night lights with the positions and time keys of greybox._lights (GB._light: energy 0 -> full at GB.NIGHT)."""
     GB._light(coll, 'lampu_mataf', 'AREA', (C[0], C[1], 70.0), GB.E_MATAF * F_MATAF, (1.0, 0.95, 0.88), shape='RECTANGLE', size=140.0, size_y=175.0, spread=math.radians(50.0))
     n = 0
     for rid in ('9331006', '9331009'):
@@ -910,7 +910,8 @@ def build(scene):
     GB._report_citytime()
     ninst = sum(len(p) for p in S.pts.values()); tp = sum(S.pr.tri.values()); tb = sum(b.tris() for b in S.bag.values()); names = {i: n for n, i in S.pr.id.items()}
     tv = sum(S.pr.tri[names[p[5]]] for q in S.pts.values() for p in q)
-    print(f'[saudi] segitiga unik {tp + tb} (purwarupa {tp} dalam {len(S.pr.id)}, denah {tb}); instans {ninst} (= {tv / 1e6:.1f} juta segitiga tampil); '
-          f'{len(HALANGAN)} benda atap, {nl} lampu', flush=True)
+    print(f'[saudi] unique triangles {tp + tb} (prototypes {tp} in {len(S.pr.id)}, plan {tb}); instances {ninst} (= {tv / 1e6:.1f} million triangles shown); '
+          f'{len(HALANGAN)} roof objects, {nl} lamps', flush=True)
     for n in sorted(S.pr.tri, key=S.pr.tri.get, reverse=True)[:8]:
-        print(f'[saudi]   {n}: {S.pr.tri[n]} segitiga', flush=True)
+        print(f'[saudi]   {n}: {S.pr.tri[n]} triangles', flush=True)
+

@@ -1,45 +1,45 @@
-"""Arkade masjid kotak abu-abu (dtk 22-67): masjid Abbasiyah, halaman tambahan Ziyadah dan Bab Ibrahim, pembangunan
-ulang Utsmani dengan kubah kecil, 19 pintu (39 lengkung), menara 1 -> 4 -> 7 (BRIEF bagian 2, 4, 5, 7, 10, 13;
+"""Grey-box mosque arcades (22-67 s): the Abbasid mosque, the Ziyadah and Bab Ibrahim annex courtyards, the
+Ottoman rebuilding with small domes, 19 gates (39 arches), minarets 1 -> 4 -> 7 (BRIEF sections 2, 4, 5, 7, 10, 13;
 docs/research/E_ottoman_mosque.md).
 
-Denah hanya dari lib/plan.py (revisi 20 Des 2026, sumbu panjang TIMUR-BARAT, denah tidak simetris): COURT (muka
-serambi = tepi halaman), OUTER (muka luar dinding), ROWS (baris tiang: 4 di timur, 3 di sisi lain), BAY_U/BAY_V
-(36 petak di muka utara/selatan, 24 di timur/barat), ZIYADAH, BAB_IBRAHIM, GATES, GATE_ARCH_W, COURT_DROP,
-MINARETS_OTT, OTT_OUT. Semua dalam sumbu masjid (u ~ timur, v ~ utara) lalu plan.to_world. Dinding 1,2 m di dalam
-OUTER, jadi lorong = (DEPTH - 1,2) / ROWS = 3,6 m (3,7 m di timur). Isi halaman (lantai, jalur batu, tiang lampu,
-bangunan halaman) milik modul halaman; modul ini tidak menaruh apa pun di dalam halaman (hanya bibir lantai/atap
-serambi 0,4 m di depan baris tiang depan).
+The plan comes only from lib/plan.py (revision of 20 Dec 2026, long axis EAST-WEST, plan not symmetrical): COURT (portico
+face = courtyard edge), OUTER (outer face of the wall), ROWS (column rows: 4 on the east, 3 on the other sides), BAY_U/BAY_V
+(36 bays on the north/south faces, 24 on the east/west), ZIYADAH, BAB_IBRAHIM, GATES, GATE_ARCH_W, COURT_DROP,
+MINARETS_OTT, OTT_OUT. All in mosque axes (u ~ east, v ~ north), then plan.to_world. The wall is 1.2 m inside
+OUTER, so an aisle = (DEPTH - 1.2) / ROWS = 3.6 m (3.7 m on the east). The courtyard contents (floor, stone paths, lamp posts,
+courtyard buildings) belong to the courtyard module; this module puts nothing inside the courtyard (only the 0.4 m
+portico floor/roof lip in front of the front column row).
 
-  Abbasiyah : dtk 22,6-26. Tiang marmer, lengkung bulat sejajar muka halaman, atap datar kayu, dinding batu, 19 pintu
-              (letak plan.GATES) berlengkung bulat tanpa tangga. al-Mansur dtk 22,6-23,6 (barat S->U lalu utara
-              B->T, menara barat laut dtk 23,5), al-Mahdi dtk 24-25,3 (timur U->S lalu selatan T->B, menara timur
-              laut/tenggara/barat daya dtk 25,2/25,4/25,6). Pertumbuhan mengikuti gelombang rumah modul early yang
-              tenggelam dari dalam ke luar (rumus jadwal early disalin di _clear_abb), jadi muka halaman tumbuh lebih
-              dulu dari dinding luar. Halaman tambahan Ziyadah (utara) dtk 26,0, Bab Ibrahim (barat) dtk 26,6, masing-
-              masing serambi satu lorong di tiga sisi: sebelum itu dinding utama di tapak itu punya pintu biasa,
-              sesudahnya bukaan lebar berlengkung dari serambi utama ke halaman tambahan.
-  Utsmani   : dtk 30-34 sektor demi sektor dari barat, menyusur utara dan selatan, berakhir di timur: bagian
-              Abbasiyah tenggelam (30,0-32,2), Utsmani tumbuh (30,5-32,7: lantai serambi 0,3 m, tiang ramping, pier
-              segi delapan 1,2 m tiap 4 petak di semua baris, lengkung runcing tinggi ke dua arah, atap, dinding
-              luar), lalu satu kubah rendah berpuncak runcing per petak, baris depan dulu (31,1-33,8).
-              19 pintu: bukaan dibagi pilar sempit menjadi n lengkung runcing (lebar n x GATE_ARCH_W), bingkai portal
-              menonjol dan lebih tinggi dari dinding dengan parapet, ambang setinggi jalan (COURT_DROP per sisi) yang
-              menonjol 1,5 m ke luar, dan anak tangga turun ke lantai serambi; tanpa daun pintu. Pintu ziyadah dan
-              ibrahim ada di dinding luar halaman tambahan. 7 menara (MINARETS_OTT) di garis dinding: 4 menggantikan
-              menara sudut Abbasiyah saat sektornya dibangun ulang, ziyadah ikut sektor utara, qaitbay dtk 34,6,
-              sulaimaniyah dtk 35,3 (lengkap dtk 36,5).
-              Hilang: halaman tambahan dtk 51,6; dinding luar, pintu, tangga, dan menara dtk 52,0-53,7 (searah jarum
-              jam dari sisi Mas'a; galeri Saudi pertama menempel ke serambi, yang kini terbuka di sisi luar dengan
-              pilaster); kubah dtk 66,0-66,55 lalu serambi 66,3-67,2 (plan.OTT_OUT, perluasan mataf).
-Jalur kamera dtk 28,7-34 (lib/camera): dari halaman (dtk 31,0, tinggi 4 m) kamera melintasi muka serambi timur di
-+-dtk 31,7 pada tinggi +-9 m (lokal u 80, v -13; atap datar Abbasiyah 8,6 m masih berdiri, jarak terdekat 0,5 m) dan
-dinding timur di +-dtk 32,2 pada tinggi +-18 m (v -21). Serambi Utsmani timur baru tumbuh dtk 32,7, kubahnya dtk 33,3.
-Dibuat dengan susunan verteks langsung (tanpa ribuan objek sementara), dikelompokkan per (t_in, t_out).
+  Abbasid   : 22.6-26 s. Marble columns, round arches parallel to the courtyard face, flat wooden roof, stone walls, 19 gates
+              (positions from plan.GATES) with round arches and no steps. al-Mansur 22.6-23.6 s (west S->N, then north
+              W->E, northwest minaret 23.5 s), al-Mahdi 24-25.3 s (east N->S, then south E->W, northeast/southeast/southwest
+              minarets 25.2/25.4/25.6 s). The growth follows the wave of early-module houses that
+              sink from the inside outwards (the early schedule formula is copied in _clear_abb), so the courtyard face grows
+              before the outer wall. Ziyadah annex courtyard (north) at 26.0 s, Bab Ibrahim (west) at 26.6 s, each
+              a one-aisle portico on three sides: before that the main wall has ordinary gates on that footprint,
+              afterwards a wide arched opening leads from the main portico to the annex courtyard.
+  Ottoman   : 30-34 s, sector by sector from the west, running along north and south and ending in the east: the
+              Abbasid part sinks (30.0-32.2), the Ottoman part grows (30.5-32.7: 0.3 m portico floor, slender columns, 1.2 m
+              octagonal piers every 4 bays in all rows, tall pointed arches in both directions, roof, outer
+              wall), then one low dome with a pointed tip per bay, front row first (31.1-33.8).
+              19 gates: the opening is divided by narrow piers into n pointed arches (width n x GATE_ARCH_W), a portal frame
+              projecting from and taller than the wall with a parapet, a threshold at street level (COURT_DROP per side) that
+              projects 1.5 m outwards, and steps down to the portico floor; no door leaves. The ziyadah and
+              ibrahim gates are in the outer walls of the annex courtyards. 7 minarets (MINARETS_OTT) on the wall line: 4 replace
+              the Abbasid corner minarets when their sector is rebuilt, ziyadah follows the north sector, qaitbay 34.6 s,
+              sulaimaniyah 35.3 s (complete at 36.5 s).
+              Removal: annex courtyards at 51.6 s; outer wall, gates, stairs and minarets 52.0-53.7 s (clockwise
+              from the Mas'a side; the first Saudi gallery attaches to the portico, which is now open on its outer side with
+              pilasters); domes 66.0-66.55 s, then the portico 66.3-67.2 (plan.OTT_OUT, mataf expansion).
+Camera path 28.7-34 s (lib/camera): from the courtyard (31.0 s, 4 m high) the camera crosses the east portico face at
+about 31.7 s at a height of about 9 m (local u 80, v -13; the 8.6 m flat Abbasid roof still stands, closest distance 0.5 m) and
+the east wall at about 32.2 s at a height of about 18 m (v -21). The east Ottoman portico only grows at 32.7 s, its domes at 33.3 s.
+Built with direct vertex arrays (without thousands of temporary objects), grouped by (t_in, t_out).
 
-Angka bertanda C (perkiraan beralasan): dinding 1,2 m; Abbasiyah tiang 5 m, atap 8,0-8,6 m, dinding 9,4 m;
-Utsmani tiang 5,9 m, pangkal lengkung 6,5 m, atap 9,3-9,8 m, kubah r +-1,5 m tinggi 0,78 r + ujung runcing,
-dinding 10,4-11,5 m (muka rumah, tinggi berselang), portal pintu 12,4 m; menara Abbasiyah 28-32 m; lorong halaman
-tambahan 4,4 m; anak tangga 0,16 x 0,32 m.
+Figures graded C (reasoned estimates): wall 1.2 m; Abbasid columns 5 m, roof 8.0-8.6 m, wall 9.4 m;
+Ottoman columns 5.9 m, arch springing 6.5 m, roof 9.3-9.8 m, domes r about 1.5 m, height 0.78 r + pointed tip,
+wall 10.4-11.5 m (house frontage, alternating heights), gate portal 12.4 m; Abbasid minarets 28-32 m; annex courtyard
+aisle 4.4 m; steps 0.16 x 0.32 m.
 """
 import math, random
 import bpy, bmesh
@@ -48,13 +48,13 @@ from lib.mats import M
 
 NAME = 'arcades'
 SEED = 7541
-Q = 0.1                                   # langkah waktu pengelompokan objek (detik film)
+Q = 0.1                                   # time step for grouping objects (film seconds)
 
 CT, OU = plan.COURT, plan.OUTER
 A, O = plan.ABBASID, plan.OTTOMAN
 ZI, BI = plan.ZIYADAH, plan.BAB_IBRAHIM
-WT = 1.2                                  # tebal dinding luar, ke dalam dari plan.OUTER (C)
-ANNEX_AISLE = 4.4                         # lorong serambi halaman tambahan (C)
+WT = 1.2                                  # outer wall thickness, inwards from plan.OUTER (C)
+ANNEX_AISLE = 4.4                         # aisle of the annex courtyard porticoes (C)
 
 AB = dict(floor=0.0, col_r=0.30, col_top=5.0, imp=0.8, spring=5.4, band_top=8.0, band_t=0.6,
           roof=((8.0, 8.25, 'wood'), (8.25, 8.6, 'plaster')), arch='round', rise_f=1.0, parallel_only=True,
@@ -72,15 +72,15 @@ OT = dict(floor=0.3, col_r=0.27, col_top=5.9, imp=0.8, spring=6.5, band_top=9.3,
                     kind='pointed'))
 ROOF_TOP_OT = OT['roof'][-1][1]
 
-T_ABB_OUT = 0.45                          # Abbasiyah tenggelam
-T_OTT_IN, D_OTT_IN = 0.5, 0.55            # Utsmani tumbuh T+0,5 selama 0,55
-T_DOME, D_DOME, T_ROW = 1.1, 0.3, 0.06    # kubah mulai T+1,1, tiap baris ke luar +0,06
-REB = O['t1'] - O['t0'] - 1.8             # rentang pembangunan ulang barat -> timur (2,2 dtk)
-T_ANNEX_OUT = 51.6                        # tambahan Utsmani utara/barat hilang sebelum galeri Saudi (dtk 52)
-T_WALL_OUT, D_WALL_OUT = 52.0, 1.2        # dinding luar + pintu: searah jarum jam dari timur, dtk 52,0-53,2 (+0,5)
-T_MIN_OUT = 52.0                          # menara Utsmani: 52,0 + 0,2 k
-T_OTT_GONE = plan.OTT_OUT['t0']           # kubah tenggelam 66,0-66,6; serambi 66,3-67,2
-T_MIN_IN_LATE = dict(qaitbay=34.6, sulaimaniyah=35.3)   # menara tambahan sesudah serambi utuh, lengkap dtk 36,5 (C)
+T_ABB_OUT = 0.45                          # Abbasid part sinks
+T_OTT_IN, D_OTT_IN = 0.5, 0.55            # Ottoman part grows at T+0.5 over 0.55
+T_DOME, D_DOME, T_ROW = 1.1, 0.3, 0.06    # domes start at T+1.1, each row outwards +0.06
+REB = O['t1'] - O['t0'] - 1.8             # span of the west -> east rebuilding (2.2 s)
+T_ANNEX_OUT = 51.6                        # north/west Ottoman annexes are gone before the Saudi gallery (52 s)
+T_WALL_OUT, D_WALL_OUT = 52.0, 1.2        # outer wall + gates: clockwise from the east, 52.0-53.2 s (+0.5)
+T_MIN_OUT = 52.0                          # Ottoman minarets: 52.0 + 0.2 k
+T_OTT_GONE = plan.OTT_OUT['t0']           # domes sink 66.0-66.6; portico 66.3-67.2
+T_MIN_IN_LATE = dict(qaitbay=34.6, sulaimaniyah=35.3)   # added minarets after the portico is complete, finished at 36.5 s (C)
 
 UC, VC = (CT['u0'] + CT['u1']) / 2, (CT['v0'] + CT['v1']) / 2
 HU, HV = (OU['u1'] - OU['u0']) / 2, (OU['v1'] - OU['v0']) / 2
@@ -95,17 +95,17 @@ def _theta(u, v):
 
 
 def T_rebuild(u, v):
-    """Detik sektor (u, v) diganti Utsmani: 30,0 di barat -> 32,2 di timur, utara dan selatan bersamaan."""
+    """Time at which sector (u, v) is replaced by Ottoman: 30.0 s in the west -> 32.2 s in the east, north and south together."""
     return O['t0'] + REB * (1 - abs(_theta(u, v)) / math.pi)
 
 
 def T_ott_out(u, v):
-    """Kubah sektor (u, v) mulai tenggelam: 66,0 di barat -> 66,3 di timur; serambinya 0,3 dtk kemudian."""
+    """The domes of sector (u, v) start to sink: 66.0 s in the west -> 66.3 s in the east; the portico follows 0.3 s later."""
     return T_OTT_GONE + 0.3 * (1 - abs(_theta(u, v)) / math.pi)
 
 
 def T_wall_out(u, v):
-    """Dinding luar sektor (u, v) tenggelam: searah jarum jam mulai sisi Mas'a (timur), dtk 52,0-53,2."""
+    """The outer wall of sector (u, v) sinks: clockwise starting on the Mas'a (east) side, 52.0-53.2 s."""
     return T_WALL_OUT + D_WALL_OUT * ((-_theta(u, v)) % (2 * math.pi)) / (2 * math.pi)
 
 
@@ -113,7 +113,7 @@ def _q(t, step=Q):
     return None if t is None else round(round(t / step) * step, 3)
 
 
-# ---------------------------------------------------------------- penampung mesh
+# ---------------------------------------------------------------- mesh container
 
 def _area(poly):
     return 0.5 * sum(poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1]
@@ -121,7 +121,7 @@ def _area(poly):
 
 
 class MB:
-    """Kumpulan verteks/muka dunia dengan nama bahan per muka."""
+    """A set of world vertices/faces with a material name per face."""
     def __init__(self):
         self.v, self.f, self.m = [], [], []
 
@@ -145,7 +145,7 @@ class MB:
         self.rect(u - du / 2, u + du / 2, v - dv / 2, v + dv / 2, z0, z1, mat)
 
     def sbox(self, P, s0, s1, o0, o1, z0, z1, mat):
-        """Kotak dalam bingkai dinding P(s sepanjang dinding, o ke luar)."""
+        """Box in the wall frame P(s along the wall, o outwards)."""
         self.prism([L(*P(s0, o0)), L(*P(s1, o0)), L(*P(s1, o1)), L(*P(s0, o1))], z0, z1, mat)
 
     def cyl(self, x, y, r, z0, z1, mat, seg=8, r1=None, phase=0.0):
@@ -162,7 +162,7 @@ class MB:
         self._add(verts, faces, mat)
 
     def dome(self, x, y, r, z0, mat, seg=10, rings=4, hf=1.0, tip=0.0):
-        """Kubah: tinggi hf * r, puncak dinaikkan tip * r (runcing)."""
+        """Dome: height hf * r, apex raised by tip * r (pointed)."""
         verts, faces = [], []
         for k in range(rings):
             a = 0.5 * math.pi * k / rings; rr = r * math.cos(a); z = z0 + hf * r * math.sin(a)
@@ -180,7 +180,7 @@ class MB:
         return z0 + (hf + tip) * r
 
     def band(self, a, b, outline, thick, mat):
-        """Pelat tegak dari titik dunia a ke b; outline [(s, z)] dengan s jarak dari a."""
+        """Upright slab from world point a to b; outline [(s, z)] with s the distance from a."""
         dx, dy = b[0] - a[0], b[1] - a[1]; ln = math.hypot(dx, dy)
         ux, uy = dx / ln, dy / ln; nx, ny = -uy * thick / 2, ux * thick / 2
         n = len(outline)
@@ -192,7 +192,7 @@ class MB:
 
 
 def _arch_curve(s0, s1, zs, rise, kind, n=6):
-    """Titik lengkung dari kaki kanan (s1) lewat puncak ke kaki kiri (s0)."""
+    """Arch points from the right foot (s1) over the apex to the left foot (s0)."""
     h = (s1 - s0) / 2; c = (s0 + s1) / 2
     if kind == 'round' or rise <= h * 1.001:
         return [(c + h * math.cos(math.pi * k / (2 * n)), zs + rise * math.sin(math.pi * k / (2 * n)))
@@ -206,8 +206,8 @@ def _arch_curve(s0, s1, zs, rise, kind, n=6):
 
 
 def _openings_outline(ln, zs, zt, spans, kind, rise_f):
-    """Garis tepi pelat lengkung sepanjang ln, dari pangkal zs sampai atas zt, dengan bukaan berlengkung pada
-    rentang spans [(sa, sb)] (urut naik, 0 <= sa < sb <= ln)."""
+    """Outline of an arched slab of length ln, from the base zs to the top zt, with arched openings in
+    the spans [(sa, sb)] (in increasing order, 0 <= sa < sb <= ln)."""
     pts = [(0.0, zt), (ln, zt), (ln, zs)]
     for sa, sb in reversed(spans):
         h = (sb - sa) / 2
@@ -224,7 +224,7 @@ def _openings_outline(ln, zs, zt, spans, kind, rise_f):
 
 
 class Groups:
-    """MB per (label, t_in, t_out, dur_in, dur_out, base_z) -> satu objek bermasa hidup sama."""
+    """MB per (label, t_in, t_out, dur_in, dur_out, base_z) -> one object with a common lifetime."""
     def __init__(self):
         self.d = {}
 
@@ -264,11 +264,11 @@ def _make(name, mb, coll, base_z=0.0):
     return ob
 
 
-# ---------------------------------------------------------------- cincin serambi
+# ---------------------------------------------------------------- portico ring
 
 def _lines(lo, ca, cb, hi, na, nb, n_mid):
-    """Garis grid: lo (muka dalam dinding) -> ca (tepi halaman) dalam na lorong, ca -> cb dalam n_mid petak,
-    cb -> hi dalam nb lorong. Mengembalikan (garis, indeks ca, indeks cb)."""
+    """Grid lines: lo (inner face of the wall) -> ca (courtyard edge) in na aisles, ca -> cb in n_mid bays,
+    cb -> hi in nb aisles. Returns (lines, index of ca, index of cb)."""
     ls = [lo + (ca - lo) * i / na for i in range(na)]
     ls += [ca + (cb - ca) * k / n_mid for k in range(n_mid)]
     ls += [cb + (hi - cb) * i / nb for i in range(nb + 1)] if nb else [cb]
@@ -280,11 +280,11 @@ def _in_gaps(s, gaps, pad):
 
 
 def ring(G, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', gaps=None, stats=None):
-    """Serambi di sekeliling halaman. U = (muka dalam dinding barat, tepi halaman barat, tepi halaman timur, muka
-    dalam dinding timur), V sama untuk selatan/utara. rows {W,E,S,N} = jumlah lorong; n_u/n_v = petak sepanjang muka
-    halaman. key(u, v) / dkey(u, v, baris) -> kunci Groups bangunan / kubah. pil = sisi dengan pilaster di muka
-    dinding; ends = sisi yang punya tumpuan di garis batas (pilaster atau pilar bukaan lebar yang dibuat dinding);
-    gaps {sisi: [(s0, s1)]} = rentang tanpa tumpuan (bukaan pintu, menara)."""
+    """Porticoes around a courtyard. U = (inner face of the west wall, west courtyard edge, east courtyard edge, inner
+    face of the east wall), V likewise for south/north. rows {W,E,S,N} = number of aisles; n_u/n_v = bays along the courtyard
+    face. key(u, v) / dkey(u, v, row) -> Groups key for the structure / the domes. pil = sides with pilasters on the wall
+    face; ends = sides that have supports on the boundary line (pilasters, or the wide-opening piers made by the wall);
+    gaps {side: [(s0, s1)]} = spans without supports (gate openings, minarets)."""
     ul, iua, iub = _lines(*U, rows['W'], rows['E'], n_u)
     vl, jva, jvb = _lines(*V, rows['S'], rows['N'], n_v)
     nu, nv = len(ul) - 1, len(vl) - 1
@@ -314,7 +314,7 @@ def ring(G, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', ga
             k = j - jva; return k % pe == 0 or j == jvb
         return False
 
-    # petak: lantai serambi, atap, kubah
+    # bays: portico floor, roof, dome
     for i in range(nu):
         for j in range(nv):
             if not cell(i, j):
@@ -336,7 +336,7 @@ def ring(G, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', ga
                 md.cyl(x, y, 0.05, apex - 0.05, apex + 0.3, 'plaster', seg=4, r1=0.0)
                 if stats is not None:
                     stats['domes'] = stats.get('domes', 0) + 1
-    # tiang dan pier
+    # columns and piers
     sup = {}
     for i in range(1, nu):
         for j in range(1, nv):
@@ -354,7 +354,7 @@ def ring(G, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', ga
                 sup[(i, j)] = D['imp'] / 2
             if stats is not None:
                 stats['piers' if is_pier(i, j) else 'cols'] = stats.get('piers' if is_pier(i, j) else 'cols', 0) + 1
-    # tumpuan di garis batas: pilaster di muka dalam dinding (atau pilar bukaan lebar, dibuat oleh dinding)
+    # supports on the boundary line: pilasters on the inner wall face (or wide-opening piers, made by the wall)
     pw, pd = D['pilaster']
     for side in ends:
         if side in 'SN':
@@ -375,7 +375,7 @@ def ring(G, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', ga
                 else:
                     G.mb(*key(u, v)).rect(min(u, u + sg * pd), max(u, u + sg * pd), v - pw / 2, v + pw / 2,
                                           F, D['spring'], D['wall_mat'])
-    # lengkung: tiap ruas grid di antara dua tumpuan yang berbatasan dengan petak serambi
+    # arches: every grid segment between two supports that borders a portico bay
     for is_u in (True, False):
         fixed, along = (ul, vl) if is_u else (vl, ul)
         n_al = nv if is_u else nu
@@ -401,46 +401,46 @@ def ring(G, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', ga
     return ul, vl
 
 
-# ---------------------------------------------------------------- dinding, pintu, bukaan lebar
+# ---------------------------------------------------------------- walls, gates, wide openings
 
 def _frame(side, f):
-    """Bingkai dinding: (s sepanjang dinding, o ke luar dari muka luar f) -> lokal (u, v)."""
+    """Wall frame: (s along the wall, o outwards from the outer face f) -> local (u, v)."""
     return {'E': lambda s, o: (f + o, s), 'W': lambda s, o: (f - o, s),
             'N': lambda s, o: (s, f + o), 'S': lambda s, o: (s, f - o)}[side]
 
 
 def _gate(mb, D, P, c, n, drop):
-    """Pintu n lengkung berpusat di s = c: bingkai portal, pilar sempit, pelat lengkung sampai atas portal,
-    landasan setinggi jalan (drop) dan anak tangga turun ke lantai serambi. Tanpa daun pintu."""
+    """A gate of n arches centred at s = c: portal frame, narrow piers, arched slab up to the top of the portal,
+    threshold at street level (drop) and steps down to the portico floor. No door leaves."""
     g = D['gate']; W = n * plan.GATE_ARCH_W; pw, po, pp = g['pw'], g['po'], g['pp']
     ow = (W - (n - 1) * pp) / n
     zs = drop + g['spring']; top = g['top']; wm = D['wall_mat']
     s0 = c - W / 2
-    for q0, q1 in ((s0 - pw, s0), (s0 + W, s0 + W + pw)):          # bingkai portal (menonjol ke luar)
+    for q0, q1 in ((s0 - pw, s0), (s0 + W, s0 + W + pw)):          # portal frame (projects outwards)
         mb.sbox(P, q0, q1, -WT - 0.15, po, 0.0, top, wm)
     spans = []
     for k in range(n):
         a = s0 + k * (ow + pp)
         spans.append((a - s0, a + ow - s0))
         if k:
-            mb.sbox(P, a - pp, a, -WT, 0.1, 0.0, zs, wm)               # pilar sempit pembagi bukaan
+            mb.sbox(P, a - pp, a, -WT, 0.1, 0.0, zs, wm)               # narrow pier dividing the opening
     oc = (-WT + 0.25) / 2
     mb.band(L(*P(s0, oc)), L(*P(s0 + W, oc)), _openings_outline(W, zs, top, spans, g['kind'], g['rise_f']),
             WT + 0.25, wm)
-    if g['cornice']:                                                  # parapet portal, terbaca dari udara
+    if g['cornice']:                                                  # portal parapet, readable from the air
         mb.sbox(P, s0 - pw - 0.3, s0 + W + pw + 0.3, -WT - 0.3, po + 0.3, top, top + 0.35, 'plaster')
         for q in (s0 - pw / 2, s0 + W + pw / 2):
             mb.sbox(P, q - 0.4, q + 0.4, -WT / 2 - 0.4 + po / 2, -WT / 2 + 0.4 + po / 2, top + 0.35, top + 1.3,
                     'plaster')
     if g['steps'] and drop > D['floor']:
-        mb.sbox(P, s0, s0 + W, -WT, 1.5, 0.0, drop, 'stone_yellow')        # landasan ambang
+        mb.sbox(P, s0, s0 + W, -WT, 1.5, 0.0, drop, 'stone_yellow')        # threshold platform
         ns = max(1, round((drop - D['floor']) / 0.16)); rise = (drop - D['floor']) / ns
-        for k in range(1, ns):                                              # anak tangga turun ke dalam
+        for k in range(1, ns):                                              # steps down to the inside
             mb.sbox(P, s0, s0 + W, -WT - k * 0.32, -WT - (k - 1) * 0.32 + 0.01, 0.0, drop - k * rise, 'stone_yellow')
 
 
 def _arcade(mb, D, P, s0, s1, piers):
-    """Bukaan lebar dari serambi utama ke halaman tambahan: pilar di garis dinding, lengkung di antaranya."""
+    """Wide opening from the main portico to an annex courtyard: piers on the wall line, arches between them."""
     hw = D['arcade_pier'] / 2; zs = D['spring']; wm = D['wall_mat']
     spans, prev = [], s0
     for p in piers:
@@ -452,9 +452,9 @@ def _arcade(mb, D, P, s0, s1, piers):
 
 
 def wall_side(G, D, key, side, f, a0, a1, openings, rnd, drop=0.0):
-    """Dinding satu sisi dari a0 ke a1 (sepanjang dinding) dengan muka luar di f. openings: dict kind 'gate'
-    (s, n), 'arcade' (s0, s1, piers), atau 'skip' (s0, s1: rentang dibiarkan kosong, dibuat terpisah).
-    Mengembalikan rentang bukaan [(s0, s1)]."""
+    """One wall side from a0 to a1 (along the wall) with its outer face at f. openings: dicts of kind 'gate'
+    (s, n), 'arcade' (s0, s1, piers), or 'skip' (s0, s1: span left empty, built separately).
+    Returns the opening spans [(s0, s1)]."""
     P = _frame(side, f); g = D['gate']
     cuts = []
     for op in openings:
@@ -488,8 +488,8 @@ def _gates_on(side):
 
 
 def _main_walls(G, D, key, rnd, annex_ops, drop=True):
-    """Dinding luar utama (E/W penuh, N/S di antaranya). annex_ops {sisi: [bukaan]} untuk rentang halaman tambahan.
-    Mengembalikan gaps {sisi: [(s0, s1)]} di koordinat sepanjang dinding."""
+    """Main outer walls (E/W full length, N/S between them). annex_ops {side: [openings]} for the annex courtyard spans.
+    Returns gaps {side: [(s0, s1)]} in along-wall coordinates."""
     gaps = {}
     spans = dict(E=(OU['v0'], OU['v1']), W=(OU['v0'], OU['v1']), N=(OU['u0'] + WT, OU['u1'] - WT),
                  S=(OU['u0'] + WT, OU['u1'] - WT))
@@ -501,10 +501,10 @@ def _main_walls(G, D, key, rnd, annex_ops, drop=True):
     return gaps
 
 
-# ---------------------------------------------------------------- halaman tambahan
+# ---------------------------------------------------------------- annex courtyards
 
 def _annex_geom(which):
-    """Garis U/V, baris, jumlah petak, dan sisi dinding halaman tambahan (semua dari plan.ZIYADAH/BAB_IBRAHIM)."""
+    """U/V lines, rows, bay counts and wall sides of an annex courtyard (all from plan.ZIYADAH/BAB_IBRAHIM)."""
     a = ANNEX_AISLE
     if which == 'ziyadah':
         U = (ZI['u0'] + WT, ZI['u0'] + WT + a, ZI['u1'] - WT - a, ZI['u1'] - WT)
@@ -517,7 +517,7 @@ def _annex_geom(which):
     n_u = max(1, round((U[2] - U[1]) / plan.BAY_U)); n_v = max(1, round((V[2] - V[1]) / plan.BAY_V))
     ul, _, _ = _lines(*U, rows['W'], rows['E'], n_u)
     vl, _, _ = _lines(*V, rows['S'], rows['N'], n_v)
-    if which == 'ziyadah':      # bukaan lebar di dinding utara utama, pilar di garis u halaman tambahan
+    if which == 'ziyadah':      # wide opening in the main north wall, piers on the annex courtyard's u lines
         arc = dict(kind='arcade', s0=U[0], s1=U[3], piers=ul[1:-1])
     else:
         arc = dict(kind='arcade', s0=V[0], s1=V[3], piers=vl[1:-1])
@@ -540,11 +540,11 @@ def _annex_walls(G, D, key, which, rnd, drop=True):
     return gaps
 
 
-# ---------------------------------------------------------------- jadwal
+# ---------------------------------------------------------------- schedule
 
 def _clear_abb(u, v, reach=4.0):
-    """Detik terakhir rumah modul early di sekitar titik ini (+-reach m) mulai tenggelam
-    (rumus early._schedule: sektor al-Mansur 60-250 derajat, radial 46-116 m, jitter dan pembulatan 0,2)."""
+    """The last time an early-module house around this point (+-reach m) starts to sink
+    (formula of early._schedule: al-Mansur sector 60-250 degrees, radial 46-116 m, jitter and rounding to 0.2)."""
     best = 0.0
     for du in (-reach, 0.0, reach):
         for dv in (-reach, 0.0, reach):
@@ -557,9 +557,9 @@ def _clear_abb(u, v, reach=4.0):
 
 
 def _abb_main_in(u, v):
-    """Urutan bangun Abbasiyah: barat S->U, utara B->T (al-Mansur); timur U->S, selatan B->T (al-Mahdi; 0,9 dtk supaya tidak muncul serempak),
-    mengikuti gelombang rumah early (tumbuh saat rumah di titik itu mulai tenggelam, bagian dalam dulu);
-    selesai sebelum ABBASID['t_done']."""
+    """Abbasid build order: west S->N, north W->E (al-Mansur); east N->S, south E->W (al-Mahdi; 0.9 s so they do not appear all at once),
+    following the wave of early houses (grows when the house at that point starts to sink, inner part first);
+    finished before ABBASID['t_done']."""
     fv = (v - OU['v0']) / (OU['v1'] - OU['v0'])
     if u <= CT['u0'] + 1e-3:
         t = A['t_mansur'] + 0.6 * fv
@@ -589,14 +589,14 @@ def _ott_wall_key(u, v):
     return ('dinding_utsmani', _q(_q(T_rebuild(u, v)) + T_OTT_IN), _q(T_wall_out(u, v)), D_OTT_IN, 0.5)
 
 
-# ---------------------------------------------------------------- menara
+# ---------------------------------------------------------------- minarets
 
 def minaret_abb(mb, u, v, H, b=4.6):
     k = b / 5.4
     mb.boxc(u, v, b, b, 0.0, 10.2, 'stone_yellow')
     mb.boxc(u, v, 3.8 * k, 3.8 * k, 10.2, H - 4.2, 'stone_yellow')
     mb.boxc(u, v, 4.9 * k, 4.9 * k, H - 4.2, H - 3.8, 'plaster')
-    for i in range(4):                                     # mahkota bergerigi: 4 gigi per sisi
+    for i in range(4):                                     # toothed crown: 4 merlons per side
         s = (-1.95 + 1.3 * i) * k
         for du, dv in ((s, -2.2 * k), (s, 2.2 * k), (-2.2 * k, s), (2.2 * k, s)):
             mb.boxc(u + du, v + dv, 0.55 * k, 0.55 * k, H - 3.8, H - 2.9, 'plaster')
@@ -606,8 +606,8 @@ def minaret_abb(mb, u, v, H, b=4.6):
 
 
 def minaret_ott(mb, u, v, H, small=False):
-    """Menara Utsmani: kaki persegi, peralihan segi delapan, batang bulat yang mengecil, 2-3 balkon, tudung kerucut
-    dengan ujung runcing (lukisan acuan Khalili, foto 1880)."""
+    """Ottoman minaret: square base, octagonal transition, tapering round shaft, 2-3 balconies, conical cap
+    with a pointed finial (Khalili reference painting, 1880 photograph)."""
     s = 0.78 if small else 1.0
     x, y = L(u, v); ph = math.radians(plan.ROT + 22.5)
     zb = 0.26 * H
@@ -618,13 +618,13 @@ def minaret_ott(mb, u, v, H, small=False):
     for f in balc:
         zf = f * H
         mb.cyl(x, y, r, z, zf, 'plaster', seg=12, r1=r * 0.96)
-        mb.cyl(x, y, r + 0.45 * s, zf - 0.35, zf, 'stone_yellow', seg=12, r1=r + 0.85 * s)   # konsol
-        mb.cyl(x, y, r + 0.85 * s, zf, zf + 0.9, 'stone_yellow', seg=12)                      # balkon + pagar
+        mb.cyl(x, y, r + 0.45 * s, zf - 0.35, zf, 'stone_yellow', seg=12, r1=r + 0.85 * s)   # corbel
+        mb.cyl(x, y, r + 0.85 * s, zf, zf + 0.9, 'stone_yellow', seg=12)                      # balcony + railing
         r *= 0.84; z = zf + 0.9
     z_cap = 0.88 * H
     mb.cyl(x, y, r, z, z_cap, 'plaster', seg=12, r1=r * 0.96)
-    mb.cyl(x, y, r + 0.18, z_cap, 0.975 * H, 'stone_dark', seg=12, r1=0.0)                    # tudung kerucut
-    mb.cyl(x, y, 0.09, 0.95 * H, H, 'gold', seg=4, r1=0.0)                                   # ujung runcing
+    mb.cyl(x, y, r + 0.18, z_cap, 0.975 * H, 'stone_dark', seg=12, r1=0.0)                    # conical cap
+    mb.cyl(x, y, 0.09, 0.95 * H, H, 'gold', seg=4, r1=0.0)                                   # pointed finial
     mb.cyl(x, y, 0.22, 0.965 * H, 0.975 * H + 0.35, 'gold', seg=6, r1=0.05)
 
 
@@ -649,19 +649,19 @@ def build(scene):
     anx_t = dict(ziyadah=ZI['t'], ibrahim=BI['t'])
     main_face = dict(N=OU['v1'], W=OU['u0'])
 
-    # --- Abbasiyah utama (dtk 22-26): dinding dengan 19 pintu berlengkung bulat, serambi beratap datar
+    # --- main Abbasid mosque (22-26 s): walls with 19 round-arched gates, flat-roofed porticoes
     def abb_main(u, v):
         return _abb_key(_abb_main_in(u, v), u, v)
     skip = {X['main_side']: [dict(kind='skip', s0=X['arcade']['s0'], s1=X['arcade']['s1'])] for X in anx.values()}
     gaps_abb = _main_walls(G, AB, abb_main, random.Random(SEED + 1), skip, drop=False)
-    for w, X in anx.items():     # tapak halaman tambahan: pintu biasa sampai halaman tambahan dibangun, lalu bukaan
+    for w, X in anx.items():     # annex courtyard footprint: ordinary gates until the annex is built, then openings
         side, arc, t_an, g = X['main_side'], X['arcade'], anx_t[w], plan.gate(w)
         pre = lambda u, v, t_an=t_an: _abb_key(_abb_main_in(u, v), u, v, t_out=t_an)
         post = lambda u, v, t_an=t_an: _abb_key(t_an, u, v, 0.5)
         wall_side(G, AB, pre, side, main_face[side], arc['s0'], arc['s1'], [dict(kind='gate', s=g[2], n=g[3])], rnd)
         wall_side(G, AB, post, side, main_face[side], arc['s0'], arc['s1'], [arc], rnd)
     ring(G, AB, U_main, V_main, rows_main, n_u, n_v, abb_main, gaps=gaps_abb)
-    # --- tambahan Abbasiyah: Ziyadah (utara, dtk 26,0) dan Bab Ibrahim (barat, dtk 26,6)
+    # --- Abbasid annexes: Ziyadah (north, 26.0 s) and Bab Ibrahim (west, 26.6 s)
     for w, X in anx.items():
         if w == 'ziyadah':
             frac = lambda u, v: (u - ZI['u0']) / (ZI['u1'] - ZI['u0'])
@@ -671,13 +671,13 @@ def build(scene):
         gaps = _annex_walls(G, AB, key, w, rnd, drop=False)
         ring(G, AB, X['U'], X['V'], X['rows'], X['n_u'], X['n_v'], key, pil=X['pil'], gaps=gaps)
 
-    # --- Utsmani utama (dtk 30-34): dinding luar dan 19 pintu, serambi berkubah
+    # --- main Ottoman mosque (30-34 s): outer walls and 19 gates, domed porticoes
     ott_ops = {X['main_side']: [X['arcade']] for X in anx.values()}
     gaps_ott = _main_walls(G, OT, _ott_wall_key, random.Random(SEED + 4), ott_ops, drop=True)
-    for nm, side, pos, H in plan.MINARETS_OTT:          # menara berdiri di dinding: tanpa pilaster/lengkung di situ
+    for nm, side, pos, H in plan.MINARETS_OTT:          # minarets stand in the wall: no pilasters/arches there
         gaps_ott[side].append((pos - 2.5, pos + 2.5))
     ring(G, OT, U_main, V_main, rows_main, n_u, n_v, _ott_key, _dome_key, gaps=gaps_ott, stats=st_main)
-    # --- tambahan versi Utsmani, hilang sebelum galeri Saudi
+    # --- Ottoman-era annexes, removed before the Saudi gallery
     for w, X in anx.items():
         key = lambda u, v: _ott_key(u, v, T_ANNEX_OUT + 0.25, 'utsmani_tambahan')
         dkey = lambda u, v, r: _dome_key(u, v, r, T_ANNEX_OUT, 'kubah_tambahan')
@@ -685,10 +685,10 @@ def build(scene):
         ring(G, OT, X['U'], X['V'], X['rows'], X['n_u'], X['n_v'], key, dkey, pil=X['pil'], gaps=gaps, stats=st_anx)
     G.emit(coll)
 
-    # --- menara Abbasiyah di empat sudut: 1 (al-Mansur, barat laut) -> 4 (al-Mahdi); diganti saat sektornya dibangun
-    #     ulang. Kaki 4,6 m sebagian di dalam sudut dinding (sudut tenggara tetap di barat jalur Mas'a).
-    #     Barat laut menunggu dinding al-Mansur di sudut itu (+-dtk 23,5); tiga lainnya berurutan searah jarum jam
-    #     sesudah rumah sudut (gelombang al-Mahdi early, dtk 25,4) mulai tenggelam.
+    # --- Abbasid minarets at the four corners: 1 (al-Mansur, northwest) -> 4 (al-Mahdi); replaced when their sector is
+    #     rebuilt. The 4.6 m base is partly inside the wall corner (the southeast corner stays west of the Mas'a lane).
+    #     The northwest one waits for the al-Mansur wall at that corner (about 23.5 s); the other three follow clockwise
+    #     after the corner houses (early al-Mahdi wave, 25.4 s) start to sink.
     corners = [('barat_laut', OU['u0'], OU['v1'], None), ('timur_laut', OU['u1'], OU['v1'], 25.2),
                ('tenggara', OU['u1'], OU['v0'], 25.4), ('barat_daya', OU['u0'], OU['v0'], 25.6)]
     for nm, cu, cv, t in corners:
@@ -696,11 +696,12 @@ def build(scene):
         ob = _one('menara_abbasiyah_' + nm, coll, minaret_abb, u, v, rnd.uniform(28.0, 32.0), b=4.6)
         t = _q(_abb_main_in(u, v) + 0.2) if t is None else t
         era.span(ob, t, _q(T_rebuild(u, v)), 'grow', 'sink', 0.8, T_ABB_OUT)
-    # --- 7 menara Utsmani (plan.MINARETS_OTT) di garis dinding luar; hilang dtk 52,0-53,2
+    # --- 7 Ottoman minarets (plan.MINARETS_OTT) on the outer wall line; removed 52.0-53.2 s
     for k, (nm, side, pos, H) in enumerate(plan.MINARETS_OTT):
         u, v = plan.wall_point(side, pos, -WT / 2)
         ob = _one('menara_utsmani_' + nm, coll, minaret_ott, u, v, H, small=(nm == 'qaitbay'))
         t_in = T_MIN_IN_LATE.get(nm, _q(T_rebuild(u, v)) + 0.6)
         era.span(ob, t_in, T_MIN_OUT + 0.2 * k, 'grow', 'sink', 1.2 if nm in T_MIN_IN_LATE else 1.0, 0.6)
-    print(f'[arcades] Utsmani utama: {st_main.get("domes", 0)} kubah, {st_main.get("cols", 0)} tiang, '
-          f'{st_main.get("piers", 0)} pier; tambahan {st_anx.get("domes", 0)} kubah', flush=True)
+    print(f'[arcades] main Ottoman: {st_main.get("domes", 0)} domes, {st_main.get("cols", 0)} columns, '
+          f'{st_main.get("piers", 0)} piers; annexes {st_anx.get("domes", 0)} domes', flush=True)
+

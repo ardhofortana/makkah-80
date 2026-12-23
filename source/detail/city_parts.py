@@ -1,18 +1,18 @@
-"""Bagian kota modern (dipakai detail/city.py): pengumpul mesh, bahan, dan node lalu lintas.
+"""Modern city parts (used by detail/city.py): mesh collector, materials, and traffic nodes.
 
-Mesh. `Soup` menampung segi empat dan segitiga lepas (tanpa titik bersama) beserta pemiliknya (indeks objek), lalu
-membuat satu mesh per pemilik. Semua pola fasad ada di bahan, jadi setiap dinding membawa koordinat sendiri:
-  uv_kota (FLOAT2, titik)  : dinding: u = nomor petak jendela (bilangan bulat di kedua ujung dinding, jadi tidak ada
-                             jendela terpotong atau tertarik), v = nomor lantai (0 = tanah). Jalan: u = m melintang
-                             dari sumbu, v = m di sepanjang ruas.
-  fA (FLOAT_COLOR, muka)   : dinding: lebar jendela / petak, tinggi jendela / lantai, gaya fasad (GAYA), v puncak
-                             jalan: setengah lebar aspal, setengah lebar median, fase lampu (m), jarak lampu (m)
-                             lampu: ambang nyala 0..1, -, -, -
-  fB                       : warna dasar linear (rgb) dan acak per bangunan; lampu: warna x kuat (rgb), -
-  fC                       : dinding: peluang jendela menyala, cahaya jalan di kaki dinding, peluang toko menyala
-                             (+2 = lis lampu di mahkota), tinggi lantai (m); jalan: warna lampu (rgb), kuat
-Semua cahaya jalan, toko, dan genangan lampu dihitung di bahan (emisi = albedo x iradiasi), bukan lampu Blender, jadi
-tanpa derau dan tanpa kedip; bahan beremisi tidak didaftarkan sebagai sumber cahaya (emission_sampling NONE).
+Mesh. `Soup` holds loose quads and triangles (no shared vertices) with their owner (object index), then
+makes one mesh per owner. All facade patterns live in the materials, so every wall carries its own coordinates:
+  uv_kota (FLOAT2, point)  : walls: u = window bay number (integer at both ends of a wall, so no
+                             window is cut off or stretched), v = floor number (0 = ground). Roads: u = m across
+                             from the axis, v = m along the segment.
+  fA (FLOAT_COLOR, face)   : walls: window width / bay, window height / floor, facade style (GAYA), top v
+                             roads: asphalt half-width, median half-width, lamp phase (m), lamp spacing (m)
+                             lamps: switch-on threshold 0..1, -, -, -
+  fB                       : linear base colour (rgb) and a per-building random; lamps: colour x strength (rgb), -
+  fC                       : walls: chance a window is lit, street light at the foot of the wall, chance a shop is lit
+                             (+2 = light trim on the crown), floor height (m); roads: lamp colour (rgb), strength
+All light from streets, shops and lamp pools is computed in the materials (emission = albedo x irradiance), not Blender lamps, so
+there is no noise and no flicker; emissive materials are not registered as light sources (emission_sampling NONE).
 """
 import math
 import numpy as np
@@ -21,14 +21,14 @@ from lib import era
 
 F4 = np.float32
 STOREY = 3.5
-# gaya fasad
-TITIK, BALKON, PILAR, KACA, PITA, HARAM = 0, 1, 2, 3, 4, 5      # HARAM: hotel batu krem dengan relung lengkung tinggi
+# facade style
+TITIK, BALKON, PILAR, KACA, PITA, HARAM = 0, 1, 2, 3, 4, 5      # HARAM: cream stone hotel with tall arched recesses
 
 
 # ============================================================================== mesh
 
 class Soup:
-    """Segi empat / segitiga lepas dengan atribut per muka dan pemilik (indeks objek)."""
+    """Loose quads / triangles with per-face attributes and an owner (object index)."""
 
     def __init__(self):
         self.P = {3: [], 4: []}
@@ -46,7 +46,7 @@ class Soup:
         return 2 * sum(len(p[0]) for p in self.P[4]) + sum(len(p[0]) for p in self.P[3])
 
     def build(self, names, mats, coll):
-        """Satu objek per pemilik; asal objek di (tengah xy, z terendah). Kembali {pemilik: objek}."""
+        """One object per owner; object origin at (centre xy, lowest z). Returns {owner: object}."""
         D = {}
         for k in (4, 3):
             if self.P[k]:
@@ -87,7 +87,7 @@ class Soup:
 
 
 def inset(R, e):
-    """Cincin (N, n, 2) berlawanan jarum jam digeser ke dalam sejauh e (N,), sudut dimiter."""
+    """Ring (N, n, 2), counter-clockwise, inset by e (N,), mitred corners."""
     d1 = R - np.roll(R, 1, axis=1); d2 = np.roll(R, -1, axis=1) - R
     n1 = np.stack([-d1[..., 1], d1[..., 0]], -1); n2 = np.stack([-d2[..., 1], d2[..., 0]], -1)
     n1 = n1 / np.maximum(np.linalg.norm(n1, axis=-1, keepdims=True), 1e-6)
@@ -97,7 +97,7 @@ def inset(R, e):
 
 
 def ring_box(x, y, w, d, ang):
-    """Cincin kotak (N, 4, 2)."""
+    """Box ring (N, 4, 2)."""
     c, s = np.cos(ang), np.sin(ang)
     lx = np.array([-0.5, 0.5, 0.5, -0.5])[None] * np.asarray(w)[:, None]; ly = np.array([-0.5, -0.5, 0.5, 0.5])[None] * np.asarray(d)[:, None]
     return np.stack([x[:, None] + lx * c[:, None] - ly * s[:, None], y[:, None] + lx * s[:, None] + ly * c[:, None]], -1)
@@ -109,13 +109,13 @@ def z3(R, z):
 
 
 def side_quads(R, z0, z1, R1=None):
-    """Dinding luar cincin CCW: (N * n, 4, 3), urutan bawah-kiri, bawah-kanan, atas-kanan, atas-kiri dari luar."""
+    """Outer walls of a CCW ring: (N * n, 4, 3), order bottom-left, bottom-right, top-right, top-left seen from outside."""
     a = z3(R, z0); b = np.roll(a, -1, axis=1); c = z3(R if R1 is None else R1, z1); d = np.roll(c, -1, axis=1)
     return np.stack([a, b, d, c], 2).reshape(-1, 4, 3)
 
 
 def boxes(S, x, y, w, d, ang, z0, z1, B, mat, own, A=0.0, C=0.0):
-    """Banyak kotak polos sekaligus (5 muka)."""
+    """Many plain boxes at once (5 faces)."""
     if len(x) == 0:
         return
     R = ring_box(x, y, w, d, ang); n = len(R)
@@ -125,10 +125,10 @@ def boxes(S, x, y, w, d, ang, z0, z1, B, mat, own, A=0.0, C=0.0):
     S.add(z3(R, z1), None, rep(A, 1), rep(B, 1), rep(C, 1), mat, ow)
 
 
-# ============================================================================== node
+# ============================================================================== nodes
 
 class G:
-    """Pembantu ringkas untuk merangkai node."""
+    """Compact helper for wiring nodes."""
 
     def __init__(self, nt):
         self.nt = nt; self.N = nt.nodes; self.L = nt.links
@@ -181,7 +181,7 @@ class G:
     def between(self, x, a, b): return self.mul(self.gt(x, a), self.lt(x, b))
 
     def ss(self, x, a, b):
-        """smoothstep a -> b (a boleh > b)."""
+        """smoothstep a -> b (a may be > b)."""
         n = self.n('ShaderNodeMapRange', (x, a, b, 0.0, 1.0), interpolation_type='SMOOTHSTEP')
         return n.outputs[0]
 
@@ -209,7 +209,7 @@ class G:
         return self.n('ShaderNodeAttribute', attribute_name=name, attribute_type=kind).outputs
 
     def white(self, x, y, z=0.0):
-        """(nilai, (r, g, b)) derau putih per sel."""
+        """(value, (r, g, b)) white noise per cell."""
         o = self.n('ShaderNodeTexWhiteNoise', (self.comb(x, y, z),), noise_dimensions='3D').outputs
         return o['Value'], self.sep(o['Color'])
 
@@ -222,7 +222,7 @@ class G:
 
 
 def material(name):
-    """Bahan baru (atau yang bernama sama dikosongkan, supaya bisa disetel ulang di .blend yang sudah dirakit)."""
+    """New material (or an existing one of the same name emptied, so it can be rebuilt in an already assembled .blend)."""
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     m.node_tree.nodes.clear()
     if m.node_tree.animation_data:
@@ -241,7 +241,7 @@ def out(g, base, rough, emit=None, emit_c=None, normal=None, spec=0.4, metal=0.0
 
 
 def malam(g, t0, t1):
-    """Node Value 0 -> 1 linear dari detik t0 ke t1 (kunci linear): jam senja untuk ambang nyala tiap lampu."""
+    """Value node 0 -> 1, linear from t0 to t1 (s, linear keys): the dusk clock for each lamp's switch-on threshold."""
     v = g.n('ShaderNodeValue'); v.label = 'malam'; s = v.outputs[0]
     for t, x in ((t0, 0.0), (t1, 1.0)):
         s.default_value = x; s.keyframe_insert('default_value', frame=era.frame(t))
@@ -251,14 +251,14 @@ def malam(g, t0, t1):
     return s
 
 
-# ============================================================================== bahan
+# ============================================================================== materials
 
 HANGAT, NETRAL, DINGIN = (1.0, 0.56, 0.24), (1.0, 0.77, 0.49), (0.74, 0.89, 1.0)
 NATRIUM, LED = (1.0, 0.44, 0.12), (1.0, 0.80, 0.56)
 
 
 def mat_fasad(night, k_win=0.105, k_glow=0.105, k_shop=0.17, k_crown=0.17):
-    """Dinding semua bangunan; gaya, warna, irama jendela, dan lampu dari atribut."""
+    """Walls of all buildings; style, colour, window rhythm and lights from the attributes."""
     m = material('city_fasad'); g = G(m.node_tree); night = night(g)
     uv = g.sep(g.attr('uv_kota')['Vector']); u, v = uv[0], uv[1]
     a = g.attr('fA'); A = g.sep(a['Vector']); wf, hf, st, vtop = A[0], A[1], A[2], a['Alpha']
@@ -268,34 +268,34 @@ def mat_fasad(night, k_win=0.105, k_glow=0.105, k_shop=0.17, k_crown=0.17):
     fu, fv = g.m('FLOOR', u), g.m('FLOOR', v); cu, cv = g.sub(u, fu), g.sub(v, fv)
     s7 = g.mul(seed, 977.0)
     r1, rc = g.white(fu, fv, s7); r2, r3, r4 = rc[0], rc[1], rc[2]
-    q1, qc = g.white(fu, 311.0, s7)                                   # per kolom jendela
+    q1, qc = g.white(fu, 311.0, s7)                                   # per window column
     x = g.m('ABSOLUTE', g.sub(cu, 0.5))
     inb = g.mul(g.gt(v, 0.0), g.lt(v, vtop)); gf = g.mul(inb, g.lt(v, 1.0)); up = g.mul(inb, g.inv(g.lt(v, 1.0)))
     has = g.gt(wf, 0.01)
     is_b, is_p, is_k, is_r = g.eq(st, 1.0), g.eq(st, 2.0), g.eq(st, 3.0), g.eq(st, 4.0)
-    # jendela biasa
+    # ordinary window
     sill = g.add(0.10, g.mul(g.inv(hf), 0.42))
     w_up = g.mul(up, g.lt(x, g.mul(wf, 0.5)), g.between(cv, sill, g.add(sill, hf)))
-    # kolom balkon: pagar terang, relung gelap dengan pintu kaca, pelat lantai
+    # balcony column: light railing, dark recess with glass door, floor slab
     kb = g.mul(is_b, up, g.lt(q1, 0.62), g.lt(x, 0.46))
     rail = g.mul(kb, g.between(cv, 0.04, 0.31)); rec = g.mul(kb, g.between(cv, 0.31, 0.90))
     pintu = g.mul(rec, g.lt(x, 0.27))
     win = g.mx(g.mul(w_up, g.inv(kb)), pintu)
-    # lantai dasar: toko lebar
+    # ground floor: wide shops
     w_gf = g.mul(gf, has, g.lt(x, 0.43), g.between(cv, 0.06, 0.74))
     win = g.mx(win, w_gf)
-    # hotel batu di tepi Haram: di setiap petak ke-7 relung lengkung setinggi 8 lantai, diulang tiap 13 lantai dari atas
+    # stone hotel at the edge of the Haram: at every 7th bay an 8-floor arched recess, repeated every 13 floors from the top
     tv = g.m('FLOORED_MODULO', g.sub(vtop, v), 13.0); ym = g.mul(g.sub(tv, 1.7), sth); xm = g.mul(x, 3.5)
     ruang = g.mul(g.eq(st, 5.0), g.eq(g.m('FLOORED_MODULO', fu, 7.0), 3.0), g.gt(v, 3.0), g.lt(tv, 9.8))
     def lengkung(ra): return g.mul(g.lt(xm, ra), g.gt(ym, g.sub(1.25, g.m('SQRT', g.m('MAXIMUM', g.sub(ra * ra, g.mul(xm, xm)), 0.0)))))
     relung = g.mul(ruang, lengkung(1.25)); bingkai = g.mul(ruang, lengkung(1.68), g.inv(relung))
     win = g.mul(g.mx(win, relung), g.inv(bingkai)); lis = g.mul(g.eq(st, 5.0), g.gt(tv, 12.45), g.gt(v, 3.0))
-    # jalur di antara jendela (gaya pilar): lebih gelap daripada pilar
+    # strip between windows (pier style): darker than the pier
     strip = g.mul(is_p, up, g.lt(x, g.add(g.mul(wf, 0.5), 0.05)), g.inv(win))
     spand = g.mul(g.mx(is_k, is_r), up, g.inv(win))
-    # unit AC di bawah jendela
+    # AC unit under the window
     ac = g.mul(up, g.lt(st, 0.5), g.lt(g.m('FRACT', g.mul(r2, 7.0)), 0.34), g.lt(g.m('ABSOLUTE', g.sub(cu, 0.62)), 0.12), g.between(cv, 0.09, 0.25), has)
-    # warna dinding: noda besar, aliran debu tegak, garis lantai, kaki dinding berdebu
+    # wall colour: large stains, vertical dust streaks, floor lines, dusty wall base
     P = g.n('ShaderNodeTexCoord').outputs['Object']
     n1 = g.noise(P, 0.11, 3, 0.6); n2 = g.noise(g.vm('MULTIPLY', P, (0.9, 0.9, 0.05)), 1.0, 2, 0.6)
     val = g.mul(g.add(0.80, g.mul(n1, 0.40)), g.add(0.86, g.mul(n2, 0.28)))
@@ -303,31 +303,31 @@ def mat_fasad(night, k_win=0.105, k_glow=0.105, k_shop=0.17, k_crown=0.17):
     val = g.mul(val, g.sub(1.0, g.mul(g.ss(v, 1.2, 0.0), 0.18)))
     val = g.mul(val, g.mixf(rail, 1.0, 1.16), g.mixf(rec, 1.0, 0.30), g.mixf(strip, 1.0, 0.55), g.mixf(spand, 1.0, 0.80), g.mixf(ac, 1.0, 0.55), g.mixf(g.mx(bingkai, lis), 1.0, 1.2))
     wall = g.scale(wall0, val)
-    # kaca: gelap kecokelatan atau kebiruan per bangunan, sebagian bertirai
+    # glass: dark brownish or bluish per building, some with curtains
     tint = g.mix(g.m('FRACT', g.mul(seed, 13.0)), (0.042, 0.030, 0.021), (0.024, 0.030, 0.034))
     tir = g.mul(g.lt(r4, 0.38), g.inv(is_k), g.gt(cv, g.add(0.30, g.mul(r2, 0.35))))
     kaca = g.mix(g.mul(tir, 0.75), tint, (0.20, 0.165, 0.125))
-    kaca = g.scale(kaca, g.sub(1.15, g.mul(g.ss(cv, 0.55, 0.85), 0.55)))   # bayangan ambang atas
+    kaca = g.scale(kaca, g.sub(1.15, g.mul(g.ss(cv, 0.55, 0.85), 0.55)))   # lintel shadow
     base = g.mix(win, wall, kaca)
     rough = g.mixf(win, 0.85, g.add(0.10, g.mul(r3, 0.16)))
-    # setiap kaca sedikit miring: pantulan langit berbeda antarjendela
+    # every pane slightly tilted: the sky reflection differs between windows
     ge = g.n('ShaderNodeNewGeometry').outputs
     tilt = g.scale(g.vm('SUBTRACT', g.comb(r2, r3, r4), (0.5, 0.5, 0.5)), g.mul(win, 0.045))
     nrm = g.vm('NORMALIZE', g.vm('ADD', ge['Normal'], tilt))
-    # ---- malam
+    # ---- night
     on = g.ss(night, g.add(0.06, g.mul(r2, 0.80)), g.add(0.12, g.mul(r2, 0.80)))
     p_lit = g.mixf(w_gf, g.mul(lit, g.mixf(pintu, 1.0, 1.3)), shop)
     is_on = g.mul(win, g.lt(r1, p_lit), on, g.sub(1.0, g.mul(relung, 0.9)))
     br = g.add(0.20, g.mul(g.m('POWER', r3, 5.0), 1.9))
-    br = g.mul(br, g.add(0.62, g.mul(cv, 0.62)))                       # lampu plafon: atas lebih terang
+    br = g.mul(br, g.add(0.62, g.mul(cv, 0.62)))                       # ceiling lamp: brighter at the top
     col = g.mix(g.gt(r4, 0.60), HANGAT, NETRAL); col = g.mix(g.gt(r4, 0.86), col, DINGIN)
     e_win = g.scale(col, g.mul(is_on, br, g.mixf(w_gf, k_win, k_shop)))
-    # cahaya lampu jalan di kaki dinding (albedo x iradiasi), warna natrium bila fC.y > 0
+    # street lamp light at the foot of the wall (albedo x irradiance), sodium colour when fC.y > 0
     nl = g.ss(night, 0.02, 0.35); hm = g.mul(g.m('MAXIMUM', v, 0.0), sth)
     gl = g.mul(g.m('ABSOLUTE', glow), g.m('EXPONENT', g.mul(hm, -1.0 / 8.5)), nl, k_glow)
     lampc = g.mix(g.gt(glow, 0.0), LED, NATRIUM)
     e_glow = g.scale(g.mix(1.0, base, lampc, 'MULTIPLY'), g.mul(gl, 4.0))
-    # lis lampu mahkota hotel
+    # light trim on the hotel crown
     cr = g.mul(crown, g.between(v, g.sub(vtop, 0.34), g.add(vtop, 0.06)), g.ss(night, 0.12, 0.30), k_crown)
     e = g.vm('ADD', g.vm('ADD', e_win, e_glow), g.scale((1.0, 0.52, 0.17), cr))
     out(g, base, rough, 1.0, e, nrm, spec=g.mixf(win, 0.25, 0.6))
@@ -335,7 +335,7 @@ def mat_fasad(night, k_win=0.105, k_glow=0.105, k_shop=0.17, k_crown=0.17):
 
 
 def mat_atap(night):
-    """Atap, tandon, unit AC, parabola, pelat: warna dari fB, dengan noda, sambungan, dan debu."""
+    """Roofs, tanks, AC units, satellite dishes, slabs: colour from fB, with stains, joints and dust."""
     m = material('city_atap'); g = G(m.node_tree); night = night(g)
     b = g.attr('fB'); P = g.n('ShaderNodeTexCoord').outputs['Object']
     n1 = g.noise(P, 0.16, 3, 0.62); n2 = g.noise(P, 1.1, 2, 0.6)
@@ -348,7 +348,7 @@ def mat_atap(night):
 
 
 def mat_jalan(night, k=0.19):
-    """Pita jalan: aspal berlajur, garis marka tipis, median, kansteen, trotoar; genangan lampu jalan di malam hari."""
+    """Road ribbon: asphalt with lanes, thin marking lines, median, kerb, pavement; street lamp pools at night."""
     m = material('city_jalan'); g = G(m.node_tree); night = night(g)
     uv = g.sep(g.attr('uv_kota')['Vector']); u, s = uv[0], uv[1]
     a = g.attr('fA'); A = g.sep(a['Vector']); hw, med, ph, spc = A[0], A[1], A[2], a['Alpha']
@@ -356,10 +356,10 @@ def mat_jalan(night, k=0.19):
     au = g.m('ABSOLUTE', u); P = g.n('ShaderNodeTexCoord').outputs['Object']
     n1 = g.noise(P, 0.05, 3, 0.6); n2 = g.noise(P, 0.7, 2, 0.6)
     lane = 3.4
-    lu = g.m('DIVIDE', g.sub(hw, au), lane); trk = g.m('COSINE', g.mul(lu, 4 * math.pi))      # dua jejak roda per lajur
+    lu = g.m('DIVIDE', g.sub(hw, au), lane); trk = g.m('COSINE', g.mul(lu, 4 * math.pi))      # two wheel tracks per lane
     val = g.mul(g.add(0.72, g.mul(n1, 0.56)), g.add(0.9, g.mul(n2, 0.2)), g.add(1.0, g.mul(trk, 0.07)))
     asp = g.scale(fb['Color'], val)
-    asp = g.mix(g.mul(g.ss(g.sub(hw, au), 1.6, 0.2), 0.45), asp, (0.135, 0.108, 0.078))       # debu di tepi
+    asp = g.mix(g.mul(g.ss(g.sub(hw, au), 1.6, 0.2), 0.45), asp, (0.135, 0.108, 0.078))       # dust at the edges
     lf = g.sub(lu, g.m('ROUND', lu)); inner = g.mul(g.gt(lu, 0.5), g.gt(au, g.add(med, 0.6)))
     dash = g.mul(g.lt(g.m('ABSOLUTE', lf), 0.035), inner, g.lt(g.m('FRACT', g.m('DIVIDE', s, 9.0)), 0.42), g.gt(hw, 4.4))
     tepi = g.mul(g.lt(g.m('ABSOLUTE', g.sub(g.sub(hw, au), 0.42)), 0.10), g.gt(hw, 4.4))
@@ -368,7 +368,7 @@ def mat_jalan(night, k=0.19):
     paving = g.scale((0.150, 0.130, 0.104), g.add(0.72, g.mul(n2, 0.56)))
     base = g.mix(trot, asp, paving); base = g.mix(kan, base, (0.22, 0.20, 0.165))
     md = g.lt(au, med); base = g.mix(md, base, g.scale((0.17, 0.145, 0.105), g.add(0.7, g.mul(n2, 0.6))))
-    # genangan lampu: tiang di kedua tepi, jarak spc, fase ph
+    # lamp pools: poles on both edges, spacing spc, phase ph
     d = g.mul(g.m('ABSOLUTE', g.sub(g.m('FRACT', g.add(g.m('DIVIDE', g.sub(s, ph), g.m('MAXIMUM', spc, 1.0)), 0.5)), 0.5)), spc)
     pool = g.add(0.13, g.mul(g.m('EXPONENT', g.mul(-1.0, g.m('POWER', g.m('DIVIDE', d, 10.0), 2.0))), 0.95))
     pool = g.mul(pool, g.gt(spc, 1.0), g.add(0.65, g.mul(g.ss(au, 0.0, hw), 0.45)))
@@ -378,8 +378,8 @@ def mat_jalan(night, k=0.19):
 
 
 def mat_lampu(night):
-    """Kepala lampu jalan: abu-abu di siang hari; malam menyala dengan warna dan kuat dari fB (radiansi di kamera).
-    Hanya sinar kamera yang melihat emisinya, jadi tidak ada kunang-kunang derau di aspal dan dinding."""
+    """Street lamp head: grey by day; at night lit with the colour and strength from fB (radiance at the camera).
+    Only camera rays see the emission, so there are no noise fireflies on asphalt and walls."""
     m = material('city_lampu'); g = G(m.node_tree); night = night(g)
     th = g.sep(g.attr('fA')['Vector'])[0]; b = g.attr('fB')
     on = g.ss(night, th, g.add(th, 0.05)); cam = g.n('ShaderNodeLightPath').outputs['Is Camera Ray']
@@ -388,18 +388,18 @@ def mat_lampu(night):
 
 
 def mat_mobil(night):
-    """Cat mobil dari atribut instans 'warna'; kaca dan ban dari atribut muka 'bagian' (0 cat, 1 kaca, 2 karet)."""
+    """Car paint from the instance attribute 'warna' (colour); glass and tyres from the face attribute 'bagian' (part: 0 paint, 1 glass, 2 rubber)."""
     m = material('city_mobil'); g = G(m.node_tree); night = night(g)
     w = g.attr('warna', 'INSTANCER')['Color']; k = g.attr('bagian')['Factor']
     base = g.mix(g.gt(k, 0.5), w, (0.012, 0.014, 0.017)); base = g.mix(g.gt(k, 1.5), base, (0.012, 0.011, 0.010))
-    s = g.attr('sinar', 'INSTANCER')['Factor']                          # disinari lampu jalan yang sama dengan aspalnya
+    s = g.attr('sinar', 'INSTANCER')['Factor']                          # lit by the same street lamps as the asphalt
     e = g.scale(g.mix(1.0, base, g.mix(g.gt(s, 0.0), LED, NATRIUM), 'MULTIPLY'), g.mul(g.m('ABSOLUTE', s), g.ss(night, 0.02, 0.30), 0.30))
     out(g, base, g.mixf(g.gt(k, 0.5), 0.35, 0.12), 1.0, e, spec=0.5)
     return m
 
 
 def mat_lampu_mobil(night):
-    """Bola cahaya lampu mobil: hanya terang ke arah hadapnya ('arah'), warna x kuat dari 'cahaya', ambang 'tn'."""
+    """Car light ball: bright only towards its facing direction ('arah'), colour x strength from 'cahaya' (light), threshold 'tn'."""
     m = material('city_lampu_mobil'); g = G(m.node_tree); night = night(g)
     ar = g.attr('arah', 'INSTANCER')['Vector']; ch = g.attr('cahaya', 'INSTANCER')['Color']; tn = g.attr('tn', 'INSTANCER')['Factor']
     f = g.vm('DOT_PRODUCT', g.n('ShaderNodeNewGeometry').outputs['Incoming'], ar)
@@ -413,9 +413,9 @@ def mat_lampu_mobil(night):
 
 
 def mat_sorot(night):
-    """Genangan lampu depan di aspal: kartu tembus pandang yang hanya menambah cahaya."""
+    """Headlight pool on the asphalt: a transparent card that only adds light."""
     m = material('city_sorot'); g = G(m.node_tree); night = night(g)
-    P = g.sep(g.attr('uv_kota')['Vector']); u, v = P[0], P[1]                 # u 0..1 ke depan, v -1..1 melintang
+    P = g.sep(g.attr('uv_kota')['Vector']); u, v = P[0], P[1]                 # u 0..1 forwards, v -1..1 across
     tn = g.attr('tn', 'INSTANCER')['Factor']; on = g.ss(night, tn, g.add(tn, 0.03))
     cam = g.n('ShaderNodeLightPath').outputs['Is Camera Ray']
     I = g.mul(g.ss(u, 0.0, 0.18), g.m('POWER', g.inv(u), 1.6, clamp=True), g.ss(g.m('ABSOLUTE', v), 1.0, 0.15), on, cam)
@@ -425,7 +425,7 @@ def mat_sorot(night):
     return m
 
 
-# ============================================================================== kendaraan
+# ============================================================================== vehicles
 
 def _mesh(name, V, F, bagian=None, mat=None, uv=None):
     me = bpy.data.meshes.new(name); me.from_pydata([tuple(map(float, v)) for v in V], [], F); me.update()
@@ -439,7 +439,7 @@ def _mesh(name, V, F, bagian=None, mat=None, uv=None):
 
 
 def _loft(sec, part_side, part_top):
-    """Badan kendaraan dari irisan (x0, x1, setengah lebar, z), bawah ke atas."""
+    """Vehicle body from slices (x0, x1, half-width, z), bottom to top."""
     V, F, B = [], [], []
     for x0, x1, hw, z in sec:
         V += [(x0, -hw, z), (x1, -hw, z), (x1, hw, z), (x0, hw, z)]
@@ -452,7 +452,7 @@ def _loft(sec, part_side, part_top):
 
 
 def kendaraan(mat, coll):
-    """Koleksi jenis kendaraan (urut nama): sedan, SUV, minibus, bus, pikap. Hadap +X, asal di aspal."""
+    """Collection of vehicle types (in name order): sedan, SUV, minibus, bus, pickup. Facing +X, origin on the asphalt."""
     T = [
         ('mobil_0_sedan', [(-2.2, 2.2, .85, .18), (-2.2, 2.2, .85, .30), (-2.25, 2.25, .90, .72), (-2.15, 2.05, .88, .92), (-1.35, .55, .70, 1.42)], [2, 0, 0, 1], 0),
         ('mobil_1_suv', [(-2.35, 2.35, .92, .22), (-2.35, 2.35, .92, .36), (-2.4, 2.4, .97, .95), (-2.35, 1.35, .95, 1.10), (-2.15, .75, .82, 1.80)], [2, 0, 0, 1], 0),
@@ -471,7 +471,7 @@ OKTA_F = [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 
 
 
 def bola(name, mat):
-    """Ikosahedron jari-jari 1: bintik cahaya kendaraan."""
+    """Icosahedron of radius 1: vehicle light speck."""
     p = (1 + 5 ** .5) / 2
     V = np.array([(-1, p, 0), (1, p, 0), (-1, -p, 0), (1, -p, 0), (0, -1, p), (0, 1, p), (0, -1, -p), (0, 1, -p),
                   (p, 0, -1), (p, 0, 1), (-p, 0, -1), (-p, 0, 1)]) / math.sqrt(1 + p * p)
@@ -505,7 +505,7 @@ def _store(g, geo, name, val, dt, dom='INSTANCE'):
 
 
 def _titik(ob, attrs):
-    """Isi mesh titik dengan atribut {nama: (tipe, larik)}."""
+    """Fill a point mesh with attributes {name: (type, array)}."""
     at = ob.data.attributes
     for k, (dt, a) in attrs.items():
         d = at.new(k, dt, 'POINT').data
@@ -519,7 +519,7 @@ def titik(name, n, co=None):
 
 
 def node_parkir(koleksi):
-    """Mobil parkir: titik dengan rot (radian), jenis, warna -> instans diam."""
+    """Parked cars: points with rot (radians), type, colour -> static instances."""
     t, g = _group('city_parkir'); gi = g.n('NodeGroupInput'); go = g.n('NodeGroupOutput')
     ci = g.n('GeometryNodeCollectionInfo', transform_space='ORIGINAL')
     ci.inputs[0].default_value = koleksi; ci.inputs[1].default_value = True; ci.inputs[2].default_value = True
@@ -531,10 +531,10 @@ def node_parkir(koleksi):
 
 
 def node_lalin(jalur, koleksi, bola_ob, sorot_ob, cam, px):
-    """Lalu lintas: setiap titik = satu mobil di jalur (kurva poli) nomor 'jalur'.
-    s = (s0 + v t) mod panjang; posisi dan arah dari Sample Curve, digeser 'lat' m ke kanan arah laju. Radius kurva =
-    detik film jalan itu muncul. Bintik lampu dibesarkan menurut jarak ke kamera akhir (px = piksel fokus 4K) supaya
-    diameternya tidak pernah kurang dari 2 piksel (tidak berkedip); kuatnya diturunkan sebanding."""
+    """Traffic: each point = one car on the lane (poly curve) numbered 'jalur' (lane).
+    s = (s0 + v t) mod length; position and direction from Sample Curve, shifted 'lat' m to the right of travel. Curve radius =
+    film time (s) that road appears. Light specks are enlarged with distance to the final camera (px = 4K focal pixels) so their
+    diameter is never below 2 pixels (no flicker); their strength is reduced in proportion."""
     t, g = _group('city_lalin'); gi = g.n('NodeGroupInput'); go = g.n('NodeGroupOutput')
     det = g.m('DIVIDE', g.sub(g.n('GeometryNodeInputSceneTime').outputs['Frame'], 1.0), float(era.FPS))
     L = _named(g, 'panjang')
@@ -548,7 +548,7 @@ def node_lalin(jalur, koleksi, bola_ob, sorot_ob, cam, px):
     ada = g.mul(g.ss(g.sub(det, sc.outputs['Value']), 0.3, 1.1), g.ss(g.m('MINIMUM', s, g.sub(L, s)), 1.0, 14.0))
     besar = g.m('MAXIMUM', ada, 0.001)
     pts = g.n('GeometryNodeMeshToPoints', {'Mesh': gi.outputs[0]}).outputs[0]
-    # rekam semua medan di titik supaya bisa dipakai sesudah titik dipindah
+    # capture all fields on the points so they can be used after the points are moved
     for nm, val, dt in (('arah', T, 'FLOAT_VECTOR'), ('besar', besar, 'FLOAT'), ('tujuan', pos, 'FLOAT_VECTOR')):
         pts = _store(g, pts, nm, val, dt, 'POINT')
     sp = g.n('GeometryNodeSetPosition', {'Geometry': pts, 'Position': _named(g, 'tujuan', 'FLOAT_VECTOR')}).outputs[0]
@@ -560,7 +560,7 @@ def node_lalin(jalur, koleksi, bola_ob, sorot_ob, cam, px):
                                                'Rotation': rot, 'Scale': g.comb(bs, bs, bs)}).outputs[0]
     P = g.n('GeometryNodeInputPosition').outputs[0]
     D = g.vm('DISTANCE', P, cam); hl = _named(g, 'setengah')
-    rmin = 0.5 * 2.2 / px                                                  # jari-jari untuk diameter 2,2 px per meter jarak
+    rmin = 0.5 * 2.2 / px                                                  # radius for a diameter of 2.2 px per metre of distance
     J = g.n('GeometryNodeJoinGeometry'); g.L.new(mob, J.inputs[0])
     for sg, nm, r0, warna in ((1.0, 'depan', 0.36, 'kepala'), (-1.0, 'belakang', 0.33, 'ekor')):
         r = g.m('MAXIMUM', g.mul(D, rmin), r0)

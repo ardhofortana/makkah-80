@@ -1,22 +1,22 @@
-"""Pembantu modul detail saudi (tahap 5): bahan lokal 'saudi_*', penampung mesh, purwarupa instans (petak fasad, serambi,
-menara, gerbang, kubah, benda atap, tiang lampu) dan penyebar titik. Denah dan jadwal ada di detail/saudi.py.
+"""Helpers of the detail saudi module (stage 5): local 'saudi_*' materials, mesh container, instance prototypes (facade bays, porticoes,
+minarets, gates, domes, roof objects, lamp posts) and point scatterer. Plan and schedule are in detail/saudi.py.
 
-Ketelitian mengikuti jarak kamera (lib/camera, dihitung dengan sinar dari kamera):
-  - atap galeri pertama sisi timur laut 25-60 m (dtk 60,5-62,5, ±100 piksel/m di 4K), sisanya 100-250 m (dtk 57-63),
-  - serambi dalam galeri pertama (barat, selatan, tenggara) 160-250 m (15-23 piksel/m), menara 89 m terdekat 125 m,
-  - Mas'a 120-200 m (dtk 51-63), sayap Fahd >= 285 m, semua yang tumbuh sesudah dtk 66 >= 670 m (<= 5,5 piksel/m),
-  - malam (dtk 72-80) >= 1.150 m (<= 3 piksel/m): cahaya malam cukup lewat bahan.
+The level of detail follows the camera distance (lib/camera, computed with rays from the camera):
+  - first-gallery roof on the northeast side 25-60 m (60.5-62.5 s, about 100 pixels/m at 4K), the rest 100-250 m (57-63 s),
+  - inner portico of the first gallery (west, south, southeast) 160-250 m (15-23 pixels/m), closest 89 m minaret 125 m,
+  - Mas'a 120-200 m (51-63 s), Fahd wing >= 285 m, everything that grows after 66 s >= 670 m (<= 5.5 pixels/m),
+  - night (72-80 s) >= 1,150 m (<= 3 pixels/m): night light through materials is enough.
 
-Purwarupa: asal di dasar, x sepanjang fasad, +y ke luar (muka yang dilihat orang). Petak fasad selebar L nominal dan
-diregang sepanjang x (scl) supaya pas dengan panjang tepi bangunan. Badan bangunan berada di belakang petak dan bahannya
-jendela berkisi / dinding dalam yang menyala malam hari, jadi bukaan punya kedalaman sungguhan.
+Prototypes: origin at the base, x along the facade, +y outwards (the face people see). Facade bays have nominal width L and
+are stretched along x (scl) to fit the length of the building edge. The building body stands behind the bays and its material is
+latticed windows / inner walls that light up at night, so the openings have real depth.
 
-Cahaya malam: simpul Value 'malam' di setiap bahan yang menyala, dikunci 0 -> 1 pada greybox.saudi.NIGHT (tanpa driver
-dan tanpa frame handler). Atribut titik 'sorot' (0-1) pada purwarupa = lampu sorot fasad: emisi halus di kaki tiap
-tingkat yang memudar ke atas. Emisi bahan tidak dijadikan sumber lampu (emission_sampling NONE): bebas bintik dan tidak
-membebani light tree; penerang sungguhan adalah lampu di detail/saudi.py.
+Night light: a Value node 'malam' in every glowing material, keyed 0 -> 1 at greybox.saudi.NIGHT (without drivers
+and without frame handlers). Point attribute 'sorot' (0-1) on prototypes = facade floodlight: soft emission at the foot of each
+storey that fades upwards. Material emission is not used as a light source (emission_sampling NONE): free of noise and does not
+burden the light tree; the real illumination comes from the lamps in detail/saudi.py.
 
-Ornamen hanya geometris (kisi bintang, belah ketupat, bingkai). Tidak ada tulisan atau pola mirip huruf.
+Ornament is geometric only (star lattices, rhombi, frames). No inscriptions or letter-like patterns.
 """
 import math, random
 import numpy as np
@@ -30,14 +30,14 @@ from greybox import saudi as GB
 TAU = 2 * math.pi
 lin = DM.lin
 RR = math.radians(plan.ROT)
-SLAB = (2 * plan.BAY_U, 2 * plan.BAY_V)                  # pelat atap galeri pertama = 2 x 2 petak serambi
-HANGAT, HANGAT2 = (1.0, 0.66, 0.34), (1.0, 0.76, 0.48)  # ±2.700 K dan ±3.200 K
+SLAB = (2 * plan.BAY_U, 2 * plan.BAY_V)                  # first-gallery roof slab = 2 x 2 portico bays
+HANGAT, HANGAT2 = (1.0, 0.66, 0.34), (1.0, 0.76, 0.48)  # about 2,700 K and 3,200 K
 
 
-# ================================================================================================= bahan
+# ================================================================================================= materials
 
 def _malam(t):
-    """0 siang -> 1 malam, dikunci pada GB.NIGHT (sama dengan kotak abu-abu)."""
+    """0 day -> 1 night, keyed at GB.NIGHT (same as the grey-box)."""
     def mk():
         n = t.node('ShaderNodeValue'); n.name = 'malam'; s = n.outputs[0]
         s.default_value = 0.0; s.keyframe_insert('default_value', frame=era.frame(GB.NIGHT[0]))
@@ -51,13 +51,13 @@ def _sorot(t):
 
 
 def _uvw(t):
-    """(u, v) dinding dengan geseran per instans."""
+    """(u, v) of a wall with a per-instance offset."""
     u, v, _ = t.sep(t.wall_uv(t.P()))
     return t.comb(t.add(u, t.mul(t.rnd(), 53.0)), v, 0.0)
 
 
 def _mesjid(t):
-    """Koordinat dunia pada sumbu masjid, asal di sudut plan.COURT."""
+    """World coordinates on the mosque axes, origin at the plan.COURT corner."""
     x, y, z = t.sep(t.Pw()); c, s = math.cos(RR), math.sin(RR); cx, cy = plan.MASJID_C
     x, y = t.add(x, -cx), t.add(y, -cy)
     return (t.add(t.mul(x, c), t.mul(y, s), -plan.COURT['u0']), t.add(t.mul(x, -s), t.mul(y, c), -plan.COURT['v0']))
@@ -69,13 +69,13 @@ def _putar(t, deg):
 
 
 def _nat(t, a, w):
-    """(nomor sel, jarak ke tepi sel dalam m) untuk koordinat a dengan lebar sel w."""
+    """(cell number, distance to the cell edge in m) for coordinate a with cell width w."""
     q = t.m('DIVIDE', a, w); k = t.m('FLOOR', q); f = t.m('SUBTRACT', q, k)
     return k, t.mul(t.m('MINIMUM', f, t.m('SUBTRACT', 1.0, f)), w)
 
 
 def _batu(col, col2, w=1.2, h=0.6, var=0.10, rough=0.66, joint=0.7, stain=1.0, wash=1.0, spec=0.42, vein=0.0):
-    """Pelat batu/marmer: nat halus, beda rona per pelat, noda aliran di bawah lis, dan sorot malam."""
+    """Stone/marble slabs: fine joints, tone differences per slab, streak stains under mouldings, and night floodlight."""
     def b(t):
         r1, r2, e = AP._cell(t, _uvw(t), w, h)
         c = t.mix(t.mul(r1, 0.9), lin(col), lin(col2))
@@ -101,8 +101,8 @@ def _batu(col, col2, w=1.2, h=0.6, var=0.10, rough=0.66, joint=0.7, stain=1.0, w
 
 
 def _atap(col, col2, uv, slab, tile, joint_w=0.16, stain=1.0, border=0.0):
-    """Lantai atap: pelat besar dengan nat muai gelap, ubin di dalamnya (memudar dengan jarak), beda rona per pelat,
-    genangan debu dan noda di sepanjang nat, jejak lalu-lalang. uv(t) -> (u, v) meter."""
+    """Roof floor: large slabs with dark expansion joints, tiles inside (fading with distance), tone differences per slab,
+    dust patches and stains along the joints, foot-traffic marks. uv(t) -> (u, v) metres."""
     def b(t):
         u, v = uv(t)
         ku, eu = _nat(t, u, slab[0]); kv, ev = _nat(t, v, slab[1])
@@ -119,7 +119,7 @@ def _atap(col, col2, uv, slab, tile, joint_w=0.16, stain=1.0, border=0.0):
         c = t.cmul(c, t.add(1.0, t.mul(t.mul(t.m('SUBTRACT', rt, 0.5), 0.16), t.near(420.0, 160.0))))
         c = t.cmul(c, t.mad(a, 0.36 * stain, 1.0 - 0.19 * stain))
         c = t.mix(t.mul(t.ss(n, 0.50, 0.74), 0.38 * stain), c, t.cmul(c, lin((0.80, 0.76, 0.70))))
-        dirt = t.mul(t.ss(e, 0.95, 0.10), t.ss(n, 0.36, 0.62))                    # debu di sepanjang nat muai
+        dirt = t.mul(t.ss(e, 0.95, 0.10), t.ss(n, 0.36, 0.62))                    # dust along the expansion joints
         c = t.mix(t.mul(dirt, 0.50 * stain), c, t.cmul(c, lin((0.74, 0.70, 0.64))))
         jt = t.mul(t.ss(f, 0.022, 0.008), t.near(120.0, 50.0))
         c = t.mix(t.mul(jt, 0.55), c, t.cmul(c, 0.55))
@@ -130,21 +130,21 @@ def _atap(col, col2, uv, slab, tile, joint_w=0.16, stain=1.0, border=0.0):
 
 
 def _kipas(t):
-    """Koordinat kipas gedung utara: (busur pada jari-jari 480 m, jari-jari) di sekitar Ka'bah."""
+    """Fan coordinates of the north building: (arc at radius 480 m, radius) around the Ka'bah."""
     x, y, z = t.sep(t.Pw())
     return t.mul(t.m('ARCTAN2', y, x), 480.0), t.m('SQRT', t.add(t.mul(x, x), t.mul(y, y)))
 
 
 def _plaza(lajur_v):
-    """Lantai plaza: lajur jalan granit abu-abu tiap 9 m (lajur kosong jamaah di greybox.crowd: 4,5 + 9 k pada sumbu
-    masjid), marmer pucat di antaranya dengan garis saf tipis dan pelat besar, nat halus."""
+    """Plaza floor: grey granite walking lanes every 9 m (empty pilgrim lanes in greybox.crowd: 4.5 + 9 k on the mosque
+    axes), pale marble between them with thin prayer-row lines and large slabs, fine joints."""
     def b(t):
         x, y, z = t.sep(t.Pw()); c0, s0 = math.cos(RR), math.sin(RR); cx, cy = plan.MASJID_C
         dx, dy = t.add(x, -cx), t.add(y, -cy)
         u, v = t.add(t.mul(dx, c0), t.mul(dy, s0)), t.add(t.mul(dx, -s0), t.mul(dy, c0))
-        p, q = (u, v) if lajur_v else (v, u)                                       # q melintang lajur
-        kq, eq = _nat(t, q, 9.0)                                                   # tepi sel di 9 k; tengah di 4,5 + 9 k
-        dl = t.m('SUBTRACT', 4.5, eq)                                              # jarak ke sumbu lajur
+        p, q = (u, v) if lajur_v else (v, u)                                       # q across the lane
+        kq, eq = _nat(t, q, 9.0)                                                   # cell edges at 9 k; centre at 4.5 + 9 k
+        dl = t.m('SUBTRACT', 4.5, eq)                                              # distance to the lane axis
         kp, ep = _nat(t, p, 18.0); k3, e3 = _nat(t, q, 1.125); tu, fu = _nat(t, p, 1.5); tv, fv = _nat(t, q, 0.75)
         r1, r2, _ = t.sep(t.white(t.comb(kp, kq, 4.0)).outputs['Color'])
         rt = t.white(t.comb(tu, tv, 9.0)).outputs[0]
@@ -168,7 +168,7 @@ def _plaza(lajur_v):
 
 
 def _bintang(t, uv, s):
-    """Garis kisi bintang delapan: dua kisi persegi saling putar 45 derajat, sel s meter. 1 pada garis."""
+    """Eight-pointed star lattice lines: two square grids rotated 45 degrees to each other, cell s metres. 1 on a line."""
     u, v, _ = t.sep(uv)
     def g(a, b, w):
         fa = t.m('ABSOLUTE', t.m('SUBTRACT', t.m('FRACT', t.m('DIVIDE', a, s)), 0.5))
@@ -177,14 +177,14 @@ def _bintang(t, uv, s):
     k = math.sqrt(0.5)
     lo1, hi1 = g(u, v, s)
     lo2, hi2 = g(t.mul(t.add(u, v), k * math.sqrt(2)), t.mul(t.m('SUBTRACT', u, v), k * math.sqrt(2)), s)
-    l1 = t.ss(t.m('ABSOLUTE', t.m('SUBTRACT', hi1, 0.33)), 0.075, 0.045)          # bujur sangkar
-    l2 = t.ss(t.m('ABSOLUTE', t.m('SUBTRACT', t.add(lo1, hi1), 0.47)), 0.095, 0.055)   # belah ketupat
-    l3 = t.ss(t.m('SUBTRACT', 0.5, hi1), 0.055, 0.03)                               # rangka sel
+    l1 = t.ss(t.m('ABSOLUTE', t.m('SUBTRACT', hi1, 0.33)), 0.075, 0.045)          # square
+    l2 = t.ss(t.m('ABSOLUTE', t.m('SUBTRACT', t.add(lo1, hi1), 0.47)), 0.095, 0.055)   # rhombus
+    l3 = t.ss(t.m('SUBTRACT', 0.5, hi1), 0.055, 0.03)                               # cell frame
     return t.m('MAXIMUM', t.m('MAXIMUM', l1, l2), l3)
 
 
 def _kisi(garis, lubang, s=0.55, rough=0.6, em=0.0, metal=0.0):
-    """Kisi geometris (garis terang di atas lubang gelap); jauh -> warna rata-ratanya. em = nyala lubang malam hari."""
+    """Geometric lattice (light lines over a dark hole); far away -> its average colour. em = glow of the holes at night."""
     def b(t):
         uv = t.wall_uv(t.P()); L = _bintang(t, uv, s); nr = t.near(200.0, 480.0)
         L = t.mixf(nr, 0.46, L)
@@ -199,8 +199,8 @@ def _kisi(garis, lubang, s=0.55, rough=0.6, em=0.0, metal=0.0):
 
 
 def _jendela(t):
-    """Badan bangunan di balik petak fasad: jendela berkisi kuningan-abu di atas kaca gelap; malam hari tiap jendela
-    menyala dengan terang yang berbeda (sel 2,25 x 5 m), sebagian redup."""
+    """Building body behind the facade bays: brass-grey latticed windows over dark glass; at night each window
+    glows with a different brightness (cells 2.25 x 5 m), some dim."""
     P = t.P(); uv = t.wall_uv(P); u, v, _ = t.sep(uv)
     nr = t.near(200.0, 480.0)
     L = t.mixf(nr, 0.40, _bintang(t, uv, 0.62))
@@ -215,8 +215,8 @@ def _jendela(t):
 
 
 def _bukaan(t):
-    """Dinding dalam di belakang serambi: petak pintu gelap di antara pilaster batu (jarak 4,45 m); malam menyala,
-    lebih terang dekat langit-langit tiap lantai."""
+    """Inner wall behind the portico: dark door bays between stone pilasters (spacing 4.45 m); lit at night,
+    brighter near the ceiling of each floor."""
     u, v, _ = t.sep(t.wall_uv(t.P()))
     f = t.m('ABSOLUTE', t.m('SUBTRACT', t.m('FRACT', t.m('DIVIDE', u, 4.45)), 0.5))
     h = t.m('FRACT', t.m('DIVIDE', v, 9.4))
@@ -230,7 +230,7 @@ def _bukaan(t):
 
 
 def _kaca(t):
-    """Kaca atap: biru-abu gelap memantul langit; malam menyala lembut dari ruang di bawahnya."""
+    """Roof glass: dark blue-grey reflecting the sky; at night glows softly from the room below."""
     r = t.var()
     n = t.noise(t.jit(t.P(), 9.0), 0.7, detail=2).outputs[0]
     c = t.mix(r, lin((0.20, 0.245, 0.275)), lin((0.30, 0.335, 0.35)))
@@ -239,7 +239,7 @@ def _kaca(t):
 
 
 def _tepi(t):
-    """Garis lampu tepi atap dan balkon: batu pucat di siang hari."""
+    """Light line on roof edges and balconies: pale stone in daytime."""
     c = lin((0.77, 0.755, 0.72))
     t.out(c, 0.6, None, spec=0.4, emit=HANGAT2, emit_s=t.mul(_malam(t), E_TEPI))
 
@@ -249,7 +249,7 @@ def _lampu(t):
 
 
 def _kubah(t):
-    """Kubah marmer pucat: rusuk tegak dan kisi belah ketupat timbul, bagian bawah sedikit lebih kusam."""
+    """Pale marble dome: upright ribs and raised rhombus lattice, lower part slightly duller."""
     x, y, z = t.sep(t.P())
     a = t.mul(t.m('ARCTAN2', y, x), 24.0 / TAU)
     fr = t.m('ABSOLUTE', t.m('SUBTRACT', t.m('FRACT', a), 0.5))
@@ -266,7 +266,7 @@ def _kubah(t):
 
 
 def _logam(t):
-    """Badan mesin atap: seng abu-abu berusuk, tiap unit sedikit beda usia."""
+    """Body of roof machines: ribbed grey sheet metal, each unit slightly different in age."""
     r = t.var(); u, v, _ = t.sep(t.wall_uv(t.P()))
     f = t.m('ABSOLUTE', t.m('SUBTRACT', t.m('FRACT', t.mul(u, 1.25)), 0.5))
     sm = t.ss(f, 0.465, 0.485)
@@ -276,7 +276,7 @@ def _logam(t):
     t.out(c, 0.55, t.bump(t.mul(sm, 0.008), 1.0), metal=0.25, spec=0.45)
 
 
-# kekuatan emisi malam penuh (dikali eksposur malam build_animatic, +2 stop)
+# full night emission strengths (multiplied by the build_animatic night exposure, +2 stops)
 E_SOROT, E_JENDELA, E_BUKAAN, E_KACA, E_TEPI, E_LAMPU = 0.17, 0.80, 1.0, 0.10, 0.62, 5.0
 
 LOCAL = {
@@ -318,10 +318,10 @@ def mat(name):
     return m
 
 
-# ================================================================================================= penampung mesh
+# ================================================================================================= mesh container
 
 class Bag(AP.Bag):
-    """AP.Bag dengan bahan saudi dan atribut 'sorot' dari fungsi self.sorot(x, y, z) -> 0-1."""
+    """AP.Bag with saudi materials and the attribute 'sorot' from the function self.sorot(x, y, z) -> 0-1."""
 
     def __init__(self, sorot=None):
         super().__init__(); self.sorot = sorot
@@ -342,7 +342,7 @@ class Bag(AP.Bag):
         return me
 
     def obox(self, cx, cy, a, sx, sy, z0, z1, m):
-        """Kotak sx x sy berpusat (cx, cy), diputar a radian."""
+        """Box sx x sy centred at (cx, cy), rotated a radians."""
         c, s = math.cos(a), math.sin(a)
         P = [(cx + x * c - y * s, cy + x * s + y * c) for x, y in ((-sx / 2, -sy / 2), (sx / 2, -sy / 2), (sx / 2, sy / 2), (-sx / 2, sy / 2))]
         self.add([(x, y, z0) for x, y in P] + [(x, y, z1) for x, y in P],
@@ -353,7 +353,7 @@ class Bag(AP.Bag):
 
 
 class Denah(GB.MB):
-    """Mesh denah (pita kutub, prisma, pelat) memakai pembuat kotak abu-abu, tetapi indeks bahan = NAMA bahan."""
+    """Plan meshes (polar bands, prisms, slabs) using the grey-box builder, but the material index = material NAME."""
 
     def bangun(self, name, coll, bz=None):
         if not self.F:
@@ -375,10 +375,10 @@ class Denah(GB.MB):
         return sum(len(f) - 2 for f in self.F)
 
 
-# ================================================================================================= purwarupa dan titik
+# ================================================================================================= prototypes and points
 
 class Protos(AP.Protos):
-    """Purwarupa di koleksi 'saudi_purwa' (tidak ditautkan ke adegan)."""
+    """Prototypes in the 'saudi_purwa' collection (not linked to the scene)."""
 
     def __init__(self):
         old = bpy.data.collections.get('saudi_purwa')
@@ -401,14 +401,14 @@ class Protos(AP.Protos):
         return ng
 
 
-# ================================================================================================= unsur fasad
+# ================================================================================================= facade elements
 
 MR, BT, BH, TU, GR, TP, KS, JD = ('saudi_marmer', 'saudi_batu', 'saudi_batu_halus', 'saudi_batu_tua', 'saudi_granit', 'saudi_tepi', 'saudi_kisi',
                                   'saudi_jendela')
 
 
 def wash(*zs):
-    """Sorot fasad: terang di kaki tiap tingkat (z di zs), memudar ke atas sampai tingkat berikutnya."""
+    """Facade floodlight: bright at the foot of each storey (z in zs), fading upwards to the next storey."""
     zs = sorted(zs) + [1e9]
     def f(x, y, z):
         for a, b in zip(zs, zs[1:]):
@@ -419,8 +419,8 @@ def wash(*zs):
 
 
 def tingkat(B, x0, x1, z0, z1, n, ow, sill, zs, rise, yb, yf, wall=BT, trim=MR, w=0.34, blok=0.7, hood=0.05, kisi=None, yk=None, ambang=True):
-    """n bukaan berlengkung runcing sama lebar di x0..x1 pada satu tingkat z0..z1. Bukaan tembus dari yf ke yb.
-    kisi = bahan kisi yang mengisi lengkung di atas pangkal (pada y = yk)."""
+    """n pointed arched openings of equal width over x0..x1 on one storey z0..z1. Openings go through from yf to yb.
+    kisi = lattice material filling the arch above the springing (at y = yk)."""
     d = (x1 - x0) / n; h = ow / 2
     for i in range(n):
         c = x0 + (i + 0.5) * d; lo, hi = c - d / 2, c + d / 2
@@ -432,7 +432,7 @@ def tingkat(B, x0, x1, z0, z1, n, ow, sill, zs, rise, yb, yf, wall=BT, trim=MR, 
         B.box(lo, c - h, yb, yf, s, zs, wall); B.box(c + h, hi, yb, yf, s, zs, wall)
         AP.arch(B, c - h, c + h, zs, rise, lo, hi, z1, yb, yf, wall, w=w, blok=blok, vous=(trim, trim), vp=0.03, hood=hood, hw=0.09,
                 vous_back=False, hood_mat=trim)
-        for sx in (-1, 1):                                          # pelipit pangkal lengkung
+        for sx in (-1, 1):                                          # moulding at the arch springing
             B.box(c + sx * (h + 0.14) - 0.20, c + sx * (h + 0.14) + 0.20, yf - 0.02, yf + 0.08, zs - 0.16, zs + 0.02, trim)
         if kisi:
             y = yb + 0.1 if yk is None else yk
@@ -442,7 +442,7 @@ def tingkat(B, x0, x1, z0, z1, n, ow, sill, zs, rise, yb, yf, wall=BT, trim=MR, 
 
 
 def pagar(B, x0, x1, y, z0, h, n, m=MR, t=0.12, post=0.0):
-    """Pagar langkan batu: rel bawah dan atas, n jeruji pipih, tiang di ujung bila post > 0."""
+    """Stone balustrade: bottom and top rail, n flat bars, end posts if post > 0."""
     B.box(x0, x1, y - t / 2, y + t / 2, z0, z0 + 0.16, m)
     B.box(x0, x1, y - t * 0.8, y + t * 0.8, z0 + h - 0.14, z0 + h, m)
     d = (x1 - x0) / n
@@ -455,7 +455,7 @@ def pagar(B, x0, x1, y, z0, h, n, m=MR, t=0.12, post=0.0):
 
 
 def lis(B, x0, x1, y, prof, m=MR, yb=None):
-    """Lis mendatar: prof = [(tonjolan dari y, z)] dari bawah ke atas."""
+    """Horizontal moulding: prof = [(projection from y, z)] from bottom to top."""
     yb = y - 0.3 if yb is None else yb
     V, F = [], []
     pts = [(yb, prof[0][1])] + [(y + p, z) for p, z in prof] + [(yb, prof[-1][1])]
@@ -466,7 +466,7 @@ def lis(B, x0, x1, y, prof, m=MR, yb=None):
 
 
 def gerigi(B, x0, x1, y, z0, z1, pitch, d, m=MR, duty=0.5):
-    """Deret sangga kecil di bawah lis atas (bayangan bergerigi)."""
+    """Row of small corbels under the top moulding (serrated shadow)."""
     n = max(1, round((x1 - x0) / pitch)); q = (x1 - x0) / n
     for i in range(n):
         c = x0 + (i + 0.5) * q
@@ -474,7 +474,7 @@ def gerigi(B, x0, x1, y, z0, z1, pitch, d, m=MR, duty=0.5):
 
 
 def parapet(B, x0, x1, y0, y1, z, h, posts=2, m=BT, cap=MR, lampu=True, tembus=False, bev=0.0):
-    """Parapet atap: badan dengan ceruk (atau lubang lengkung kecil bila tembus), tiang tiap petak, tutup, garis lampu."""
+    """Roof parapet: body with niches (or small arched holes if pierced), a post per bay, coping, light line."""
     L = x1 - x0; d = L / posts; pw = 0.42; ym = (y0 + y1) / 2
     for i in range(posts):
         a, b = x0 + i * d, x0 + (i + 1) * d
@@ -494,15 +494,15 @@ def parapet(B, x0, x1, y0, y1, z, h, posts=2, m=BT, cap=MR, lampu=True, tembus=F
         B.box(x0, x1, ym - 0.12, ym + 0.12, z + h, z + h + 0.15, TP)
 
 
-# ================================================================================================= petak fasad
+# ================================================================================================= facade bays
 
 def muka_dalam(L):
-    """Serambi dalam galeri pertama (menghadap mataf), satu petak dari sumbu pilar ke sumbu pilar. y 0 = muka pilar,
-    y < 0 ke dalam galeri; pilar 1,4 m. Bawah: lengkung runcing tinggi di atas pilar berkolom kecil; atas: lengkung
-    berkisi dengan langkan, bingkai persegi, lis bergerigi, parapet berlubang (foto 1969)."""
+    """Inner portico of the first gallery (facing the mataf), one bay from pillar axis to pillar axis. y 0 = pillar face,
+    y < 0 into the gallery; pillars 1.4 m. Below: tall pointed arch on pillars with small colonnettes; above: latticed
+    arch with balustrade, rectangular frame, serrated moulding, pierced parapet (1969 photo)."""
     H1 = GB.H1; z1, z2 = GB.LV1
     B = Bag(wash(0.0, z2)); X = L / 2; p = 0.52; d = 1.4
-    for s in (-1, 1):                                               # pilar bawah: alas granit, badan marmer, kolom kecil
+    for s in (-1, 1):                                               # lower pillars: granite base, marble body, colonnettes
         x0, x1 = sorted((s * X, s * (X - 0.70)))
         B.box(x0, x1, -d, 0.0, 0.0, 9.3, BT)
         a0, a1 = sorted((s * X, s * (X - 0.76)))
@@ -511,13 +511,13 @@ def muka_dalam(L):
         B.cyl(cx, -0.16, 0.85, 5.15, 0.155, 0.145, 10, MR)
         B.box(cx - 0.20, cx + 0.20, -0.36, 0.05, 5.10, 5.42, MR)
         b0, b1 = sorted((s * X, s * (X - 0.34)))
-        B.box(b0, b1, 0.0, 0.09, 0.85, 8.55, MR)                    # pilaster tipis
+        B.box(b0, b1, 0.0, 0.09, 0.85, 8.55, MR)                    # thin pilaster
     h = X - 0.86
     AP.arch(B, -h, h, 5.42, h * 1.28, -X, X, 8.62, -1.25, 0.0, BT, w=0.44, blok=0.62, vous=(MR, TU), vp=0.035, hood=0.06, hw=0.10, hood_mat=MR)
     B.box(-X, X, -d, 0.02, 8.60, 9.3, BT)
     B.box(-X + 0.42, X - 0.42, 0.0, 0.05, 8.72, 9.18, 'saudi_lis')
     lis(B, -X, X, 0.0, [(0.04, 9.28), (0.10, 9.36), (0.10, 9.62), (0.22, 9.74), (0.22, 9.92), (0.05, 10.02), (0.05, 10.32)], MR, yb=-0.5)
-    # lantai satu
+    # first floor
     for s in (-1, 1):
         x0, x1 = sorted((s * X, s * (X - 0.46)))
         B.box(x0, x1, -1.0, -0.02, z2, H1 - 1.0, BT)
@@ -528,9 +528,9 @@ def muka_dalam(L):
     h = X - 0.62
     AP.arch(B, -h, h, 14.66, h * 1.22, -X, X, 17.55, -0.85, -0.02, BT, w=0.34, blok=0.55, vous=(MR, MR), vp=0.03, hood=0.05, hw=0.09, hood_mat=MR)
     A = AP.full(0.0, h, 14.66, h * 1.22, 0.0, 7)
-    B.add([(x, -0.50, z) for x, z in A], [tuple(range(len(A)))], KS)  # kisi geometris di lengkung
+    B.add([(x, -0.50, z) for x, z in A], [tuple(range(len(A)))], KS)  # geometric lattice in the arch
     B.box(-h, h, -0.60, -0.40, 14.50, 14.72, MR)
-    B.box(-0.07, 0.07, -0.58, -0.42, z2, 14.6, MR)                   # tiang tengah
+    B.box(-0.07, 0.07, -0.58, -0.42, z2, 14.6, MR)                   # middle post
     pagar(B, -h, h, -0.34, z2, 1.10, max(6, round(2 * h / 0.30)))
     B.box(-X, X, -0.95, -0.02, 17.5, H1 - 1.0, BT)
     B.box(-X + 0.30, X - 0.30, -0.02, 0.03, 17.62, 18.30, 'saudi_lis')
@@ -542,7 +542,7 @@ def muka_dalam(L):
 
 
 def pilar_sudut():
-    """Pilar pojok serambi dalam (1,5 x 1,5 m), setinggi badan, dengan alas dan lis yang sama."""
+    """Corner pillar of the inner portico (1.5 x 1.5 m), body height, with the same base and mouldings."""
     B = Bag(wash(0.0, 10.3)); H1 = GB.H1
     B.box(-0.80, 0.80, -0.80, 0.80, 0.0, H1 - 0.4, BT); B.box(-0.88, 0.88, -0.88, 0.88, 0.0, 0.85, GR, bev=0.05)
     B.stack([(-0.88, 0.88, -0.88, 0.88, 9.36), (-0.90, 0.90, -0.90, 0.90, 9.62), (-1.0, 1.0, -1.0, 1.0, 9.74), (-1.0, 1.0, -1.0, 1.0, 9.92),
@@ -553,8 +553,8 @@ def pilar_sudut():
 
 
 def muka_luar(L, H, bands, par=1.5, t=0.45, tumpang=True):
-    """Fasad luar galeri 2 tingkat (galeri pertama, sayap barat Mas'a, sayap Fahd, bangunan eskalator).
-    y 0 = muka badan, petak menonjol t. bands = pita jendela kotak abu-abu [(z0, z1), ...]."""
+    """Outer facade of the 2-storey gallery (first gallery, west Mas'a wing, Fahd wing, escalator buildings).
+    y 0 = body face, the bay projects t. bands = grey-box window bands [(z0, z1), ...]."""
     (a0, a1), (b0, b1) = bands[0], bands[-1]
     zm = (a1 + b0) / 2 - 0.2
     B = Bag(wash(0.0, zm + 0.6)); X = L / 2
@@ -563,7 +563,7 @@ def muka_luar(L, H, bands, par=1.5, t=0.45, tumpang=True):
     tingkat(B, -X, X, 1.0, zm, 1, ow, max(1.2, a0 - 1.6), a1 - 1.6, ow / 2 * 1.35, 0.0, t, w=0.40, kisi=None)
     lis(B, -X, X, t, [(0.02, zm), (0.12, zm + 0.10), (0.12, zm + 0.34), (0.22, zm + 0.42), (0.22, zm + 0.58), (0.04, zm + 0.66)], MR, yb=0.0)
     tingkat(B, -X, X, zm + 0.6, H - 1.3, 2, L * 0.27, b0, b1 - 1.0, L * 0.27 / 2 * 1.35, 0.0, t, w=0.22, blok=0.45)
-    for s in (-1, 1):                                               # pilaster penuh di sumbu petak
+    for s in (-1, 1):                                               # full-height pilaster on the bay axis
         x0, x1 = sorted((s * X, s * (X - 0.30)))
         B.box(x0, x1, t, t + 0.10, 1.0, H - 1.3, MR)
     B.box(-X + 0.42, X - 0.42, t, t + 0.05, H - 2.25, H - 1.62, 'saudi_lis')
@@ -576,7 +576,7 @@ def muka_luar(L, H, bands, par=1.5, t=0.45, tumpang=True):
 
 
 def polos(H, par=1.5, t=0.45, mid=(9.4,)):
-    """Petak polos 1 m untuk ruas tepi yang pendek: alas, dinding, lis menerus, parapet."""
+    """Plain 1 m bay for short edge segments: base, wall, continuous moulding, parapet."""
     B = Bag(wash(0.0, *mid)); X = 0.5
     B.box(-X, X, 0.0, t + 0.10, 0.0, 1.0, GR); B.box(-X, X, 0.0, t, 0.9, H, BT)
     for z in mid:
@@ -589,14 +589,14 @@ def polos(H, par=1.5, t=0.45, mid=(9.4,)):
 
 
 def tiang_parapet(h):
-    """Tiang batu di sudut parapet (z 0 = atap), sedikit lebih tinggi dari parapet."""
+    """Stone post at a parapet corner (z 0 = roof), slightly taller than the parapet."""
     B = Bag(lambda x, y, z: 0.2); q = 0.50
     B.box(-q, q, -q, q, -0.05, h + 0.12, BT); B.stack([(-q - 0.1, q + 0.1, -q - 0.1, q + 0.1, h + 0.10), (-q - 0.1, q + 0.1, -q - 0.1, q + 0.1, h + 0.26), (-0.08, 0.08, -0.08, 0.08, h + 0.52)], MR)
     return B
 
 
 def muka_masa1(L):
-    """Mas'a 1955: dua lantai, pilar 1,2 m, lengkung runcing bawah dan lengkung lebih pendek berlangkan di atas."""
+    """1955 Mas'a: two storeys, 1.2 m pillars, pointed arches below and shorter balustraded arches above."""
     H = GB.H_MASA1; B = Bag(wash(0.0, 11.0)); X = L / 2; q = 0.60
     for s in (-1, 1):
         x0, x1 = sorted((s * X, s * (X - q)))
@@ -621,8 +621,8 @@ def muka_masa1(L):
 
 
 def muka_masa3(L):
-    """Mas'a 40 m, empat lantai: lengkung raksasa dua lantai di bawah (langkan lantai satu di dalamnya), lengkung kembar
-    di lantai dua, deret tiga jendela di lantai atas (foto senja: deret lengkung menyala sepanjang Mas'a)."""
+    """40 m Mas'a, four storeys: giant two-storey arches below (first-floor balustrade inside them), twin arches
+    on the second floor, a row of three windows on the top floor (dusk photo: rows of lit arches along the Mas'a)."""
     H = GB.H_MASA3; B = Bag(wash(0.0, 17.4)); X = L / 2; q = 0.95; t = 1.2
     for s in (-1, 1):
         x0, x1 = sorted((s * X, s * (X - q))); B.box(x0, x1, -t, 0.0, 0.0, H - 1.0, BT)
@@ -643,7 +643,7 @@ def muka_masa3(L):
 
 
 def muka_riwaq(L):
-    """Riwaq Saudi (marmer putih, tiga lantai, 26 m): pilar 1,6 m, lengkung runcing tiap lantai, langkan, parapet."""
+    """Saudi Riwaq (white marble, three storeys, 26 m): 1.6 m pillars, pointed arch per storey, balustrade, parapet."""
     H = GB.H_RIWAQ; zf = (0.0, 10.4, 19.6); zt = (9.2, 18.4, H - 1.0); B = Bag(wash(*zf)); X = L / 2; q = 0.62; yf = 0.8
     for s in (-1, 1):
         x0, x1 = sorted((s * X, s * (X - q))); B.box(x0, x1, -0.8, yf, 0.0, H - 1.0, MR)
@@ -661,8 +661,8 @@ def muka_riwaq(L):
 
 
 def muka_utara(L, H, bands, t=0.9, tier=1, par=1.0):
-    """Gedung utara dan gedung luar: lengkung raksasa setinggi dua pita jendela, lengkung kembar di atasnya, deret jendela
-    kecil di bawah lis atas. bands = pita jendela kotak abu-abu."""
+    """North and outer buildings: giant arches as tall as two window bands, twin arches above them, a row of small
+    windows under the top moulding. bands = grey-box window bands."""
     X = L / 2; zm = (bands[1][1] + bands[2][0]) / 2
     B = Bag(wash(0.0, zm + 0.5)); ow = L * 0.60
     B.box(-X, X, 0.0, t + 0.2, 0.0, 1.8, GR)
@@ -691,7 +691,7 @@ def polos_utara(H, t=0.9, par=1.0, zm=(16.7,)):
 
 
 def pita_jendela(L, H, t=0.35, n=2, sill=1.0, par=1.0, zs=None):
-    """Petak rendah satu tingkat (tambur atap, jembatan, clerestory): n lengkung berjendela, lis, parapet kecil."""
+    """Low one-storey bay (roof drums, bridges, clerestory): n windowed arches, moulding, small parapet."""
     B = Bag(wash(0.0)); X = L / 2; ow = L / n * 0.56; zs = H - 1.5 - ow / 2 * 1.25 if zs is None else zs
     tingkat(B, -X, X, 0.0, H - 0.7, n, ow, sill, zs, ow / 2 * 1.25, 0.0, t, w=0.24, blok=0.8)
     B.box(-X, X, 0.0, t, H - 0.7, H, BT)
@@ -712,11 +712,11 @@ def polos_pita(H, t=0.35, par=1.0):
     return B
 
 
-# ================================================================================================= serambi Utsmani satu baris
+# ================================================================================================= one-row Ottoman portico
 
 def lengkung_serambi(L):
-    """Satu lengkung serambi Utsmani yang dipasang kembali (batu kuning kecokelatan, dtk 67-80): voussoir selang-seling,
-    lis dan mahkota rendah. y 0 = garis tiang, +y ke mataf."""
+    """One arch of the reassembled Ottoman portico (brownish-yellow stone, 67-80 s): alternating voussoirs,
+    low moulding and crown. y 0 = column line, +y towards the mataf."""
     Z = GB.PZ; B = Bag(lambda x, y, z: 0.55); X = L / 2
     h = X - 0.40
     AP.arch(B, -h, h, Z['spring'], Z['apex'] - Z['spring'], -X, X, Z['band'], -0.30, 0.30, 'arcades_batu', w=0.42, blok=0.42, vp=0.025, hood=0.05)
@@ -743,7 +743,7 @@ def pilar_serambi():
 
 
 def kubah_serambi():
-    """Kubah rendah putih berpuncak runcing (tambur + 1,3 r, sama dengan greybox._pdome) dan kemuncak emas."""
+    """Low white pointed dome (drum + 1.3 r, same as greybox._pdome) and a gold finial."""
     Z = GB.PZ; B = Bag(lambda x, y, z: 0.35); z0 = Z['roof'] - 0.05; zd = Z['drum']; r = 1.7; H = 1.3 * r
     prof = [(r + 0.14, z0), (r + 0.10, zd - 0.08), (r + 0.14, zd - 0.04), (r + 0.10, zd), (r, zd + 0.03)]
     for k in range(1, 9):
@@ -755,10 +755,10 @@ def kubah_serambi():
     return B
 
 
-# ================================================================================================= menara
+# ================================================================================================= minarets
 
 def sabit(B, z0, z1, s, m='saudi_emas'):
-    """Kemuncak bersepuh: bola bertingkat dan bulan sabit terbuka ke atas."""
+    """Gilded finial: stacked balls and a crescent open upwards."""
     H = z1 - z0; k = H / 1.6
     B.lathe([(0.10 * s, z0 - 0.15), (0.16 * s, z0), (0.06 * s, z0 + 0.06 * k), (0.05 * s, z0 + 0.16 * k), (0.17 * s, z0 + 0.27 * k), (0.19 * s, z0 + 0.36 * k),
              (0.14 * s, z0 + 0.46 * k), (0.045 * s, z0 + 0.54 * k), (0.045 * s, z0 + 0.62 * k), (0.12 * s, z0 + 0.70 * k), (0.11 * s, z0 + 0.79 * k),
@@ -773,7 +773,7 @@ def sabit(B, z0, z1, s, m='saudi_emas'):
 
 
 def _panel(B, a, r, w, z0, z1, rise, m, d=0.10, wall=MR, slit=0.0):
-    """Relung buta berlengkung di muka datar sejauh r dari sumbu, menghadap sudut a: bingkai timbul d, isi m."""
+    """Blind arched niche on a flat face at distance r from the axis, facing angle a: raised frame d, infill m."""
     c, s = math.cos(a), math.sin(a); P = lambda x, o, z: ((r + o) * c - x * s, (r + o) * s + x * c, z)
     h = w / 2; f = 0.13 * max(1.0, w / 1.6)
     cc = AP.full(0.0, h, z1 - rise, rise, 0.0, 5); oo = AP.full(0.0, h, z1 - rise, rise, f, 5)
@@ -789,11 +789,11 @@ def _panel(B, a, r, w, z0, z1, rise, m, d=0.10, wall=MR, slit=0.0):
 
 
 def _balkon(B, r0, ro, zf, s, atap=True, hk=3.0, rin=None):
-    """Balkon segi delapan: tiga lapis sangga bergerigi, lantai, langkan, dan (atap) delapan tiang dengan tudung miring
-    bergenteng hijau. r0 = jari-jari batang di bawah, ro = jari-jari lantai (rusuk, sama dengan greybox)."""
+    """Octagonal balcony: three tiers of serrated corbels, floor, balustrade, and (canopy) eight posts with a sloped
+    green-tiled hood. r0 = shaft radius below, ro = floor radius (to the ribs, same as greybox)."""
     n = 32; ph = math.pi / 8; ap = math.cos(math.pi / 8)
     drop = 2.0 * s
-    for k in range(3):                                              # lapis sangga (muqarnas disederhanakan)
+    for k in range(3):                                              # corbel tiers (simplified muqarnas)
         a0, a1 = r0 + (ro - r0) * (k / 3.0) ** 0.9, r0 + (ro - r0) * ((k + 1) / 3.0) ** 0.9
         z0, z1 = zf - drop + drop * k / 3, zf - drop + drop * (k + 1) / 3
         sh = (k % 2) * math.pi / 16; V = []
@@ -805,7 +805,7 @@ def _balkon(B, r0, ro, zf, s, atap=True, hk=3.0, rin=None):
     B.lathe([(ro - 0.05, zf - 0.10), (ro + 0.12, zf - 0.02), (ro + 0.12, zf + 0.22), (ro, zf + 0.30)], 8, MR, smooth=False, phase=ph)
     B.lathe([(ro + 0.13, zf + 0.02), (ro + 0.13, zf + 0.18)], 8, TP, smooth=False, phase=ph, cap=False)
     side = 2 * ro * math.sin(math.pi / 8)
-    for k in range(8):                                              # langkan: tiang sudut, rel, jeruji
+    for k in range(8):                                              # balustrade: corner posts, rail, bars
         a = ph + TAU * (k + 0.5) / 8; c, q = math.cos(a), math.sin(a); rr = ro * ap - 0.12
         P = lambda x: (rr * c - x * q, rr * q + x * c)
         B.obox(*P(0.0), a + math.pi / 2, side, 0.14, zf + 0.25, zf + 0.42, MR)
@@ -828,9 +828,9 @@ def _balkon(B, r0, ro, zf, s, atap=True, hk=3.0, rin=None):
 
 
 def menara(H, s=1.0):
-    """Menara Saudi setinggi H (89 m, s 1; 137,5 m, s 1,35) dengan pembagian greybox._minaret: kaki persegi bersudut
-    potong berlapis marmer, batang segi delapan, tiga balkon bertudung hijau (foto 1969), lentera bertiang, kubah kecil
-    berusuk, kemuncak dan bulan sabit bersepuh. Atribut sorot: lampu sorot dari tiap balkon ke atas."""
+    """Saudi minaret of height H (89 m, s 1; 137.5 m, s 1.35) with the divisions of greybox._minaret: square base with cut
+    corners faced in marble, octagonal shaft, three balconies with green hoods (1969 photo), pillared lantern, small ribbed
+    dome, gilded finial and crescent. Attribute sorot: floodlights from each balcony upwards."""
     f = lambda k: H * k
     lv = [0.0, f(0.345), f(0.603), f(0.756), f(0.868), H]
     def sor(x, y, z):
@@ -848,14 +848,14 @@ def menara(H, s=1.0):
             a = k * math.pi / 2; w = 2.0 * s if i != 1 else 1.5 * s
             for x in ((0.0,) if i != 1 else (-1.25 * s, 1.25 * s)):
                 a_, r_ = a, b * 0.985
-                if x:                                               # dua relung berdampingan: geser melintang
+                if x:                                               # two niches side by side: shift sideways
                     T = Bag(); _panel(T, 0.0, r_, w, zz[i] + 0.5, zz[i + 1] - 0.6, w * 0.62, BT, slit=0.34 * s)
                     T.v = [(px, py + x, pz) for px, py, pz in T.v]; B.merge(T, 0, 0, 0, a_)
                 else:
                     _panel(B, a_, r_, w * 1.25, zz[i] + 0.5, zz[i + 1] - 0.6, w * 0.75, BT, slit=0.42 * s)
         q = b * (1.0 - 0.035 * zz[i + 1] / zc) + 0.10
         B.loft8([(q, 0.55 * s, zz[i + 1] - 0.18), (q + 0.10, 0.55 * s, zz[i + 1]), (q, 0.55 * s, zz[i + 1] + 0.22)], BT)
-    # kepala kaki persegi melebar ke segi delapan
+    # top of the square base widening into an octagon
     B.loft8([(b * 0.965, 0.55 * s, zc - 1.9 * s), (3.95 * s, 1.5 * s, zc - 0.75 * s), (4.25 * s * ap, 4.25 * s * ap * 0.586, zc - 0.1)], BT)
     r = [3.0 * s, 2.7 * s, 2.4 * s]; dk = [4.3 * s, 4.2 * s, 3.8 * s]
     z0s = [zc, f(0.585), f(0.74)]; z1s = [f(0.585), f(0.74), f(0.855)]
@@ -870,7 +870,7 @@ def menara(H, s=1.0):
             _panel(B, a, r[i] * 0.995 * ap, 0.95 * s, a0 + 0.1, a0 + 2.5 * s, 0.55 * s, 'saudi_pintu' if k % 2 == 0 else BT, d=0.07)
         B.lathe([(r[i] * 0.985, zt + 0.35 * s), (r[i] * 1.05, zt + 0.5 * s), (r[i] * 1.05, zt + 0.75 * s), (r[i] * 0.97, zt + 0.85 * s)], 8, BT, smooth=False, phase=ph, cap=False)
         _balkon(B, r[i] * 0.97, dk[i + 1], z1s[i], s * (0.95 if i == 0 else 0.85), hk=(3.0 if i == 0 else 2.6) * s, rin=r[i + 1] * 0.98)
-    # lentera: inti sempit, delapan tiang, lengkung kecil
+    # lantern: narrow core, eight posts, small arches
     z0, z1 = z0s[2] + 0.2, z1s[2]; rc = 2.05 * s
     B.lathe([(r[2] * 0.98, z0), (r[2] * 0.98, z0 + 4.0 * s)], 8, MR, smooth=False, phase=ph, cap=False)
     B.lathe([(r[2] * 0.98, z0 + 4.0 * s), (r[2] * 1.06, z0 + 4.15 * s), (r[2] * 1.06, z0 + 4.4 * s), (1.35 * s, z0 + 4.5 * s), (1.35 * s, z1 - 0.8)], 12, MR, cap=False)
@@ -881,7 +881,7 @@ def menara(H, s=1.0):
         AP.arch(T, -hw + 0.2 * s, hw - 0.2 * s, z1 - 1.5 * s, 0.7 * s, -hw, hw, z1 + 0.05, -0.16 * s, 0.16 * s, MR, w=0.1, blok=0.5, vous=(MR, MR), vp=0.02)
         T.v = [(x, y + rc * ap, z) for x, y, z in T.v]; B.merge(T, 0, 0, 0, TAU * k / 8)
     _balkon(B, 2.2 * s, 2.9 * s, z1 + 0.05, 0.55 * s, atap=False)
-    # tudung: tambur, kubah lancip berusuk, kemuncak
+    # cap: drum, pointed ribbed dome, finial
     z0, z2 = f(0.868), f(0.962)
     B.lathe([(2.25 * s, z0 - 0.7), (2.25 * s, z0 + 0.9 * s), (2.42 * s, z0 + 1.0 * s), (2.42 * s, z0 + 1.25 * s), (2.2 * s, z0 + 1.35 * s)], 16, MR, smooth=False)
     prof = [(2.2, 0.0), (2.32, 0.10), (2.30, 0.20), (2.10, 0.33), (1.72, 0.46), (1.22, 0.59), (0.78, 0.71), (0.46, 0.83), (0.28, 0.93), (0.20, 1.0)]
@@ -891,12 +891,12 @@ def menara(H, s=1.0):
     return B
 
 
-# ================================================================================================= gerbang
+# ================================================================================================= gates
 
 def gerbang(w, d, H, tiga=True, wall=BT):
-    """Blok gerbang w x d x H berpusat di (0, 0), +y ke luar. Portal lengkung runcing (tinggi 0,62 H seperti kotak abu-abu)
-    di dua muka: relung dalam, pintu dan kisi geometris, bingkai marmer, dua relung samping, lis, mahkota berundak,
-    pita emas polos, atap berparapet."""
+    """Gate block w x d x H centred at (0, 0), +y outwards. Pointed arched portal (height 0.62 H as in the grey-box)
+    on two faces: deep recess, doors and geometric lattice, marble frame, two side niches, moulding, stepped crown,
+    plain gold band, parapeted roof."""
     B = Bag(wash(0.0, 0.66 * H)); X, Y = w / 2, d / 2; k = H / 27.5
     zo = 0.62 * H; rel = 2.6 * k
     ow = 0.36 * w if tiga else 0.5 * w; sw = 0.15 * w
@@ -904,14 +904,14 @@ def gerbang(w, d, H, tiga=True, wall=BT):
     zs = zo - ow / 2 * 1.35
     for sg in (1, -1):
         T = Bag(); y1 = Y; y0 = Y - rel
-        c1 = ow / 2 + 0.9 * k; c2 = c1 + sw + 1.4 * k                # batas petak: tengah, samping, sudut
+        c1 = ow / 2 + 0.9 * k; c2 = c1 + sw + 1.4 * k                # bay limits: middle, side, corner
         T.box(-X, X, y0, y1 + 0.18, 0.0, 1.4 * k, GR)
         T.box(-c1, -ow / 2, y0, y1, 0.0, zs, wall); T.box(ow / 2, c1, y0, y1, 0.0, zs, wall)
         AP.arch(T, -ow / 2, ow / 2, zs, ow / 2 * 1.35, -c1, c1, zo + 1.6 * k, y0, y1, wall, w=0.75 * k, blok=0.9 * k, vous=(MR, TU), vp=0.06, hood=0.12, hw=0.22, hood_mat=MR)
         A = AP.full(0.0, ow / 2, zs, ow / 2 * 1.35, 0.0, 9)
         T.add([(x, y0 + 0.25, z) for x, z in A], [tuple(range(len(A)))], KS)
         T.box(-ow / 2, ow / 2, y0, y0 + 0.4, zs - 0.35 * k, zs + 0.25 * k, MR)
-        for i in range(3):                                          # tiga daun pintu berkisi di bawah
+        for i in range(3):                                          # three latticed door leaves below
             x = (i - 1) * ow / 3; h = ow / 6 - 0.35 * k
             T.box(x - h, x + h, y0, y0 + 0.25, 0.2, zs * 0.62, 'saudi_pintu')
             T.box(x - h - 0.2 * k, x + h + 0.2 * k, y0, y0 + 0.4, zs * 0.62, zs * 0.62 + 0.4 * k, MR)
@@ -919,7 +919,7 @@ def gerbang(w, d, H, tiga=True, wall=BT):
         for i in (-1, 0, 1, 2):
             x = (i - 0.5) * ow / 3; T.box(x - 0.22 * k, x + 0.22 * k, y0, y0 + 0.5, 0.0, zs - 0.35 * k, MR)
         zq = zs * 0.80
-        for sx in (-1, 1):                                          # petak samping: relung bawah dan jendela atas
+        for sx in (-1, 1):                                          # side bays: lower niche and upper window
             lo, hi = sorted((sx * c1, sx * c2)); xc = (lo + hi) / 2; h = sw / 2
             T.box(lo, xc - h, y0, y1, 0.0, zq, wall); T.box(xc + h, hi, y0, y1, 0.0, zq, wall)
             AP.arch(T, xc - h, xc + h, zq, h * 1.35, lo, hi, zo + 1.6 * k, y0, y1, wall, w=0.42 * k, blok=0.8 * k, vous=(MR, MR), vp=0.05, hood=0.08, hood_mat=MR)
@@ -939,12 +939,12 @@ def gerbang(w, d, H, tiga=True, wall=BT):
         lis(T, -X, X, y1, [(0.05, zt), (0.22, zt + 0.25 * k), (0.22, zt + 0.7 * k), (0.38, zt + 0.85 * k), (0.38, zt + 1.2 * k), (0.06, zt + 1.35 * k)], MR, yb=y0)
         za, zb = zt + 1.9 * k, H - 3.4 * k
         n = max(5, round(w / (3.2 * k)))
-        for i in range(n):                                          # deret relung kecil di atas portal
+        for i in range(n):                                          # row of small niches above the portal
             x = -X + (i + 0.5) * w / n; q = w / n * 0.30
             A = AP.full(x, q, zb - q * 1.3, q * 1.2, 0.0, 5)
             T.add([(x_, y1 + 0.03, z) for x_, z in A] + [(x - q, y1 + 0.03, za), (x + q, y1 + 0.03, za)], [tuple(range(len(A) + 2))], KS)
             T.box(x - w / n / 2 - 0.12 * k, x - w / n / 2 + 0.12 * k, y1, y1 + 0.16, za - 0.3 * k, zb + 0.5 * k, MR)
-        T.box(-0.25 * w, 0.25 * w, y1, y1 + 0.22, H - 2.6, H - 1.9, 'saudi_emas')   # pita emas polos (tempat greybox)
+        T.box(-0.25 * w, 0.25 * w, y1, y1 + 0.22, H - 2.6, H - 1.9, 'saudi_emas')   # plain gold band (at the greybox position)
         T.box(-0.25 * w - 0.3, 0.25 * w + 0.3, y1, y1 + 0.14, H - 2.85, H - 1.65, MR)
         gerigi(T, -X, X, y1, H - 1.35 * k, H - 0.8 * k, 1.0 * k, 0.45 * k)
         lis(T, -X, X, y1, [(0.05, H - 1.6 * k), (0.2, H - 1.35 * k), (0.2, H - 0.8 * k), (0.62 * k, H - 0.7 * k), (0.7 * k, H - 0.2), (0.7 * k, H)], MR, yb=y0)
@@ -952,7 +952,7 @@ def gerbang(w, d, H, tiga=True, wall=BT):
         T.box(-X, X, y1 - 0.5 * k, y1 + 0.05, H - 0.05, H + 0.62 * k, MR)
         T.box(-X, X, y1 - 0.02, y1 + 0.12, H + 0.1, H + 0.3, TP)
         B.merge(T, 0, 0, 0, 0.0 if sg > 0 else math.pi)
-    for sx in (-1, 1):                                              # sisi pendek: tiga relung buta tinggi
+    for sx in (-1, 1):                                              # short sides: three tall blind niches
         T = Bag()
         for i in range(3):
             y = -Y + (i + 0.5) * d / 3; q = d / 3 * 0.30
@@ -968,17 +968,17 @@ def gerbang(w, d, H, tiga=True, wall=BT):
     return B
 
 
-# ================================================================================================= kubah
+# ================================================================================================= domes
 
 def kubah(r, z0, zd, seg=64, nj=20, puncak=2.0, tinggi=None, alas=0.0):
-    """Kubah besar berjari-jari r: tambur z0..zd dengan nj jendela lengkung dan lis lampu, belahan bola berusuk
-    (puncak di zd + tinggi, bawaan r), kemuncak bersabit setinggi puncak. z relatif terhadap dasar purwarupa."""
+    """Large dome of radius r: drum z0..zd with nj arched windows and lamp moulding, ribbed hemisphere
+    (apex at zd + height, default r), crescent finial as tall as the apex. z relative to the prototype base."""
     B = Bag(lambda x, y, z: 0.9 if z < zd else max(0.25, 0.8 - 0.5 * (z - zd) / r)); h = r if tinggi is None else tinggi
     if alas:
         B.lathe([(r + alas, z0), (r + alas, z0 + 0.45), (r + 0.2, z0 + 0.5)], seg, MR, smooth=False)
     B.lathe([(r - 0.02, z0), (r - 0.02, zd - 0.7)], seg, JD, cap=False)
     zs = zd - 0.9; ww = TAU * r / nj
-    for k in range(nj):                                             # petak tambur berlengkung
+    for k in range(nj):                                             # arched drum bays
         T = Bag(); X = ww / 2 * 1.02; q = X * 0.52
         zz = max(z0 + 0.6, zs - q * 1.3 - 0.4)
         tingkat(T, -X, X, z0, zd - 0.6, 1, 2 * q, z0 + 0.5, zz, q * 1.15, 0.0, 0.34, w=0.18, blok=0.7, ambang=False)
@@ -993,8 +993,8 @@ def kubah(r, z0, zd, seg=64, nj=20, puncak=2.0, tinggi=None, alas=0.0):
 
 
 def kubah_kaca(poly, zb, zt):
-    """Atap kerucut rendah segi banyak di gedung utara (greybox: limas): bidang melengkung kaca di antara rusuk marmer.
-    poly = titik relatif terhadap pusatnya; alas zb, puncak zt."""
+    """Low polygonal cone roof on the north building (greybox: pyramid): curved glass faces between marble ribs.
+    poly = points relative to its centre; base zb, apex zt."""
     B = Bag(lambda x, y, z: 0.5); n = len(poly); rows = []
     for q in (0.0, 0.25, 0.5, 0.75, 1.0):
         sc = 1.0 - q; z = zb + (zt - zb) * math.sin(0.5 * math.pi * q) ** 0.85
@@ -1012,10 +1012,10 @@ def kubah_kaca(poly, zb, zt):
     return B
 
 
-# ================================================================================================= benda atap
+# ================================================================================================= roof objects
 
 def sky_kotak(s=2.6, h=1.25):
-    """Lampu langit persegi: ambang batu, limas kaca berbingkai."""
+    """Square skylight: stone sill, framed glass pyramid."""
     B = Bag(); q = s / 2
     B.stack([(-q - 0.22, q + 0.22, -q - 0.22, q + 0.22, 0.0), (-q - 0.22, q + 0.22, -q - 0.22, q + 0.22, 0.45), (-q - 0.12, q + 0.12, -q - 0.12, q + 0.12, 0.52)], MR)
     V = [(-q, -q, 0.5), (q, -q, 0.5), (q, q, 0.5), (-q, q, 0.5), (0, 0, h)]
@@ -1031,7 +1031,7 @@ def sky_kotak(s=2.6, h=1.25):
 
 
 def sky_panjang(lx, ly, h=1.7, n=6):
-    """Lampu langit memanjang berpelana: ambang, dua bidang kaca, rusuk tiap n bagian."""
+    """Elongated gabled skylight: sill, two glass faces, ribs every n parts."""
     B = Bag(); X, Y = lx / 2, ly / 2
     B.box(-X - 0.25, X + 0.25, -Y - 0.25, Y + 0.25, 0.0, 0.6, MR)
     V = [(-X, -Y, 0.6), (X, -Y, 0.6), (X, 0, h), (-X, 0, h), (X, Y, 0.6), (-X, Y, 0.6)]
@@ -1050,7 +1050,7 @@ def _kipas_mesin(B, x, y, z, r):
 
 
 def ahu(v=0):
-    """Mesin tata udara: 0 = unit panjang dengan tiga kipas dan saluran, 1 = empat kondensor, 2 = halaman mesin bersekat."""
+    """Air-handling unit: 0 = long unit with three fans and ducts, 1 = four condensers, 2 = screened plant yard."""
     B = Bag()
     if v == 0:
         B.box(-2.7, 2.7, -1.2, 1.2, 0.0, 0.25, TU); B.box(-2.6, 2.6, -1.1, 1.1, 0.25, 2.1, 'saudi_logam', bev=0.06)
@@ -1081,7 +1081,7 @@ def ahu(v=0):
 
 
 def rumah_tangga(lx=4.6, ly=3.4, h=3.0):
-    """Kepala tangga atap: bangunan kecil berpintu lengkung, lis, parapet rendah."""
+    """Roof stair head: small building with an arched door, moulding, low parapet."""
     B = Bag(lambda x, y, z: 0.12); X, Y = lx / 2, ly / 2
     B.box(-X, X, -Y, Y, 0.0, h, BT); B.box(-X - 0.08, X + 0.08, -Y - 0.08, Y + 0.08, 0.0, 0.3, GR)
     B.stack([(-X - 0.05, X + 0.05, -Y - 0.05, Y + 0.05, h - 0.4), (-X - 0.25, X + 0.25, -Y - 0.25, Y + 0.25, h - 0.15), (-X - 0.25, X + 0.25, -Y - 0.25, Y + 0.25, h)], MR)
@@ -1100,7 +1100,7 @@ def ventilasi():
 
 
 def lampu_atap(h=4.2):
-    """Tiang lampu atap dengan empat bola putih (cuplikan drone 01:06)."""
+    """Roof lamp post with four white globes (drone footage 01:06)."""
     B = Bag(); B.box(-0.28, 0.28, -0.28, 0.28, 0.0, 0.5, MR); B.cyl(0, 0, 0.5, h, 0.07, 0.05, 8, 'saudi_baja')
     for k in range(4):
         a = TAU * k / 4 + 0.4; x, y = 0.48 * math.cos(a), 0.48 * math.sin(a)
@@ -1110,7 +1110,7 @@ def lampu_atap(h=4.2):
 
 
 def tiang_sorot(h=GB.H_MAST):
-    """Tiang lampu sorot plaza: batang baja mengecil, gelang dengan sepuluh lampu miring di atas titik lampu."""
+    """Plaza floodlight mast: tapering steel pole, ring with ten tilted lamps above the lamp point."""
     B = Bag(); B.box(-0.9, 0.9, -0.9, 0.9, 0.0, 0.9, MR, bev=0.1); B.cyl(0, 0, 0.9, h + 0.9, 0.42, 0.16, 12, 'saudi_baja')
     B.lathe([(1.5, h + 0.55), (1.6, h + 0.55), (1.6, h + 0.75), (1.5, h + 0.75)], 20, 'saudi_baja', smooth=False, cap=False)
     for k in range(10):
@@ -1123,7 +1123,7 @@ def tiang_sorot(h=GB.H_MAST):
 
 
 def lampu_plaza(h=7.5):
-    """Tiang lampu pejalan di sumbu lajur plaza: batang, dua lengan, dua kepala lampu."""
+    """Pedestrian lamp post on the plaza lane axes: pole, two arms, two lamp heads."""
     B = Bag(); B.box(-0.3, 0.3, -0.3, 0.3, 0.0, 0.8, GR); B.cyl(0, 0, 0.8, h, 0.11, 0.07, 8, 'saudi_baja')
     B.box(-1.1, 1.1, -0.05, 0.05, h - 0.12, h - 0.02, 'saudi_baja')
     for x in (-1.0, 1.0):
@@ -1139,8 +1139,8 @@ def dinding_rendah(L=10.0, h=1.1):
 
 
 def pavilion(lx, ly, h=4.0):
-    """Paviliun kaca di atap gedung utara (greybox: kotak menyala dengan atap gelap): dinding kaca berbingkai, atap lampu
-    langit bergigi di dalam rangka marmer. h total."""
+    """Glass pavilion on the north building roof (greybox: lit box with a dark roof): framed glass walls, serrated
+    skylight roof inside a marble frame. h total."""
     B = Bag(lambda x, y, z: 0.5); X, Y = lx / 2, ly / 2
     B.box(-X, X, -Y, Y, 0.0, h - 0.7, 'saudi_jendela')
     for x0, x1, y0, y1 in ((-X, X, -Y - 0.1, -Y + 0.3), (-X, X, Y - 0.3, Y + 0.1), (-X - 0.1, -X + 0.3, -Y, Y), (X - 0.3, X + 0.1, -Y, Y)):
@@ -1154,7 +1154,7 @@ def pavilion(lx, ly, h=4.0):
         y = -Y + ly * j / ny
         for x in (-X, X):
             B.box(x - 0.16, x + 0.16, y - 0.18, y + 0.18, 0.0, h - 0.5, MR)
-    for i in range(nx):                                             # atap kaca bergigi
+    for i in range(nx):                                             # serrated glass roof
         a, b = -X + 0.3 + (lx - 0.6) * i / nx, -X + 0.3 + (lx - 0.6) * (i + 1) / nx; m = (a + b) / 2
         B.add([(a, -Y + 0.3, h - 0.65), (m, -Y + 0.3, h - 0.05), (m, Y - 0.3, h - 0.05), (a, Y - 0.3, h - 0.65), (b, -Y + 0.3, h - 0.65), (b, Y - 0.3, h - 0.65)],
               [(0, 1, 2, 3), (1, 4, 5, 2)], 'saudi_kaca')

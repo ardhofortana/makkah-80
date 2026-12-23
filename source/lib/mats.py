@@ -1,13 +1,13 @@
-"""Bahan bersama. Warna mengikuti BRIEF bagian 7.
-Pemakaian: from lib.mats import M;  M('plaster')
+"""Shared materials. Colours follow BRIEF section 7.
+Usage: from lib.mats import M;  M('plaster')
 
-MODE 'greybox' (bawaan): bahan polos untuk animatic.
-MODE 'final' (build_animatic.py --mats final): M(nama) mengambil bahan detail dari source/detail/materials.py
-(fungsi F(nama)); nama yang belum punya versi detail jatuh kembali ke bahan polos."""
+MODE 'greybox' (default): plain materials for the animatic.
+MODE 'final' (build_animatic.py --mats final): M(name) takes the detailed material from source/detail/materials.py
+(function F(name)); names without a detailed version yet fall back to the plain material."""
 import bpy
 
-PALETTE = {   # nama: (warna dasar linear-ish sRGB, kekasaran, emisi)
-    'rock':          ((0.33, 0.29, 0.24), 0.95, 0),     # diorit, dinaikkan tahap 3: di senja bukit hampir hitam
+PALETTE = {   # name: (linear-ish sRGB base colour, roughness, emission)
+    'rock':          ((0.33, 0.29, 0.24), 0.95, 0),     # diorite, raised at stage 3: at dusk the hills were almost black
     'sand':          ((0.55, 0.46, 0.34), 0.95, 0),
     'stone_dark':    ((0.24, 0.23, 0.21), 0.9, 0),
     'stone_yellow':  ((0.58, 0.48, 0.33), 0.85, 0),
@@ -49,7 +49,7 @@ def M(name):
     if name in _cache and _cache[name].name in bpy.data.materials:
         return _cache[name]
     col, rough, emit = PALETTE[name]
-    col = tuple(c ** 2.2 for c in col)     # palet ditulis dalam sRGB, Blender memakai linear
+    col = tuple(c ** 2.2 for c in col)     # the palette is written in sRGB, Blender uses linear
     m = bpy.data.materials.new('gb_' + name)
     m.use_nodes = True
     b = m.node_tree.nodes.get('Principled BSDF')

@@ -1,14 +1,14 @@
-"""Pembantu geometri modul detail early (tahap 4-5): penampung mesh (Acc), badan rumah berkisi dengan bukaan, loft
-dinding (dinding halaman), lembar kisi ber-UV (dinding lengkung dan atap serambi), purwarupa instans dan node
-Geometry Nodes penyebarnya, serta bahan.
+"""Geometry helpers for the early detail module (stages 4-5): mesh container (Acc), house bodies with character and openings, wall
+loft (yard walls), UV'd lattice sheets (curved walls and portico roofs), instance prototypes and their scatter
+Geometry Nodes, and materials.
 
-Purwarupa tahap 4 (balok kurma, kendi, keranjang, bangku, tiang tambat, lampu minyak, ikat pelepah, tangga, kasau,
-talang, naungan) dipakai rumah babak 1 dan perabot rumah physika: bentuk, nama, dan nomor urutnya bagian dari kunci
-bake physika_fx, jadi TIDAK boleh berubah. Purwarupa tahap 5 (tiang, balok, dan kasau serambi, rumbai pelepah,
-batu puncak, tikar, kolom dan lengkung marmer, isi atap) ditambahkan di ujung KINDS.
+Stage 4 prototypes (date palm beam, jar, basket, bench, tethering post, oil lamp, frond bundle, ladder, rafter,
+spout, shade) are used by act 1 houses and physika house furniture: their shapes, names, and order numbers are part of the
+physika_fx bake key, so they must NOT change. Stage 5 prototypes (portico posts, beams, and rafters, frond fringe,
+capstones, mats, marble columns and arches, roof clutter) are appended at the end of KINDS.
 
-Semua mesh dibuat langsung dari daftar titik dan muka (tanpa operator), normal ke luar, setiap bagian cangkang
-tertutup (penting untuk rumah physika). Satuan meter, koordinat adegan.
+All meshes are built directly from vertex and face lists (no operators), normals outwards, every part a closed
+shell (important for physika houses). Units in metres, scene coordinates.
 """
 import math, random
 import numpy as np
@@ -18,17 +18,17 @@ from lib.mats import M
 
 TAU = 2 * math.pi
 
-# ---------------------------------------------------------------------------------------------------- bahan
+# ---------------------------------------------------------------------------------------------------- materials
 
-# bahan tambahan dari detail/materials.py (agen bahan); bila belum ada jatuh ke nama palet atau bahan lokal early_*
+# additional materials from detail/materials.py; if absent, fall back to a palette name or a local early_* material
 EXTRA = {'mudbrick': 'mud', 'dry_stone': 'stone_dark', 'palm_wood': 'wood', 'palm_frond': 'early_pelepah',
          'lime_plaster': 'plaster', 'rope': 'early_tali'}
-LOCAL = {   # nama: (warna sRGB a, warna sRGB b, kekasaran, skala derau, kuat bump)
-    'early_gelap':      ((0.030, 0.026, 0.022), (0.045, 0.038, 0.030), 1.0, 3.0, 0.1),    # bagian dalam rumah
-    'early_tanah_liat': ((0.50, 0.30, 0.19), (0.62, 0.42, 0.28), 0.85, 6.0, 0.25),        # kendi, lampu
-    'early_pelepah':    ((0.42, 0.34, 0.21), (0.60, 0.52, 0.36), 0.9, 14.0, 0.5),          # pelepah kurma kering
+LOCAL = {   # name: (sRGB colour a, sRGB colour b, roughness, noise scale, bump strength)
+    'early_gelap':      ((0.030, 0.026, 0.022), (0.045, 0.038, 0.030), 1.0, 3.0, 0.1),    # house interior
+    'early_tanah_liat': ((0.50, 0.30, 0.19), (0.62, 0.42, 0.28), 0.85, 6.0, 0.25),        # jars, lamps
+    'early_pelepah':    ((0.42, 0.34, 0.21), (0.60, 0.52, 0.36), 0.9, 14.0, 0.5),          # dry date palm fronds
     'early_tali':       ((0.45, 0.37, 0.26), (0.58, 0.50, 0.37), 0.95, 30.0, 0.4),
-    'early_kain':       ((0.62, 0.56, 0.47), (0.74, 0.69, 0.60), 0.95, 9.0, 0.15),         # kain tenda tak dicelup
+    'early_kain':       ((0.62, 0.56, 0.47), (0.74, 0.69, 0.60), 0.95, 9.0, 0.15),         # undyed awning cloth
 }
 _mcache = {}
 
@@ -50,7 +50,7 @@ def _local(name):
     return m
 
 def mat(name):
-    """Bahan menurut nama: palet lib.mats, tambahan dari detail.materials (dijaga), atau lokal early_*."""
+    """Material by name: lib.mats palette, additions from detail.materials (guarded), or local early_*."""
     m = _mcache.get(name)
     if m is not None and m.name in bpy.data.materials:
         return m
@@ -74,10 +74,10 @@ def mat(name):
     return m
 
 
-# ---------------------------------------------------------------------------------------------------- bahan serambi
-# Bahan tahap 5, dirangkai dengan pembantu node detail/materials.py (_T). Dinding lengkung tidak bisa memakai
-# (u, v) = P . arah dinding dari materials.py: titik nol objek ada di tengah lingkar, jadi pola batu akan berulang di
-# setiap ruas 0,3 m. Bahan 'early_ring_*' memakai resep yang sama dengan peta UV meter (u = busur, v = tinggi).
+# ---------------------------------------------------------------------------------------------------- portico materials
+# Stage 5 materials, assembled with the node helper of detail/materials.py (_T). Curved walls cannot use
+# (u, v) = P . wall direction from materials.py: the object origin is at the centre of the loop, so the stone pattern would repeat in
+# every 0.3 m segment. The 'early_ring_*' materials use the same recipes with a UV map in metres (u = arc, v = height).
 
 def _uv(t):
     return t.node('ShaderNodeUVMap').outputs['UV']
@@ -86,7 +86,7 @@ def _attr(t, name):
     return t.node('ShaderNodeAttribute', attribute_type='GEOMETRY', attribute_name=name).outputs['Factor']
 
 def _helai(t, lin, u, v):
-    """Helai pelepah menyusur v (m): (warna, tinggi m)."""
+    """Frond leaves running along v (m): (colour, height m)."""
     n = t.noise(t.comb(t.mul(u, 62.0), t.mul(v, 1.7)), 1.0, detail=2, rough=0.55)
     f = n.outputs[0]; _, g, _ = t.sep(n.outputs[1])
     w = t.noise(t.comb(t.mul(u, 2.2), t.mul(v, 0.8)), 1.0, detail=2, rough=0.6).outputs[0]
@@ -98,8 +98,8 @@ def _helai(t, lin, u, v):
     return c, t.add(t.mul(f, 0.006), t.mul(gap, -0.008), t.mul(pel, 0.006))
 
 def _sm_atap_lumpur(t, MT):
-    """Atap lumpur di atas pelepah: olesan tangan, retak susut, jerami, tambalan (atribut 'tambal', warna 'tamwarna'),
-    bagian aus yang memperlihatkan pelepah (atribut 'aus'). UV = (busur, melintang) m."""
+    """Mud roof on fronds: hand smearing, shrinkage cracks, straw, patches (attribute 'tambal', colour 'tamwarna'),
+    worn parts that show the fronds (attribute 'aus'). UV = (arc, across) m."""
     lin = MT.lin
     P = t.P(); u, v, _ = t.sep(_uv(t))
     n0 = t.noise(P, 0.30, detail=3, rough=0.6).outputs[0]
@@ -121,18 +121,18 @@ def _sm_atap_lumpur(t, MT):
     c = t.cmul(c, t.mad(crack, -0.38, 1.0))
     fc, fh = _helai(t, lin, u, v)
     c = t.mix(wm, c, fc)
-    lip = t.mul(t.mul(wm, t.m('SUBTRACT', 1.0, wm)), 4.0)                     # bibir lumpur yang patah: gelap tipis
+    lip = t.mul(t.mul(wm, t.m('SUBTRACT', 1.0, wm)), 4.0)                     # broken mud lip: dark, thin
     c = t.cmul(c, t.mad(lip, -0.25, 1.0))
     h = t.add(t.mul(n1, 0.030), t.mul(n2, 0.010), t.mul(crack, -0.010), t.mul(tm, 0.014), t.mul(wm, -0.035), t.mul(t.mul(wm, fh), 1.5))
     t.out(c, 0.94, t.bump(h, 1.0), spec=0.35)
 
 def _sm_anyam(t, MT):
-    """Lapis pelepah di bawah lumpur (UV: helai melintang serambi)."""
+    """Frond layer under the mud (UV: leaves run across the portico)."""
     u, v, _ = t.sep(_uv(t)); c, h = _helai(t, MT.lin, u, v)
     t.out(c, 0.82, t.bump(h, 1.0), spec=0.4)
 
 def _sm_tikar(t, MT):
-    """Tikar anyaman pelepah: anyaman halus dan pita warna abstrak melintang (jingga bata, nila, cokelat tua)."""
+    """Woven palm frond mat: fine weave and abstract colour bands across it (brick orange, indigo, dark brown)."""
     lin = MT.lin; u, v, _ = t.sep(_uv(t)); r = t.rnd()
     w = t.mul(t.m('SINE', t.mul(u, TAU / 0.03)), t.m('SINE', t.mul(v, TAU / 0.03)))
     n = t.noise(t.jit(t.P(), 9.0), 2.0, detail=3, rough=0.6).outputs[0]
@@ -146,7 +146,7 @@ def _sm_tikar(t, MT):
     t.out(c, 0.85, t.bump(t.mul(w, 0.002), 1.0), spec=0.35)
 
 def _sm_jati(t, MT):
-    """Jati al-Walid: cokelat hangat berserat, sebagian lapuk ('teak' bersama punya varian cat hijau untuk rawashin)."""
+    """al-Walid's teak: warm grained brown, partly weathered (the shared 'teak' has a green-paint variant for rawashin)."""
     lin = MT.lin; P = t.jit(t.P(), 11.0, island=True); q, al = t.fiber(P, 0.8, 26.0)
     f = t.noise(q, 1.0, detail=3, rough=0.6).outputs[0]; grain = t.ss(t.m('ABSOLUTE', t.m('SUBTRACT', f, 0.5)), 0.04, 0.0)
     n = t.noise(P, 1.3, detail=3, rough=0.6).outputs[0]
@@ -155,7 +155,7 @@ def _sm_jati(t, MT):
     t.out(c, 0.65, t.bump(t.add(t.mul(grain, -0.0015), t.mul(f, 0.0015)), 1.0), spec=0.45)
 
 def _sm_jati_atap(t, MT):
-    """Papan jati penutup atap al-Walid: papan melintang serambi, tiap papan berbeda warna, lapuk perak sebagian."""
+    """al-Walid's teak roof planks: planks across the portico, each a different colour, partly weathered silver."""
     lin = MT.lin; u, v, _ = t.sep(_uv(t)); P = t.P()
     bu = t.m('DIVIDE', u, 0.30); k = t.m('FLOOR', bu); fu = t.m('FRACT', bu)
     w1 = t.white(t.comb(k, 3.0)).outputs['Value']
@@ -173,7 +173,7 @@ def _sm_jati_atap(t, MT):
     t.out(c, t.mad(nl, 0.2, 0.62), t.bump(t.add(t.mul(f, 0.003), t.mul(j, -0.012), t.mul(w2, 0.006)), 1.0), spec=0.45)
 
 def _tesera(t, MT, u, v, c, metal):
-    """Permukaan mosaik: kubus kaca 1,6 cm dengan kemiringan sendiri-sendiri (kilau berbintik)."""
+    """Mosaic surface: 1.6 cm glass cubes, each with its own tilt (speckled sparkle)."""
     q = t.comb(t.m('DIVIDE', u, 0.016), t.m('DIVIDE', v, 0.016))
     w = t.white(t.v('FLOOR', q)); r1, r2, r3 = t.sep(w.outputs['Color'])
     c = t.cmul(c, t.mad(r1, 0.5, 0.75))
@@ -185,8 +185,8 @@ def _tesera(t, MT, u, v, c, metal):
 MOS = dict(emas=(0.64, 0.50, 0.27), nila=(0.17, 0.23, 0.33), hijau=(0.24, 0.36, 0.28), putih=(0.70, 0.64, 0.50), bata=(0.46, 0.27, 0.19))
 
 def _sm_mosaik(t, MT):
-    """Bidang mosaik lengkung al-Walid: dasar emas, deret lingkaran bertaut dengan mawar delapan kelopak dan belah
-    ketupat di sela-selanya. Hanya geometri; tidak ada huruf atau makhluk. UV = (mendatar, tinggi) m."""
+    """al-Walid's arched mosaic field: gold ground, a row of interlinked circles with eight-petal rosettes and
+    diamonds in between. Geometry only; no lettering or living beings. UV = (horizontal, height) m."""
     lin = MT.lin; u, v, _ = t.sep(_uv(t)); s = 0.40
     a = t.m('SUBTRACT', t.m('FRACT', t.m('DIVIDE', u, s)), 0.5); b = t.m('SUBTRACT', t.m('FRACT', t.m('DIVIDE', v, s)), 0.5)
     r = t.v('LENGTH', t.comb(a, b)); ang = t.m('ARCTAN2', b, a)
@@ -205,8 +205,8 @@ def _sm_mosaik(t, MT):
     _tesera(t, MT, u, v, c, met)
 
 def _sm_mosaik_pita(t, MT):
-    """Pita mosaik di tepi lengkung: belah ketupat hijau dan nila bergantian di dasar putih, bingkai emas.
-    UV = (busur, 0 di tepi lubang .. 0,2 di tepi luar) m."""
+    """Mosaic band along the arch edge: alternating green and indigo diamonds on a white ground, gold frame.
+    UV = (arc, 0 at the opening edge .. 0.2 at the outer edge) m."""
     lin = MT.lin; u, v, _ = t.sep(_uv(t)); s = 0.16
     a = t.m('ABSOLUTE', t.m('SUBTRACT', t.m('FRACT', t.m('DIVIDE', u, s)), 0.5)); b = t.m('ABSOLUTE', t.m('SUBTRACT', t.m('DIVIDE', v, 0.20), 0.5))
     alt = t.m('MODULO', t.m('ABSOLUTE', t.m('FLOOR', t.m('DIVIDE', u, s))), 2.0)
@@ -216,8 +216,8 @@ def _sm_mosaik_pita(t, MT):
     _tesera(t, MT, u, v, c, t.mul(fr, 0.55))
 
 def _sm_atap_rumah(t, MT):
-    """Lumpur atap rumah (lembar tipis di atas atap): warna dasar per rumah, tambalan, jalur aliran air ke talang, bagian aus.
-    Atribut 'tambal', 'tamwarna', 'aus' seperti atap serambi, 'rona' 0-1 = warna dasar rumah."""
+    """House roof mud (thin sheet on top of the roof): base colour per house, patches, water runs to the spouts, worn parts.
+    Attributes 'tambal', 'tamwarna', 'aus' as for the portico roof, 'rona' (tint) 0-1 = base colour of the house."""
     lin = MT.lin; P = t.P(); u, v, _ = t.sep(_uv(t)); ro = _attr(t, 'rona')
     n0 = t.noise(P, 0.45, detail=3, rough=0.6).outputs[0]; n1n = t.noise(P, 1.8, detail=4, rough=0.62); n1 = n1n.outputs[0]
     n2 = t.noise(P, 7.0, detail=3, rough=0.6).outputs[0]
@@ -230,10 +230,10 @@ def _sm_atap_rumah(t, MT):
     h = t.add(t.mul(n1, 0.03), t.mul(n2, 0.008), t.mul(tm, 0.015), t.mul(wm, -0.03), t.mul(wm, fh))
     t.out(c, 0.94, t.bump(h, 1.0), spec=0.35)
 
-T_TUMBUH = (10.4, 12.4)       # dtk: isi atap rumah yang sudah tampak di babak 1 muncul bertahap sesudahnya
+T_TUMBUH = (10.4, 12.4)       # seconds: roof clutter on houses already seen in act 1 appears gradually after it
 
 def _sm_atap_rumah_t(t, MT):
-    """Sama, tetapi memudar masuk selama T_TUMBUH (transparan sebelumnya: atap babak 1 terlihat apa adanya)."""
+    """The same, but fades in during T_TUMBUH (transparent before: act 1 roofs show as they are)."""
     _sm_atap_rumah(t, MT); nt = t.nt; o = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL'); b = o.inputs['Surface'].links[0].from_socket
     k = nt.nodes.new('ShaderNodeValue'); k.label = 'pudar'
     for q, val in zip(T_TUMBUH, (0.0, 1.0)):
@@ -242,7 +242,7 @@ def _sm_atap_rumah_t(t, MT):
     nt.links.new(nt.nodes.new('ShaderNodeBsdfTransparent').outputs[0], mx.inputs[1]); nt.links.new(b, mx.inputs[2]); nt.links.new(mx.outputs[0], o.inputs['Surface'])
 
 def _sm_kain_jemur(t, MT):
-    """Kain di atap (jemuran, naungan): wol dan linen tak dicelup, cokelat, nila pudar, merah bata pudar per lembar."""
+    """Cloth on roofs (laundry, shades): undyed wool and linen, brown, faded indigo, faded brick red per sheet."""
     lin = MT.lin; P = t.jit(t.P(), 7.0, island=True); r = t.m('FRACT', t.add(t.mul(t.isl(), 1.0), t.mul(t.rnd(), 5.3)))
     c = t.ramp(r, [(0.0, lin((0.70, 0.65, 0.55))), (0.30, lin((0.56, 0.47, 0.35))), (0.48, lin((0.36, 0.27, 0.19))), (0.62, lin((0.47, 0.25, 0.18))),
                    (0.74, lin((0.24, 0.27, 0.34))), (0.84, lin((0.76, 0.72, 0.64)))], 'CONSTANT')
@@ -250,18 +250,18 @@ def _sm_kain_jemur(t, MT):
     t.out(c, 0.93, t.bump(t.mul(n, 0.03), 1.0), spec=0.3, sheen=0.3)
 
 def _sm_pelepah_tua(t, MT):
-    """Pelepah kering lama (kisi parapet): cokelat kelabu, beda rona per helai."""
+    """Old dry fronds (parapet lattice): grey brown, a different tint per leaf."""
     lin = MT.lin; P = t.P(); n = t.noise(P, 9.0, detail=2, rough=0.6).outputs[0]
     c = t.ramp(t.isl(), [(0.0, lin((0.36, 0.30, 0.22))), (0.5, lin((0.46, 0.39, 0.28))), (1.0, lin((0.54, 0.47, 0.35)))])
     t.out(t.cmul(c, t.mad(n, 0.4, 0.8)), 0.85, t.bump(t.mul(n, 0.004), 1.0), spec=0.35)
 
 def _sm_kurma(t, MT):
-    """Hamparan kurma yang dijemur di atas tikar."""
+    """A spread of dates drying on a mat."""
     lin = MT.lin; q = t.vor(t.P(), 26.0); _, g, _ = t.sep(q.outputs['Color'])
     t.out(t.mix(g, lin((0.20, 0.09, 0.05)), lin((0.45, 0.24, 0.11))), 0.5, t.bump(t.mul(q.outputs['Distance'], -0.5), 0.03), spec=0.5)
 
 def _sm_batu(t, MT):
-    """Batu lepas setempat: abu-abu kecokelatan per batu, bopeng, debu pasir di sisi atas."""
+    """Local loose stones: brownish grey per stone, pitted, sandy dust on top."""
     lin = MT.lin; P = t.jit(t.P(), 9.0, island=True); _, _, nz = t.sep(t.Nw())
     n = t.noise(P, 5.0, detail=4, rough=0.65).outputs[0]; r = t.m('FRACT', t.add(t.isl(), t.mul(t.rnd(), 3.1)))
     c = t.ramp(r, [(0.0, lin((0.33, 0.31, 0.28))), (0.3, lin((0.40, 0.36, 0.30))), (0.6, lin((0.27, 0.26, 0.245))), (0.8, lin((0.46, 0.385, 0.29)))], 'CONSTANT')
@@ -269,7 +269,7 @@ def _sm_batu(t, MT):
     t.out(c, 0.92, t.bump(t.mul(n, 0.02), 1.0), spec=0.4)
 
 def _sm_kolom(t, MT):
-    """Batang kolom pakai ulang: marmer putih, kelabu, atau granit merah pudar per kolom, berurat."""
+    """Reused column shaft: white or grey marble, or faded red granite per column, veined."""
     lin = MT.lin; P = t.jit(t.P(), 17.0)
     n = t.noise(P, 1.3, detail=4, rough=0.55, dist=1.6); a = n.outputs[0]; _, g, _ = t.sep(n.outputs[1])
     vein = t.ss(t.m('ABSOLUTE', t.m('SUBTRACT', a, 0.5)), 0.03, 0.004)
@@ -290,7 +290,7 @@ def _special(name):
     from detail import materials as MT
 
     class TU(MT._T):
-        """_T dengan koordinat dinding dari peta UV meter (digeser acak per objek)."""
+        """_T with wall coordinates from the metric UV map (shifted randomly per object)."""
         def wall_uv(self, P, N=None):
             r = self.rnd()
             return self.v('ADD', _uv(self), self.comb(self.mul(r, 61.0), 0.0, 0.0))
@@ -304,10 +304,10 @@ def _special(name):
     return m
 
 
-# ---------------------------------------------------------------------------------------------------- penampung mesh
+# ---------------------------------------------------------------------------------------------------- mesh container
 
 def rot_mat(rx, ry, rz):
-    """Matriks rotasi Euler XYZ Blender (R = Rz Ry Rx)."""
+    """Blender XYZ Euler rotation matrix (R = Rz Ry Rx)."""
     cx, sx, cy, sy, cz, sz = math.cos(rx), math.sin(rx), math.cos(ry), math.sin(ry), math.cos(rz), math.sin(rz)
     Rx = np.array([[1, 0, 0], [0, cx, -sx], [0, sx, cx]])
     Ry = np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
@@ -316,7 +316,7 @@ def rot_mat(rx, ry, rz):
 
 
 class Part:
-    """Kumpulan titik dan muka (dengan nama bahan dan tanda halus per muka)."""
+    """A set of vertices and faces (with material name and smooth flag per face)."""
 
     def __init__(self):
         self.V, self.F, self.FM, self.FS = [], [], [], []
@@ -336,7 +336,7 @@ class Part:
         return self
 
     def put(self, part, pos, rot=(0, 0, 0), scl=(1, 1, 1)):
-        """Salin bagian lain dengan transformasi yang sama dengan instans GN (T * R * S)."""
+        """Copy another part with the same transform as a GN instance (T * R * S)."""
         V = np.asarray(part.V) * np.asarray(scl, float)
         V = V @ rot_mat(*rot).T + np.asarray(pos, float)
         b = len(self.V)
@@ -346,18 +346,18 @@ class Part:
 
 
 class Acc(Part):
-    """Penampung satu objek: mesh + titik instans (dirender lewat modifier GN 'early_sebar')."""
+    """Container of one object: mesh + instance points (rendered through the 'early_sebar' GN modifier)."""
 
     def __init__(self):
         super().__init__()
-        self.IP = []     # (x, y, z, jenis, rx, ry, rz, sx, sy, sz)
-        self.UVB = []    # blok muka segi empat ber-UV sendiri: (muka pertama, larik F x 4 x 2)
-        self.AT = {}     # atribut titik: nama -> [(titik pertama, larik nilai)]
+        self.IP = []     # (x, y, z, kind, rx, ry, rz, sx, sy, sz)
+        self.UVB = []    # blocks of quad faces with their own UVs: (first face, array F x 4 x 2)
+        self.AT = {}     # point attributes: name -> [(first point, array of values)]
 
     def sheet(self, P, m, uv=None, smooth=True, attrs=None):
-        """Lembar kisi P[i, j] (I x J x 3); i menyusur dinding berlawanan jarum jam, j menyusur profil (muka luar naik,
-        puncak ke dalam, muka dalam turun), jadi normal selalu ke luar. m: nama bahan atau daftar per kolom j.
-        uv: I x J x 2 (meter). attrs: nama -> I x J (atribut titik)."""
+        """Lattice sheet P[i, j] (I x J x 3); i runs along the wall counter-clockwise, j runs along the profile (outer face up,
+        top inwards, inner face down), so normals always point outwards. m: material name or a list per column j.
+        uv: I x J x 2 (metres). attrs: name -> I x J (point attributes)."""
         P = np.asarray(P, float); I, J = P.shape[:2]
         b = len(self.V); f0 = len(self.F)
         self.V += list(map(tuple, P.reshape(-1, 3).tolist()))
@@ -376,8 +376,8 @@ class Acc(Part):
         self.IP.append((pos[0], pos[1], pos[2], kind, *rot, *scl))
 
     def to_object(self, name, coll, origin=None, mulai=None):
-        """Buat objek; asal di (tengah x, tengah y, z terendah) titik mesh kecuali origin diberikan.
-        mulai: frame mulai tumbuh per instans (0,5 dtk, di tempatnya); None = instans tetap."""
+        """Create the object; origin at (mid x, mid y, lowest z) of the mesh points unless origin is given.
+        mulai: frame at which each instance starts growing (0.5 s, in place); None = static instances."""
         V = np.asarray(self.V, float).reshape(-1, 3)
         IP = np.asarray(self.IP, float).reshape(-1, 10)
         if origin is None:
@@ -436,7 +436,7 @@ class Acc(Part):
 
 
 def _box_uv(V, loops, start, tot):
-    """UV metrik proyeksi kotak per muka: muka datar -> (x, y), muka tegak -> (jarak mendatar, z)."""
+    """Metric box-projection UVs per face: flat faces -> (x, y), upright faces -> (horizontal distance, z)."""
     nF = len(start)
     fi = np.repeat(np.arange(nF), tot)
     nxt = np.arange(len(loops)) + 1
@@ -455,10 +455,10 @@ def _box_uv(V, loops, start, tot):
     return np.stack([u, v], 1)
 
 
-# ---------------------------------------------------------------------------------------------------- bentuk dasar
+# ---------------------------------------------------------------------------------------------------- basic shapes
 
 def box(part, c, ax, ay, az, hx, hy, hz, m, smooth=False):
-    """Kotak tertutup berpusat c, sumbu satuan ax, ay, az (setengah ukuran hx, hy, hz)."""
+    """Closed box centred on c, unit axes ax, ay, az (half sizes hx, hy, hz)."""
     c, ax, ay, az = (np.asarray(x, float) for x in (c, ax, ay, az))
     if np.dot(np.cross(ax, ay), az) < 0:
         ay = -ay
@@ -467,7 +467,7 @@ def box(part, c, ax, ay, az, hx, hy, hz, m, smooth=False):
     part.add(V, F, m, smooth)
 
 def tube(part, p0, axis, xs, rs, n, m, smooth=True, phase=0.0, wob=None):
-    """Silinder tertutup sepanjang axis: cincin di jarak xs dengan jari-jari rs (n sisi)."""
+    """Closed cylinder along axis: rings at distances xs with radii rs (n sides)."""
     p0 = np.asarray(p0, float); ax = np.asarray(axis, float); ax /= np.linalg.norm(ax)
     hint = np.array([0, 0, 1.0]) if abs(ax[2]) < 0.9 else np.array([1.0, 0, 0])
     u = np.cross(hint, ax); u /= np.linalg.norm(u); w = np.cross(ax, u)
@@ -485,11 +485,11 @@ def tube(part, p0, axis, xs, rs, n, m, smooth=True, phase=0.0, wob=None):
     F.append(tuple(reversed(range(n))))
     j = (len(xs) - 1) * n; F.append(tuple(j + k for k in range(n)))
     part.add(V, F, m, smooth)
-    # tutup ujung datar: tandai tidak halus supaya tidak berbayang aneh
+    # flat end caps: mark as not smooth so they do not shade oddly
     part.FS[-1] = False; part.FS[-2] = False
 
 def lathe(part, prof, n, m, smooth=True, c=(0, 0, 0)):
-    """Benda putar sumbu Z dari profil [(r, z)] (r > 0), tutup bawah dan atas."""
+    """Solid of revolution about Z from profile [(r, z)] (r > 0), with bottom and top caps."""
     c = np.asarray(c, float)
     V = [c + np.array([r * math.cos(TAU * k / n), r * math.sin(TAU * k / n), z]) for r, z in prof for k in range(n)]
     F = []
@@ -503,7 +503,7 @@ def lathe(part, prof, n, m, smooth=True, c=(0, 0, 0)):
     part.FS[-1] = False; part.FS[-2] = False
 
 def prism(part, poly, z0, z1, m):
-    """Prisma tertutup dari poligon XY cembung (arah bebas)."""
+    """Closed prism from a convex XY polygon (either winding)."""
     a = 0.5 * sum(poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1] for i in range(len(poly)))
     if a < 0:
         poly = poly[::-1]
@@ -513,7 +513,7 @@ def prism(part, poly, z0, z1, m):
     part.add(V, F, m)
 
 
-# ---------------------------------------------------------------------------------------------------- badan rumah
+# ---------------------------------------------------------------------------------------------------- house body
 
 def _smooth_noise(rng, amp):
     p = [rng.uniform(0, TAU) for _ in range(4)]
@@ -523,7 +523,7 @@ def _smooth_noise(rng, amp):
     return f
 
 def frame(corners):
-    """Data sisi poligon cembung CCW: titik Q, arah d, normal luar n, panjang L."""
+    """Edge data of a convex CCW polygon: point Q, direction d, outward normal n, length L."""
     Q = [np.asarray(c, float) for c in corners]
     D, N, Ls = [], [], []
     for i in range(len(Q)):
@@ -532,7 +532,7 @@ def frame(corners):
     return Q, D, N, Ls
 
 def corner_t(corners, rc):
-    """Jarak singgung lengkung sudut tiap pojok (dipakai juga untuk menaruh bukaan di bagian lurus)."""
+    """Tangent distance of the corner rounding at each corner (also used to place openings on the straight parts)."""
     Q, D, N, Ls = frame(corners)
     T = []
     for i in range(len(Q)):
@@ -543,13 +543,13 @@ def corner_t(corners, rc):
     return T
 
 def house_body(acc, corners, z0, z_top, S):
-    """Badan rumah tertutup: dinding berkisi (miring ke dalam, sudut membulat, tidak rata), bukaan berceruk,
-    parapet dengan atap datar di dalamnya (atau tutup datar bila par_h = 0), tutup bawah.
+    """Closed house body: walls with character (inward batter, rounded corners, uneven), recessed openings,
+    parapet with a flat roof inside it (or a flat cap if par_h = 0), bottom cap.
 
-    corners: 4 titik CCW. S: rc, nseg, sub (jarak kolom maks, 0 = tanpa), sub_z, jit, bat, par_h, par_t, mat,
-    mat_roof, mat_cap, plinth (z, bahan) atau None, erode (z tanah) atau None, mat_erode, openings, round_top,
-    dips [(s0, s1, dz)], seed. Bukaan: dict(e, a0, a1, zb, zt, kind, depths [(kedalaman, bahan)], back).
-    Mengembalikan info sisi, fungsi titik dinding, z atap, cincin dalam atap (2D)."""
+    corners: 4 CCW points. S: rc, nseg, sub (max column spacing, 0 = none), sub_z, jit, bat, par_h, par_t, mat,
+    mat_roof, mat_cap, plinth (z, material) or None, erode (ground z) or None, mat_erode, openings, round_top,
+    dips [(s0, s1, dz)], seed. Openings: dict(e, a0, a1, zb, zt, kind, depths [(depth, material)], back).
+    Returns edge info, a wall point function, roof z, the inner roof ring (2D)."""
     rng = random.Random(S['seed'])
     Q, D, NR, LEN = frame(corners)
     T = corner_t(corners, S['rc'])
@@ -588,7 +588,7 @@ def house_body(acc, corners, z0, z_top, S):
     s = [0.0]
     for j in range(1, Cn):
         s.append(s[-1] + float(np.hypot(*(cols[j]['p'] - cols[j - 1]['p']))))
-    # baris
+    # rows
     req = sorted({z0, z_top} | {o['zb'] for o in ops} | {o['zt'] for o in ops})
     opt = []
     if S.get('plinth'):
@@ -598,7 +598,7 @@ def house_body(acc, corners, z0, z_top, S):
     if S.get('round_top'):
         opt += [z_top - 0.07]
     if S.get('par_h', 0) > 0:
-        opt += [z_top - S['par_h']]                 # batas parapet (bahan puncak)
+        opt += [z_top - S['par_h']]                 # parapet limit (top material)
     zs = list(req)
     for z in opt:
         if z0 < z < z_top and all(abs(z - q) > 0.05 for q in zs):
@@ -621,7 +621,7 @@ def house_body(acc, corners, z0, z_top, S):
             if s0 <= s[j] <= s1:
                 w = math.sin(math.pi * (s[j] - s0) / max(s1 - s0, 1e-6))
                 dzt[j] = min(dzt[j], dz * w)
-    # parapet tidak sama tinggi per sisi dan dinding sedikit condong per sisi (lengkung sudut: rata-rata dua sisi)
+    # uneven parapet height per side and a slight lean per side (corner rounding: average of the two sides)
     edz = S.get('edge_dz', (0.0,) * 4); elean = S.get('edge_lean', (0.0,) * 4)
     def per_edge(vals, c):
         return vals[c['e']] if c['e'] >= 0 else 0.5 * (vals[c['arc'] - 1] + vals[c['arc']])
@@ -629,7 +629,7 @@ def house_body(acc, corners, z0, z_top, S):
         dzt[j] += per_edge(edz, c)
     lean = [per_edge(elean, c) for c in cols]
     def off_b(z):
-        return -S['bat'] * (z - z0)               # bat: kemiringan per meter tinggi
+        return -S['bat'] * (z - z0)               # bat: slope per metre of height
     def extra(z):
         e = 0.0
         if S.get('erode') is not None and z < S['erode'] + 0.3:
@@ -650,7 +650,7 @@ def house_body(acc, corners, z0, z_top, S):
                     o -= 0.035
             P = c['p'] + c['n'] * o
             vid[k, j] = acc.v((P[0], P[1], zz))
-    # kisi dan lubang
+    # lattice and holes
     hole = np.zeros((R - 1, Cn), bool); oidx = []
     for o in ops:
         j0 = next(j for j, c in enumerate(cols) if c['e'] == o['e'] and abs(c['a'] - o['a0']) < 1e-9)
@@ -685,7 +685,7 @@ def house_body(acc, corners, z0, z_top, S):
                 acc.f((prev[q], prev[(q + 1) % nl], ring[(q + 1) % nl], ring[q]), mm)
             prev = ring
         acc.f(tuple(prev), o['back'])
-    # parapet, atap, tutup bawah
+    # parapet, roof, bottom cap
     top = vid[R - 1]
     inner = []
     if S.get('par_h', 0) > 0:
@@ -693,7 +693,7 @@ def house_body(acc, corners, z0, z_top, S):
         for j, c in enumerate(cols):
             Po = np.asarray(acc.V[top[j]])
             dep = pt
-            if c['arc'] >= 0:                  # lengkung sudut: jari-jari dalam tidak boleh negatif (lipatan)
+            if c['arc'] >= 0:                  # corner rounding: the inner radius must not be negative (fold)
                 r_out = float(np.dot(Po[:2] - ARC[c['arc']][0], c['n']))
                 dep = r_out - max(r_out - pt, 0.03)
             Pi = Po[:2] - c['n'] * dep
@@ -720,7 +720,7 @@ def house_body(acc, corners, z0, z_top, S):
         acc.f((vid[0, (j + 1) % Cn], vid[0, j], cb), S['mat'])
 
     def wall_pt(e, a, z, out=0.0):
-        """Titik di muka dinding sisi e (jarak a dari pojok e) pada tinggi z, digeser out ke luar."""
+        """Point on the wall face of side e (distance a from corner e) at height z, offset out outwards."""
         p = Q[e] + D[e] * a + NR[e] * (off_b(z) + elean[e] * (z - z0) / H + out)
         return np.array([p[0], p[1], z])
     roof = inset_poly([tuple(q) for q in Q], S.get('par_t', 0.0) - off_b(z_top) + 0.04)
@@ -728,7 +728,7 @@ def house_body(acc, corners, z0, z_top, S):
 
 
 def inset_poly(poly, q):
-    """Poligon cembung CCW diperkecil q m (garis sisi digeser ke dalam)."""
+    """Convex CCW polygon shrunk by q m (edge lines shifted inwards)."""
     n = len(poly); lines = []
     for i in range(n):
         a, b = poly[i], poly[(i + 1) % n]
@@ -745,13 +745,13 @@ def inset_poly(poly, q):
     return out
 
 
-# ---------------------------------------------------------------------------------------------------- loft dinding
+# ---------------------------------------------------------------------------------------------------- wall loft
 
 def loft(acc, path, normals, prof, zb, zt, mats, closed=False, jit=None):
-    """Dinding sepanjang lintasan 2D. prof: [(offset, 'b'|'t'|'f', dz)] urut: muka luar naik, puncak, muka dalam turun
-    (offset > 0 ke arah normal; 'b' dz dari dasar, 't' dz dari puncak, 'f' pecahan tinggi). zb, zt: z dasar dan
-    puncak per titik lintasan. mats: bahan per segmen profil
-    (len(prof) segmen, segmen terakhir = alas). jit: fungsi (j, m) -> geser offset tambahan."""
+    """Wall along a 2D path. prof: [(offset, 'b'|'t'|'f', dz)] in order: outer face up, top, inner face down
+    (offset > 0 towards the normal; 'b' dz from the base, 't' dz from the top, 'f' fraction of height). zb, zt: base and
+    top z per path point. mats: material per profile segment
+    (len(prof) segments, last segment = base). jit: function (j, m) -> extra offset shift."""
     np_ = len(prof); rings = []
     for j, (p, n) in enumerate(zip(path, normals)):
         r = []
@@ -773,7 +773,7 @@ def loft(acc, path, normals, prof, zb, zt, mats, closed=False, jit=None):
         acc.f(tuple(reversed(rings[-1])), m0)
 
 def miter_normals(path, closed=False):
-    """Normal kanan (luar untuk lintasan CCW) per titik, disambung miter."""
+    """Right normal (outward for a CCW path) per point, mitre-joined."""
     P = [np.asarray(p, float) for p in path]; n = len(P); out = []
     for j in range(n):
         if closed:
@@ -791,11 +791,11 @@ def miter_normals(path, closed=False):
     return out
 
 
-# ---------------------------------------------------------------------------------------------------- purwarupa
+# ---------------------------------------------------------------------------------------------------- prototypes
 
 KINDS = ['balok', 'balok_b', 'kendi', 'kendi_b', 'keranjang', 'bangku', 'batu_naik', 'tiang_tambat', 'lampu',
          'pelepah', 'tangga', 'kasau', 'tiang_serambi', 'talang', 'naungan']
-# purwarupa tahap 5: hanya ditambah di ujung (nomor yang lama bagian dari kunci bake physika_fx)
+# stage 5 prototypes: only appended at the end (the old numbers are part of the physika_fx bake key)
 KINDS += ['tiang_u0', 'tiang_u1', 'tiang_u2', 'tiang_u3', 'tiang_u4', 'tiang_u5', 'balok_u0', 'balok_u1', 'balok_u2', 'kasau_u0', 'kasau_u1',
           'kasau_u2', 'rumbai0', 'rumbai1', 'rumbai2', 'batu_puncak0', 'batu_puncak1', 'batu_puncak2', 'tikar0', 'tikar1', 'tikar_gulung',
           'lampu_gantung', 'gentong', 'tiang_z0', 'tiang_z1', 'balok_z0', 'balok_z1', 'kolom', 'lengkung', 'plafon', 'pilaster', 'bilah', 'ambang', 'pelepah_ikat',
@@ -804,7 +804,7 @@ K = {k: i for i, k in enumerate(KINDS)}
 PROTO = {}
 
 def _p_balok(seed):
-    """Ujung balok batang kurma: sepanjang +X dari 0 ke 1, jari-jari 1, sedikit tidak bulat."""
+    """Date palm beam end: along +X from 0 to 1, radius 1, slightly out of round."""
     rng = random.Random(seed); p = Part(); n = 7
     xs = [0.0, 0.5, 0.92, 1.0]; rs = [1.0, 1.0, 0.97, 0.86]
     wob = [[rng.uniform(-0.08, 0.08) for _ in range(n)] for _ in xs]
@@ -828,7 +828,7 @@ def _p_keranjang():
     p = Part()
     prof = [(0.17, 0.0), (0.21, 0.04), (0.25, 0.26), (0.26, 0.30)]
     lathe(p, prof, 12, 'palm_frond', smooth=True)
-    lathe(p, [(0.22, 0.26), (0.24, 0.36), (0.18, 0.40)], 10, 'palm_frond')        # isi menggunung (kurma, jerami)
+    lathe(p, [(0.22, 0.26), (0.24, 0.36), (0.18, 0.40)], 10, 'palm_frond')        # heaped contents (dates, straw)
     return p
 
 def _p_bangku():
@@ -848,20 +848,20 @@ def _p_tiang_tambat():
     xs = [0.0, 0.6, 1.1, 1.15]; rs = [0.075, 0.07, 0.06, 0.045]
     wob = [[rng.uniform(-0.1, 0.1) for _ in range(n)] for _ in xs]
     tube(p, (0, 0, -0.2), (0.03, 0.0, 1.0), xs, rs, n, 'palm_wood', True, 0.0, wob)
-    tube(p, (-0.09, 0, 0.82), (1, 0, 0), [0, 0.18], [0.035, 0.035], 6, 'rope')       # lilitan tali
+    tube(p, (-0.09, 0, 0.82), (1, 0, 0), [0, 0.18], [0.035, 0.035], 6, 'rope')       # rope lashing
     return p
 
 def _p_lampu():
-    """Lampu minyak tanah liat kecil di atas alas batu (dinding Umar)."""
+    """Small clay oil lamp on a stone base (Umar's wall)."""
     p = Part()
     box(p, (0, 0, 0.05), (1, 0, 0), (0, 1, 0), (0, 0, 1), 0.10, 0.10, 0.05, 'dry_stone')
     lathe(p, [(0.03, 0.10), (0.075, 0.115), (0.08, 0.135), (0.05, 0.155), (0.025, 0.165), (0.03, 0.175)], 10,
           'early_tanah_liat')
-    tube(p, (0.05, 0, 0.14), (1, 0, 0.15), [0.0, 0.07], [0.022, 0.016], 6, 'early_tanah_liat')   # cucuk sumbu
+    tube(p, (0.05, 0, 0.14), (1, 0, 0.15), [0.0, 0.07], [0.022, 0.016], 6, 'early_tanah_liat')   # wick spout
     return p
 
 def _p_pelepah():
-    """Ikat pelepah kurma tergeletak: beberapa bilah pipih panjang 2,4 m sepanjang +X."""
+    """A bundle of date palm fronds lying down: several flat 2.4 m strips along +X."""
     rng = random.Random(11); p = Part()
     for k in range(7):
         y = rng.uniform(-0.25, 0.25); z = 0.03 + 0.04 * k; a = rng.uniform(-0.12, 0.12)
@@ -871,7 +871,7 @@ def _p_pelepah():
     return p
 
 def _p_tangga():
-    """Tangga kayu satuan: tinggi 1 (diskala), dua ibu tangga di y +-0,22, 8 anak tangga."""
+    """Unit wooden ladder: height 1 (scaled), two rails at y ±0.22, 8 rungs."""
     p = Part()
     for y in (-0.22, 0.22):
         box(p, (0, y, 0.5), (1, 0, 0), (0, 1, 0), (0, 0, 1), 0.035, 0.035, 0.5, 'palm_wood')
@@ -880,7 +880,7 @@ def _p_tangga():
     return p
 
 def _p_kasau():
-    """Kasau/balok kasar satuan: sepanjang +X 0..1, penampang +-1 (diskala)."""
+    """Unit rafter/rough beam: along +X 0..1, cross-section ±1 (scaled)."""
     rng = random.Random(5); p = Part(); n = 6
     xs = [0.0, 0.35, 0.7, 1.0]; rs = [1.0] * 4
     wob = [[rng.uniform(-0.1, 0.1) for _ in range(n)] for _ in xs]
@@ -888,17 +888,17 @@ def _p_kasau():
     return p
 
 def _p_tiang_serambi():
-    """Tiang batang kurma serambi Utsman (tinggi 3,22 m) dengan bantalan kayu di atasnya."""
+    """Date palm trunk post of Uthman's portico (3.22 m tall) with a wooden bolster on top."""
     rng = random.Random(3); p = Part(); n = 8
     xs = [0.0, 0.4, 1.2, 2.0, 2.8, 3.07]; rs = [0.155, 0.15, 0.145, 0.14, 0.135, 0.13]
     wob = [[rng.uniform(-0.06, 0.06) for _ in range(n)] for _ in xs]
     tube(p, (0, 0, -0.1), (0, 0, 1), xs, rs, n, 'palm_wood', True, 0.0, wob)
-    box(p, (0, 0, 3.045), (1, 0, 0), (0, 1, 0), (0, 0, 1), 0.17, 0.17, 0.075, 'palm_wood')          # kepala
-    box(p, (0, 0, 3.16), (0, 1, 0), (-1, 0, 0), (0, 0, 1), 0.36, 0.12, 0.06, 'palm_wood')           # bantalan
+    box(p, (0, 0, 3.045), (1, 0, 0), (0, 1, 0), (0, 0, 1), 0.17, 0.17, 0.075, 'palm_wood')          # head
+    box(p, (0, 0, 3.16), (0, 1, 0), (-1, 0, 0), (0, 0, 1), 0.36, 0.12, 0.06, 'palm_wood')           # bolster
     return p
 
 def _p_talang():
-    """Talang kayu atap: palung sepanjang +X 0..1 (diskala panjangnya)."""
+    """Wooden roof spout: a trough along +X 0..1 (scaled in length)."""
     p = Part()
     box(p, (0.5, 0, 0.0), (1, 0, 0), (0, 1, 0), (0, 0, 1), 0.5, 0.09, 0.025, 'palm_wood')
     for y in (-0.075, 0.075):
@@ -906,7 +906,7 @@ def _p_talang():
     return p
 
 def _p_naungan():
-    """Naungan pelepah di atap ('arisy): 4 tiang + tikar pelepah 2,4 x 1,8 m, tinggi 1,9 m (diskala)."""
+    """Frond shade on a roof ('arisy): 4 posts + a 2.4 x 1.8 m frond mat, 1.9 m tall (scaled)."""
     rng = random.Random(9); p = Part()
     for x, y in ((-1.1, -0.8), (1.1, -0.8), (1.1, 0.8), (-1.1, 0.8)):
         tube(p, (x, y, -0.05), (rng.uniform(-0.03, 0.03), rng.uniform(-0.03, 0.03), 1), [0, 1.95], [0.06, 0.05], 6,
@@ -920,10 +920,10 @@ def _p_naungan():
             (math.cos(a), math.sin(a), 0), (0, 0, 1), 1.0, 0.15, 0.02, 'palm_frond')
     return p
 
-# ---------------------------------------------------------------------------------------------------- purwarupa tahap 5
+# ---------------------------------------------------------------------------------------------------- stage 5 prototypes
 
 def vnoise(x, y, scale, seed=0):
-    """Derau nilai halus 2D (-1..1) pada koordinat dunia; deterministik, jadi sambungan sektor dan cincin tertutup pas."""
+    """Smooth 2D value noise (-1..1) on world coordinates; deterministic, so sector joints and closed rings match."""
     x = np.asarray(x, float) / scale; y = np.asarray(y, float) / scale
     i, j = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64); fx, fy = x - i, y - j
     fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy)
@@ -934,7 +934,7 @@ def vnoise(x, y, scale, seed=0):
     return (h(i, j) * (1 - fx) + h(i + 1, j) * fx) * (1 - fy) + (h(i, j + 1) * (1 - fx) + h(i + 1, j + 1) * fx) * fy
 
 def _frames(pts):
-    """Kerangka (u, w) tegak lurus lintasan pada tiap titik, tanpa puntiran."""
+    """Frame (u, w) perpendicular to the path at each point, without twist."""
     P = np.asarray(pts, float); T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True)
     hint = np.array([0, 0, 1.0]) if abs(T[0][2]) < 0.9 else np.array([0, 1.0, 0])
     U = np.cross(hint, T); U /= np.linalg.norm(U, axis=1, keepdims=True)
@@ -946,8 +946,8 @@ def _resample(pts, rad, step):
     return np.stack([np.interp(s, d, P[:, k]) for k in range(3)], 1), np.interp(s, d, rad)
 
 def trunk(part, pts, rad, seed, n=11, ring=0.115, lip=0.10, m='palm_wood', scale_yz=None):
-    """Batang kurma: tiap 11 cm satu cincin bekas pangkal pelepah yang melebar ke atas lalu mundur (undak kecil),
-    tepinya bergerigi berselang seperti susunan spiral. pts/rad: lintasan sumbu dan jari-jari (m)."""
+    """Date palm trunk: every 11 cm a ring of old frond-base scars that flares upwards then steps back (a small step),
+    with an alternately serrated edge like a spiral arrangement. pts/rad: axis path and radii (m)."""
     rng = random.Random(seed); C, R = _resample(pts, rad, ring); T, U, W = _frames(C)
     step = float(np.linalg.norm(C[1] - C[0])); N = len(C) - 1
     a = TAU * np.arange(n) / n; ph = rng.uniform(0, TAU)
@@ -968,13 +968,13 @@ def trunk(part, pts, rad, seed, n=11, ring=0.115, lip=0.10, m='palm_wood', scale
             qn = (q + 1) % n; F.append((i * n + q, i * n + qn, (i + 1) * n + qn, (i + 1) * n + q))
     F.append(tuple(reversed(range(n)))); F.append(tuple((M - 1) * n + q for q in range(n)))
     b = len(part.FS); part.add(V, F, m, True)
-    for i in range(M - 1):                                    # undak mundur dan tutup: datar (tepi tajam)
+    for i in range(M - 1):                                    # step-back and cap: flat (sharp edges)
         if i % 2:
             for q in range(n): part.FS[b + i * n + q] = False
     part.FS[-1] = part.FS[-2] = False
 
 def rock(part, c, hx, hy, hz, seed, m='early_batu', yaw=0.0, n=9):
-    """Batu kasar tertutup: superelips pipih bersudut, tepi atas dan bawah patah."""
+    """Closed rough stone: a flattened angular superellipse, chamfered top and bottom edges."""
     rng = random.Random(seed); lay = ((-1.0, 0.80), (-0.55, 1.0), (0.45, 0.98), (1.0, 0.76)); V = []
     ph = [rng.uniform(0, TAU) for _ in range(2)]; cs, sn = math.cos(yaw), math.sin(yaw)
     kx = [1 + 0.12 * math.sin(TAU * k / n * 2 + ph[0]) + rng.uniform(-0.12, 0.10) for k in range(n)]
@@ -989,13 +989,13 @@ def rock(part, c, hx, hy, hz, seed, m='early_batu', yaw=0.0, n=9):
     part.add(V, F, m)
 
 def slab(part, poly, x0, x1, m):
-    """Ekstrusi poligon (y, z) berlawanan jarum jam (dilihat dari +X) sepanjang X dari x0 ke x1, tertutup."""
+    """Extrude a counter-clockwise (y, z) polygon (seen from +X) along X from x0 to x1, closed."""
     k = len(poly); V = [(x, y, z) for x in (x0, x1) for y, z in poly]
     F = [tuple(reversed(range(k))), tuple(k + i for i in range(k))] + [(i, (i + 1) % k, k + (i + 1) % k, k + i) for i in range(k)]
     part.add(V, F, m)
 
 def _kaki_batu(p, rng, r=0.27, k=6):
-    """Batu ganjal di kaki tiang."""
+    """Wedge stones at the foot of a post."""
     for i in range(k):
         a = TAU * i / k + rng.uniform(-0.2, 0.2); s = rng.uniform(0.09, 0.14)
         rock(p, (r * math.cos(a), r * math.sin(a), 0.02), s * 1.2, s, rng.uniform(0.06, 0.10), rng.randrange(1 << 20), yaw=a + 1.57, n=7)
@@ -1005,8 +1005,8 @@ def _lilit(p, z, r, k=3, m='rope'):
         tube(p, (0, 0, z + 0.035 * i - 0.014), (0, 0, 1), [0, 0.008, 0.020, 0.028], [r, r + 0.016, r + 0.016, r], 12, m)
 
 def _p_tiang_kurma(seed, kind):
-    """Tiang serambi Utsman (tinggi 3,22 m, balok di 3,31): batang kurma bercincin (bantalan kayu, sengkang miring, atau
-    lilitan tali) atau batang akasia bercabang dua yang menjepit balok. Balok menyusur sumbu X lokal."""
+    """Uthman's portico post (3.22 m tall, beam at 3.31): a ringed date palm trunk (wooden bolster, angled braces, or
+    rope lashing) or a forked acacia trunk that grips the beam. The beam runs along the local X axis."""
     rng = random.Random(seed); p = Part(); bx, by = rng.uniform(-0.05, 0.05), rng.uniform(-0.04, 0.05)
     bow = lambda z: (bx * math.sin(math.pi * min(z, 3.1) / 3.1) + 0.02 * math.sin(4.1 * z + seed), by * math.sin(math.pi * min(z, 3.1) / 3.1), z)
     if kind != 'cabang':
@@ -1017,9 +1017,9 @@ def _p_tiang_kurma(seed, kind):
         if kind == 'tebal':
             _lilit(p, 2.72, r0 * 1.03, 4)
         ey = rng.uniform(-0.12, 0.12)
-        box(p, (0, 0, top + 0.03), (1, 0, 0), (0, 1, 0), (0, 0, 1), 0.17, 0.16, 0.05, 'palm_wood')                  # kepala
+        box(p, (0, 0, top + 0.03), (1, 0, 0), (0, 1, 0), (0, 0, 1), 0.17, 0.16, 0.05, 'palm_wood')                  # head
         box(p, (0.02, 0, top + 0.115), (math.cos(ey * .3), math.sin(ey * .3), 0), (-math.sin(ey * .3), math.cos(ey * .3), 0), (0, 0, 1),
-            rng.uniform(0.44, 0.58), 0.115, 0.055, 'palm_wood')                                                       # bantalan
+            rng.uniform(0.44, 0.58), 0.115, 0.055, 'palm_wood')                                                       # bolster
         if kind == 'sengkang':
             for s in (-1, 1):
                 tube(p, (s * 0.09, 0, 2.42), (s * 0.62, 0, 0.78), [0, 0.45, 0.98], [0.048, 0.05, 0.042], 7, 'wood', True, 0.3)
@@ -1034,18 +1034,18 @@ def _p_tiang_kurma(seed, kind):
         F += [tuple(reversed(range(n))), tuple(8 * n + k for k in range(n))]
         p.add(V, F, 'wood', True); p.FS[-1] = p.FS[-2] = False
         c = C[-1]
-        for s in (-1, 1):                                                       # dua cabang menjepit balok (sumbu Y)
+        for s in (-1, 1):                                                       # two forks gripping the beam (Y axis)
             d = np.array([rng.uniform(-0.08, 0.08), s * rng.uniform(0.18, 0.22), 0.93])
             L = float(np.linalg.norm(d)) * rng.uniform(1.0, 1.12)
             tube(p, c - np.array([0, 0, 0.12]), d, [0, 0.3 * L, 0.7 * L, L], [0.095, 0.08, 0.065, 0.045], 8, 'wood', True, 0.2,
                  [[rng.uniform(-0.1, 0.1) for _ in range(8)] for _ in range(4)])
-        box(p, (0, 0, 3.17), (1, 0, 0), (0, 1, 0), (0, 0, 1), 0.10, 0.22, 0.05, 'wood')                              # palang di sela cabang
+        box(p, (0, 0, 3.17), (1, 0, 0), (0, 1, 0), (0, 0, 1), 0.10, 0.22, 0.05, 'wood')                              # crosspiece in the fork
         _lilit(p, 2.44, r0 * 1.0, 4)
     _kaki_batu(p, rng)
     return p
 
 def _p_balok_kurma(seed):
-    """Balok depan: batang kurma 3,4 m bercincin (x -0,2 .. 3,2; diskala ke jarak tiang), melendut 3-5 cm di tengah."""
+    """Front beam: a ringed 3.4 m date palm trunk (x -0.2 .. 3.2; scaled to the post spacing), sagging 3-5 cm mid-span."""
     rng = random.Random(seed); p = Part(); sag = rng.uniform(0.025, 0.05)
     xs = np.linspace(-0.2, 3.2, 14)
     pts = [(x, 0.02 * math.sin(1.7 * x + seed), -sag * math.sin(math.pi * min(max(x / 3.0, 0), 1))) for x in xs]
@@ -1053,7 +1053,7 @@ def _p_balok_kurma(seed):
     return p
 
 def _p_kasau_kasar(seed):
-    """Kasau 3,75 m dari ujung depan (x 0) ke dinding: kayu bulat bengkok, mengecil."""
+    """3.75 m rafter from the front end (x 0) to the wall: a crooked, tapering round pole."""
     rng = random.Random(seed); p = Part(); n = 7; xs = [0, 0.05, 0.9, 1.9, 2.9, 3.75]
     C = np.array([(x, 0.035 * math.sin(1.1 * x + seed), 0.018 * math.sin(1.9 * x + 2 * seed)) for x in xs]); T, U, W = _frames(C)
     V = []
@@ -1067,10 +1067,10 @@ def _p_kasau_kasar(seed):
     return p
 
 def _p_rumbai(seed):
-    """Rumbai ujung pelepah sepanjang 1 m tepi atap (X menyusur tepi, -Y ke luar atap): tulang pelepah dan helai daun
-    yang menjuntai tak sama panjang."""
+    """Fringe of frond tips along 1 m of roof edge (X along the edge, -Y out from the roof): frond ribs and leaves
+    hanging at unequal lengths."""
     rng = random.Random(seed); p = Part(); gr = [(rng.uniform(-0.55, 0.55), rng.uniform(0.5, 1.5)) for _ in range(6)]
-    def f(x):                                                                    # kelompok helai panjang dan pendek
+    def f(x):                                                                    # groups of long and short leaves
         return min(gr, key=lambda g: abs(g[0] - x))[1]
     for _ in range(3):
         x = rng.uniform(-0.5, 0.5); L = rng.uniform(0.15, 0.40) * f(x); a = rng.uniform(-0.35, 0.35)
@@ -1084,12 +1084,12 @@ def _p_rumbai(seed):
     return p
 
 def _p_pelepah_ikat():
-    """Ikat pelepah kurma untuk perbaikan atap: tulang pelepah panjang 2,6 m dengan helai daun di kedua sisi, diikat."""
+    """A bundle of date palm fronds for roof repairs: 2.6 m frond ribs with leaves on both sides, tied together."""
     rng = random.Random(41); p = Part()
     for k in range(11):
         y = rng.uniform(-0.16, 0.16); z = 0.03 + 0.10 * rng.random() * (1 - abs(y) / 0.2); a = rng.uniform(-0.10, 0.10) + y * 0.4; x0 = rng.uniform(0, 0.3); L = rng.uniform(1.9, 2.5)
         d = np.array([math.cos(a), math.sin(a), rng.uniform(-0.01, 0.015)]); tube(p, (x0, y, z), d, [0, 0.5 * L, L], [0.022, 0.014, 0.005], 5, 'palm_frond', False)
-        for i in range(13):                                                      # helai: segitiga panjang miring ke ujung
+        for i in range(13):                                                      # leaf: a long triangle angled towards the tip
             u = 0.30 + 0.70 * i / 13 + rng.uniform(-0.02, 0.02); q = np.array([x0, y, z]) + d * L * u; ln = rng.uniform(0.22, 0.40) * (1.1 - 0.5 * u)
             for sg in (-1, 1):
                 b = a + sg * rng.uniform(0.35, 0.75); e = np.array([math.cos(b), math.sin(b), rng.uniform(-0.25, 0.12)]); w = d * 0.016
@@ -1103,7 +1103,7 @@ def _p_batu_puncak(seed):
     return p
 
 def _p_tikar(seed):
-    """Tikar anyaman 1,1 x 1,9 m tergelar: tepi sedikit bergelombang, satu sudut terangkat."""
+    """A 1.1 x 1.9 m woven mat spread out: slightly wavy edges, one corner lifted."""
     rng = random.Random(seed); a = Acc(); x = np.linspace(-0.55, 0.55, 5); y = np.linspace(-0.95, 0.95, 9); X, Y = np.meshgrid(x, y, indexing='ij')
     ph = [rng.uniform(0, TAU) for _ in range(3)]; cx, cy = rng.choice((-1, 1)), rng.choice((-1, 1))
     Z = 0.012 + 0.010 * np.sin(3.1 * X + ph[0]) * np.sin(2.3 * Y + ph[1]) + 0.07 * np.clip((X * cx / 0.55 + Y * cy / 0.95) - 1.35, 0, 1) ** 1.5
@@ -1119,7 +1119,7 @@ def _p_tikar_gulung():
     return p
 
 def _p_lampu_gantung():
-    """Lampu minyak gantung (Z 0 = titik gantung, badan 0,55-0,72 m di bawah): mangkuk tanah liat pada tiga tali."""
+    """Hanging oil lamp (Z 0 = hanging point, body 0.55-0.72 m below): a clay bowl on three cords."""
     p = Part()
     for k in range(3):
         a = TAU * k / 3; q = np.array([0.085 * math.cos(a), 0.085 * math.sin(a), -0.58])
@@ -1129,7 +1129,7 @@ def _p_lampu_gantung():
     return p
 
 def _p_gentong():
-    """Gentong air besar di atas dudukan batu, dengan tutup kayu dan gayung kecil."""
+    """Large water jar on a stone stand, with a wooden lid and a small dipper."""
     p = Part(); rock(p, (0, 0, 0.09), 0.30, 0.28, 0.11, 77)
     lathe(p, [(0.12, 0.17), (0.25, 0.30), (0.32, 0.52), (0.31, 0.72), (0.22, 0.90), (0.18, 0.95), (0.20, 1.00)], 16, 'early_tanah_liat')
     lathe(p, [(0.20, 1.00), (0.205, 1.025), (0.05, 1.035)], 12, 'palm_wood')
@@ -1137,7 +1137,7 @@ def _p_gentong():
     return p
 
 def _p_tiang_persegi(seed):
-    """Tiang serambi Ibnu Zubair (tinggi 3,42 m): balok akasia persegi 26 cm berpingul, alas batu, konsol kiri-kanan."""
+    """Post of Ibn al-Zubayr's portico (3.42 m tall): a chamfered 26 cm square acacia timber, stone base, corbels left and right."""
     rng = random.Random(seed); p = Part(); m = 'wood'
     rock(p, (0, 0, 0.06), 0.30, 0.30, 0.13, seed + 40, n=8)
     zs = [0.14, 0.7, 1.4, 2.1, 2.7, 3.02]; V = []; h = 0.13; c = 0.035
@@ -1148,14 +1148,14 @@ def _p_tiang_persegi(seed):
     F = [(i * 8 + k, i * 8 + (k + 1) % 8, (i + 1) * 8 + (k + 1) % 8, (i + 1) * 8 + k) for i in range(5) for k in range(8)]
     F += [tuple(reversed(range(8))), tuple(40 + k for k in range(8))]; p.add(V, F, m)
     box(p, (0, 0, 3.08), (1, 0, 0), (0, 1, 0), (0, 0, 1), 0.17, 0.17, 0.06, m)
-    kon = Part()                                                                 # konsol: profil lengkung dua undak
+    kon = Part()                                                                 # corbel: two-step curved profile
     slab(kon, [(0.0, 3.14), (0.26, 3.14), (0.36, 3.21), (0.50, 3.22), (0.58, 3.29), (0.70, 3.33), (0.70, 3.40), (0.0, 3.40)], -0.095, 0.095, m)
     for a in (-math.pi / 2, math.pi / 2):
         p.put(kon, (0, 0, 0), (0, 0, a))
     return p
 
 def _p_balok_persegi(seed):
-    """Balok depan persegi 0,20 x 0,20, x -0,16 .. 3,16, sedikit melendut."""
+    """Square front beam 0.20 x 0.20, x -0.16 .. 3.16, slightly sagging."""
     rng = random.Random(seed); p = Part(); xs = np.linspace(-0.16, 3.16, 8); V = []; h, c = 0.10, 0.02
     prof = [(h, -h + c), (h, h - c), (h - c, h), (-h + c, h), (-h, h - c), (-h, -h + c), (-h + c, -h), (h - c, -h)]
     for x in xs:
@@ -1165,18 +1165,18 @@ def _p_balok_persegi(seed):
     F += [tuple(reversed(range(8))), tuple(N * 8 + k for k in range(8))]; p.add(V, F, 'wood')
     return p
 
-ARC = dict(zs=2.60, R=1.17, pita=0.20, top=4.26, th=0.23, w=3.0)        # lengkung al-Walid (m): tinggi tumpuan, jari-jari, tebal/2
+ARC = dict(zs=2.60, R=1.17, pita=0.20, top=4.26, th=0.23, w=3.0)        # al-Walid arch (m): springing height, radius, thickness/2
 
 def _p_kolom():
-    """Kolom marmer al-Walid pakai ulang (tinggi 2,60): plinth, alas dua torus, batang dengan entasis, kepala bergaya
-    Korintus disederhanakan (dua baris daun polos dan sulur sudut), papan impos."""
+    """al-Walid's reused marble column (2.60 tall): plinth, double-torus base, shaft with entasis, a simplified
+    Corinthian-style capital (two rows of plain leaves and corner scrolls), impost board."""
     p = Part(); n = 16; O = (1, 0, 0), (0, 1, 0), (0, 0, 1)
     box(p, (0, 0, 0.03), *O, 0.29, 0.29, 0.09, 'marble')
     lathe(p, [(0.25, 0.12), (0.272, 0.145), (0.272, 0.165), (0.235, 0.19), (0.215, 0.205), (0.235, 0.22), (0.235, 0.24), (0.19, 0.26)], n, 'marble')
     lathe(p, [(0.195, 0.26), (0.18, 0.29), (0.18, 0.9), (0.176, 1.5), (0.163, 2.00), (0.165, 2.02), (0.185, 2.035), (0.185, 2.055)], n, 'early_kolom')
-    lathe(p, [(0.155, 2.05), (0.165, 2.2), (0.195, 2.33), (0.24, 2.41)], n, 'marble')                                       # lonceng kepala
+    lathe(p, [(0.155, 2.05), (0.165, 2.2), (0.195, 2.33), (0.24, 2.41)], n, 'marble')                                       # capital bell
     for row, (z0, h, r0, out, k, w) in enumerate(((2.06, 0.15, 0.165, 0.055, 8, 0.055), (2.10, 0.24, 0.170, 0.085, 8, 0.050))):
-        for i in range(k):                                                       # daun: bilah melengkung ke luar, ujung terkulai
+        for i in range(k):                                                       # leaves: strips curving outwards, tips drooping
             a = TAU * (i + 0.5 * row) / k; e = np.array([math.cos(a), math.sin(a), 0]); s = np.array([-math.sin(a), math.cos(a), 0]); u = np.array([0, 0, 1.0])
             C = [(r0, 0.0, 1.0), (r0 + 0.012, 0.5 * h, 1.1), (r0 + 0.45 * out, 0.88 * h, 0.9), (r0 + out, h, 0.6), (r0 + 1.15 * out, 0.86 * h, 0.25)]
             V = []
@@ -1185,20 +1185,20 @@ def _p_kolom():
                     V.append(e * (r + dr) + s * dw + u * (z0 + z))
             F = [(3 * q + c, 3 * q + c + 1, 3 * q + c + 4, 3 * q + c + 3) for q in range(4) for c in range(2)]
             p.add(V, F, 'marble', True)
-    for i in range(4):                                                           # sulur sudut
+    for i in range(4):                                                           # corner scrolls
         a = TAU * (i + 0.5) / 4; e = np.array([math.cos(a), math.sin(a), 0])
         tube(p, e * 0.255 + np.array([0, 0, 2.385]) - np.array([-math.sin(a), math.cos(a), 0]) * 0.035, (-math.sin(a), math.cos(a), 0), [0, 0.07], [0.04, 0.04], 8, 'marble')
-    box(p, (0, 0, 2.435), *O, 0.255, 0.255, 0.028, 'marble')                                                                  # abakus
-    V = [(sx * a, sy * a, z) for z, a in ((2.463, 0.235), (2.565, 0.30), (2.60, 0.30)) for sx, sy in ((1, 1), (-1, 1), (-1, -1), (1, -1))]    # impos
+    box(p, (0, 0, 2.435), *O, 0.255, 0.255, 0.028, 'marble')                                                                  # abacus
+    V = [(sx * a, sy * a, z) for z, a in ((2.463, 0.235), (2.565, 0.30), (2.60, 0.30)) for sx, sy in ((1, 1), (-1, 1), (-1, -1), (1, -1))]    # impost
     F = [(i * 4 + k, i * 4 + (k + 1) % 4, (i + 1) * 4 + (k + 1) % 4, (i + 1) * 4 + k) for i in range(2) for k in range(4)] + [(3, 2, 1, 0), (8, 9, 10, 11)]
     p.add(V, F, 'marble')
     return p
 
 def _p_lengkung():
-    """Satu petak lengkung bulat al-Walid, lebar 3,0 m (x +-1,5; -Y menghadap halaman): pita mosaik di tepi lengkung,
-    bidang mosaik di atasnya, sisi belakang dan rusuk dalam batu; palang jati di tumpuan."""
+    """One bay of al-Walid's round arch, 3.0 m wide (x ±1.5; -Y faces the courtyard): mosaic band along the arch edge,
+    mosaic field above it, stone back and soffit; teak tie beam at the springing."""
     a = Acc(); A = ARC; W, R, zs, T, z1 = A['w'] / 2, A['R'], A['zs'], A['th'], A['top']; R2 = R + A['pita']; N = 22; st = 0.05
-    ang = np.pi * (1 - np.arange(N + 1) / N)                                  # kiri -> kanan
+    ang = np.pi * (1 - np.arange(N + 1) / N)                                  # left -> right
     zc = zs + st
     def arc(r, y):
         P = np.stack([r * np.cos(ang), np.full(N + 1, y), zc + r * np.sin(ang)], 1)
@@ -1211,25 +1211,25 @@ def _p_lengkung():
     x = np.clip(ro[:, 0], -W, W); up = np.stack([x, np.full(len(x), y0), np.full(len(x), z1)], 1); lo = arc(R2, y0); lo[0, 0] = lo[1, 0]
     mid = (lo + up) / 2
     P = np.stack([lo, mid, up], 1); a.sheet(P, 'early_mosaik', P[..., [0, 2]] + np.array([0.0, 0.14]), False)
-    for s in (-1, 1):                                                          # sisa tepi kiri/kanan sampai sumbu kolom
+    for s in (-1, 1):                                                          # the remaining left/right edges up to the column axis
         xs = np.array([-W, -R2]) if s < 0 else np.array([R2, W]); zz = np.array([zs, zs + 0.5, z1])
         P = np.array([[(xx, y0, z) for z in zz] for xx in xs]); a.sheet(P, 'early_mosaik', P[..., [0, 2]] + np.array([0.0, 0.14]), False)
-    bk = arc(R, T); a.sheet(np.stack([bk, ri], 1)[::1], 'stone_yellow', np.stack([np.stack([al, 0 * al], 1), np.stack([al, 0 * al + 2 * T], 1)], 1), False)   # rusuk dalam
+    bk = arc(R, T); a.sheet(np.stack([bk, ri], 1)[::1], 'stone_yellow', np.stack([np.stack([al, 0 * al], 1), np.stack([al, 0 * al + 2 * T], 1)], 1), False)   # soffit
     x = np.clip(bk[:, 0], -W, W); up = np.stack([x, np.full(len(x), T), np.full(len(x), z1)], 1)
     P = np.stack([bk, up], 1)[::-1]; a.sheet(P, 'stone_yellow', P[..., [0, 2]], False)
     for s in (-1, 1):
         xs = np.array([W, R]) if s > 0 else np.array([-R, -W]); P = np.array([[(xx, T, z) for z in (zs, z1)] for xx in xs]); a.sheet(P, 'stone_yellow', P[..., [0, 2]], False)
-    box(a, (0, 0, zs - 0.075), (1, 0, 0), (0, 1, 0), (0, 0, 1), W, 0.055, 0.06, 'early_jati')                                         # palang
-    box(a, (0, -0.05, z1 + 0.06), (1, 0, 0), (0, 1, 0), (0, 0, 1), W, 0.42, 0.045, 'early_jati')                                       # lis atap jati
+    box(a, (0, 0, zs - 0.075), (1, 0, 0), (0, 1, 0), (0, 0, 1), W, 0.055, 0.06, 'early_jati')                                         # tie beam
+    box(a, (0, -0.05, z1 + 0.06), (1, 0, 0), (0, 1, 0), (0, 0, 1), W, 0.42, 0.045, 'early_jati')                                       # teak roof moulding
     box(a, (0, -0.02, z1 + 0.12), (1, 0, 0), (0, 1, 0), (0, 0, 1), W, 0.36, 0.03, 'early_jati')
-    for k in range(6):                                                          # konsol di bawah lis
+    for k in range(6):                                                          # corbels under the moulding
         x = -W + 2 * W * (k + 0.5) / 6
         slab(a, [(y0, z1 - 0.15), (y0, z1 + 0.02), (y0 - 0.22, z1 + 0.02), (y0 - 0.22, z1 - 0.03), (y0 - 0.14, z1 - 0.06), (y0 - 0.07, z1 - 0.15)], x - 0.045, x + 0.045, 'early_jati')
     return a
 
 def _p_plafon():
-    """Petak langit-langit jati berukir 3,0 x 3,2 m (Y ke dinding, Z 0 = sisi bawah papan): dua balok, tujuh rusuk, kotak
-    berbingkai dengan belah ketupat timbul (geometri abstrak)."""
+    """Carved teak ceiling bay 3.0 x 3.2 m (Y towards the wall, Z 0 = underside of the planks): two beams, seven ribs, a framed
+    coffer with a raised diamond (abstract geometry)."""
     p = Part(); O = (1, 0, 0), (0, 1, 0), (0, 0, 1)
     for x in (-1.5, 0.0):
         box(p, (x, 1.6, -0.10), *O, 0.09, 1.6, 0.10, 'early_jati')
@@ -1243,17 +1243,17 @@ def _p_plafon():
     return p
 
 def _p_pilaster():
-    """Pilaster batu di muka luar dinding (X menyusur dinding, Y ke luar), tinggi 4,3 m."""
+    """Stone pilaster on the outer wall face (X along the wall, Y outwards), 4.3 m tall."""
     p = Part(); O = (1, 0, 0), (0, 1, 0), (0, 0, 1)
     box(p, (0, 0.0, 0.2), *O, 0.36, 0.19, 0.3, 'stone_yellow'); box(p, (0, 0, 2.3), *O, 0.29, 0.13, 1.85, 'stone_yellow'); box(p, (0, 0, 4.18), *O, 0.33, 0.17, 0.06, 'stone_yellow')
     return p
 
 def _p_bilah():
-    """Bilah jati 1 m sepanjang X (penutup sambungan papan atap, diskala)."""
+    """1 m teak batten along X (covers roof plank joints, scaled)."""
     p = Part(); box(p, (0.5, 0, 0.02), (1, 0, 0), (0, 1, 0), (0, 0, 1), 0.5, 0.035, 0.03, 'early_jati'); return p
 
 def _p_ambang():
-    """Ambang batu pintu dinding al-Walid (X menyusur dinding, lebar 3,7 m, dasar z 0)."""
+    """Stone door lintel of al-Walid's wall (X along the wall, 3.7 m wide, base z 0)."""
     p = Part(); O = (1, 0, 0), (0, 1, 0), (0, 0, 1)
     for k in range(5):
         w = 0.42; x = -1.68 + 0.84 * k; box(p, (x, 0, 0.21), *O, w - 0.006, 0.43 if k != 2 else 0.46, 0.21, 'stone_yellow')
@@ -1261,11 +1261,11 @@ def _p_ambang():
     return p
 
 def _kain(a, C, m='early_kain_jemur'):
-    """Lembar kain dari kisi titik C (I x J x 3), dua muka tipis."""
+    """Cloth sheet from a grid of points C (I x J x 3), two thin faces."""
     a.sheet(np.asarray(C), m, None, True)
 
 def _p_naungan_kain():
-    """Naungan kain/wol di empat tiang (3,2 x 2,4 m), melendut di tengah, tepi menggantung."""
+    """Cloth/wool shade on four posts (3.2 x 2.4 m), sagging in the middle, hanging edges."""
     a = Acc(); rng = random.Random(21); x = np.linspace(-1.6, 1.6, 9); y = np.linspace(-1.2, 1.2, 7); X, Y = np.meshgrid(x, y, indexing='ij')
     Z = 1.85 - 0.22 * np.cos(X / 1.6 * np.pi / 2) * np.cos(Y / 1.2 * np.pi / 2) - 0.05 * (np.abs(X) < 1.3) * (np.abs(Y) > 1.0) + 0.02 * np.sin(5 * X + 3 * Y)
     _kain(a, np.stack([X, Y, Z], -1))
@@ -1275,7 +1275,7 @@ def _p_naungan_kain():
     return a
 
 def _p_naungan_b():
-    """Naungan pelepah besar ('arisy 3,6 x 2,6 m): enam tiang, balok, tikar pelepah bertumpuk tak rata."""
+    """Large frond shade ('arisy 3.6 x 2.6 m): six posts, beams, unevenly stacked frond mats."""
     p = Part(); rng = random.Random(22)
     for x in (-1.6, 0.0, 1.6):
         for y in (-1.1, 1.1):
@@ -1288,7 +1288,7 @@ def _p_naungan_b():
     return p
 
 def _p_jemuran():
-    """Tali jemuran 3,4 m dengan empat helai kain di antara dua tiang."""
+    """3.4 m clothes line with four pieces of cloth between two posts."""
     a = Acc(); rng = random.Random(23)
     for sx in (-1, 1):
         tube(a, (sx * 1.7, 0, -0.03), (sx * 0.05, 0, 1), [0, 1.65], [0.035, 0.028], 6, 'wood')
@@ -1309,7 +1309,7 @@ def _p_kurma_jemur():
     return a
 
 def _p_kayu_bakar():
-    """Tumpukan kayu bakar dan ranting."""
+    """A pile of firewood and twigs."""
     p = Part(); rng = random.Random(25)
     for k in range(26):
         y = rng.uniform(-0.5, 0.5); z = 0.05 + 0.5 * rng.random() * (1 - abs(y) / 0.62); a = rng.uniform(-0.25, 0.25); L = rng.uniform(0.7, 1.25); r = rng.uniform(0.02, 0.045)
@@ -1317,12 +1317,12 @@ def _p_kayu_bakar():
     return p
 
 def _p_tannur():
-    """Tungku roti tanah liat di atas alas lumpur, mulut berjelaga."""
+    """Clay bread oven on a mud base, sooty mouth."""
     p = Part(); lathe(p, [(0.55, -0.02), (0.52, 0.10), (0.40, 0.14), (0.42, 0.30), (0.38, 0.55), (0.28, 0.70), (0.25, 0.72)], 14, 'mud')
     lathe(p, [(0.24, 0.715), (0.22, 0.73)], 14, 'early_gelap'); return p
 
 def _p_sekat():
-    """Dinding sekat rendah di atap (3 m, tinggi +-0,8 m), puncak tak rata."""
+    """Low screen wall on a roof (3 m, ±0.8 m high), uneven top."""
     a = Acc(); rng = random.Random(26); x = np.linspace(-1.5, 1.5, 9); P0 = []
     for q in x:
         h = 0.78 + 0.05 * math.sin(2.7 * q) + rng.uniform(-0.03, 0.03) - (0.16 if q > 1.2 else 0); w = 0.11 + rng.uniform(-0.01, 0.01)
@@ -1331,7 +1331,7 @@ def _p_sekat():
     b = len(a.V); a.f(tuple(range(b - 63, b - 56)), 'mud'); a.f(tuple(reversed(range(b - 7, b))), 'mud'); return a
 
 def _p_pagar_pelepah():
-    """Kisi pelepah penutup pandangan di atas parapet (2,2 m x 0,9 m), helai tegak tak sama tinggi."""
+    """Frond privacy screen above a parapet (2.2 m x 0.9 m), upright leaves of unequal height."""
     p = Part(); rng = random.Random(27)
     for k in range(30):
         x = -1.1 + 2.2 * (k + 0.5) / 30; h = rng.uniform(0.72, 1.0); a = rng.uniform(-0.05, 0.05)
@@ -1341,7 +1341,7 @@ def _p_pagar_pelepah():
     return p
 
 def _p_tumpuk_bata():
-    """Tumpukan bata lumpur untuk perbaikan."""
+    """A stack of mud bricks for repairs."""
     p = Part(); rng = random.Random(28)
     for lz in range(4):
         for i in range(4):
@@ -1351,7 +1351,7 @@ def _p_tumpuk_bata():
     return p
 
 def _p_lubang():
-    """Lubang naik ke atap: bibir lumpur, bukaan gelap, tutup papan terbuka, ujung tangga."""
+    """Roof hatch: mud lip, dark opening, open plank lid, ladder top."""
     p = Part(); O = (1, 0, 0), (0, 1, 0), (0, 0, 1)
     for c, h in (((0, -0.55, 0.09), (0.62, 0.09, 0.12)), ((0, 0.55, 0.09), (0.62, 0.09, 0.12)), ((-0.55, 0, 0.09), (0.09, 0.5, 0.12)), ((0.55, 0, 0.09), (0.09, 0.5, 0.12))):
         box(p, c, *O, *h, 'mud')
@@ -1383,15 +1383,15 @@ BUILDERS.update(tikar_gulung=_p_tikar_gulung, lampu_gantung=_p_lampu_gantung, ge
                 naungan_kain=_p_naungan_kain, naungan_b=_p_naungan_b, jemuran=_p_jemuran, kurma_jemur=_p_kurma_jemur, kayu_bakar=_p_kayu_bakar,
                 tannur=_p_tannur, sekat=_p_sekat, pagar_pelepah=_p_pagar_pelepah, tumpuk_bata=_p_tumpuk_bata, lubang=_p_lubang)
 SERAT_X = ('balok', 'balok_b', 'kasau', 'talang', 'pelepah', 'balok_u0', 'balok_u1', 'balok_u2', 'kasau_u0', 'kasau_u1', 'kasau_u2',
-           'balok_z0', 'balok_z1', 'lengkung', 'bilah', 'pelepah_ikat', 'kayu_bakar')          # serat kayu menyusur X lokal
+           'balok_z0', 'balok_z1', 'lengkung', 'bilah', 'pelepah_ikat', 'kayu_bakar')          # wood grain runs along local X
 SERAT_Y = ('naungan', 'naungan_b', 'rumbai0', 'rumbai1', 'rumbai2', 'plafon')
 
 def part(kind):
-    """Geometri purwarupa (untuk disalin nyata ke rumah physika)."""
+    """Prototype geometry (to be copied as real mesh into physika houses)."""
     return PROTO['parts'][kind]
 
 def make_protos():
-    """Koleksi purwarupa 'early_proto' (tidak ditautkan ke adegan; hanya dirender lewat instans) dan node GN."""
+    """The 'early_proto' prototype collection (not linked to the scene; rendered only through instances) and the GN nodes."""
     if PROTO.get('coll') and PROTO['coll'].name in bpy.data.collections:
         return PROTO
     coll = bpy.data.collections.new('early_proto')
@@ -1403,15 +1403,15 @@ def make_protos():
         a.UVB, a.AT = getattr(pr, 'UVB', []), getattr(pr, 'AT', {})
         ob = a.to_object(f'early_p{i:02d}_{k}', coll, origin=(0.0, 0.0, 0.0))
         if k in SERAT_X:
-            ob['serat'] = (1.0, 0.0, 0.0)          # arah serat kayu/pelepah (konvensi detail/materials.py)
+            ob['serat'] = (1.0, 0.0, 0.0)          # wood/frond grain direction (detail/materials.py convention)
         elif k in SERAT_Y:
             ob['serat'] = (0.0, 1.0, 0.0)
     PROTO.update(coll=coll, parts=parts, group=_gn_group(coll), group_tumbuh=_gn_group(coll, True))
     return PROTO
 
 def _gn_group(coll, tumbuh=False):
-    """Node 'early_sebar': titik lepas bertanda early_inst -> instans purwarupa (inst_id, inst_rot, inst_scl).
-    tumbuh: 'early_sebar_tumbuh', skala instans naik 0 -> 1 selama 12 frame sejak atribut 'mulai' (node Scene Time)."""
+    """Node group 'early_sebar': loose points marked early_inst -> prototype instances (inst_id, inst_rot, inst_scl).
+    tumbuh (grow): 'early_sebar_tumbuh', instance scale goes 0 -> 1 over 12 frames from attribute 'mulai' (Scene Time node)."""
     ng = bpy.data.node_groups.new('early_sebar_tumbuh' if tumbuh else 'early_sebar', 'GeometryNodeTree')
     ng.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')
     ng.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')

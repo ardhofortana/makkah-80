@@ -1,28 +1,28 @@
-"""Kota tradisional Hijaz kotak abu-abu (BRIEF 2, 6, 7): rumah di luar +-110 m dari Ka'bah, dari desa abad ke-7
-sampai kota rapat +-1880 (foto Sadiq Bey), lalu dibongkar per zona Saudi.
+"""Traditional Hijazi town, grey-box (BRIEF 2, 6, 7): houses beyond ±110 m from the Ka'bah, from the 7th-century village
+to the dense town of ±1880 (Sadiq Bey's photos), then demolished per Saudi zone.
 
-Jadwal per titik dari lib/citytime (trad_in, trad_out); rumah tidak pernah berada di dalam denah masjid zamannya
-(lib/plan revisi 20 Des 2026: OUTER memanjang timur-barat, Ziyadah di utara, Bab Ibrahim di barat). Di dalam 110 m
-rumah baru muncul setelah modul early selesai (dtk 26), hanya di luar tapak masjid.
+Per-point schedule from lib/citytime (trad_in, trad_out); a house is never inside the plan of the mosque of its time
+(lib/plan revision of 20 Dec 2026: OUTER is elongated east-west, Ziyadah on the north, Bab Ibrahim on the west). Within 110 m
+houses only appear after the early module has finished (26 s), and only outside the mosque footprint.
 
-Dinding luar masjid = dinding rumah di sekelilingnya (docs/research/E_ottoman_mosque.md, "Dinding luar"; foto 1880):
-deret rumah 3-5 lantai menempel ke tapak (celah WALL_GAP 0,5 m), terputus hanya di lorong depan tiap pintu
-plan.GATES (pelataran selebar pintu lalu gang 4,5-6 m, 16-24 m; pintu timur sampai jalan Mas'a), tapak menara
-plan.MINARETS_OTT, dan jalan Mas'a. Geometri tepi masjid ini juga dipakai greybox.early.
+The mosque's outer wall = the walls of the houses around it (docs/research/E_ottoman_mosque.md, section "Outer walls"; 1880 photo):
+a row of 3-5 storey houses abuts the footprint (gap WALL_GAP 0.5 m), broken only at the lane in front of each door in
+plan.GATES (forecourt as wide as the door, then a 4.5-6 m alley, 16-24 m long; east doors reach the Mas'a street), at the
+footprints of the minarets plan.MINARETS_OTT, and at the Mas'a street. greybox.early also uses this mosque-edge geometry.
 
-Tata letak:
-  1. jalan utama mengikuti dasar lembah (titik kendali dijepit ke dasar wadi), Mas'a lurus selebar 20 m;
-     jalan yang berawal dekat masjid mulai di ujung lorong pintu (Safa, Umm Hani, Umrah, Ziyadah);
-  2. deret rumah menempel dinding masjid, lalu deret menghadap Mas'a dan jalan utama;
-  3. sisanya dibagi "kampung" (sel Voronoi +-90 m), tiap kampung punya grid blok miring mengikuti jalan terdekat,
-     kontur lereng, atau sumbu masjid; blok dibelah jadi kapling 8-20 m, gang 3-5 m di antara blok;
-  4. kepadatan turun ke luar, tidak ada rumah di lereng > ~28 derajat atau jauh di atas dasar lembah.
-Dua generasi per kapling: rendah 1-2 lantai (sejak trad_in), tinggi 2-6 lantai naik menembus yang rendah pada
-dtk 34-41,5 (deret yang menempel dinding masjid: dtk 33,5-34,5); generasi rendah lalu disembunyikan
-di dalamnya. Rawashin (kayu) hanya pada generasi tinggi < 500 m, di muka yang menghadap ruang terbuka (bukan ke
-dinding masjid atau tapak menara). Rumah di atas bukit lama (cap Bulbul/Omar) turun bersama bukitnya.
+Layout:
+  1. the main streets follow the valley floor (control points snapped to the wadi floor), the Mas'a is straight and 20 m wide;
+     a street that begins near the mosque starts at the end of a door lane (Safa, Umm Hani, Umrah, Ziyadah);
+  2. a row of houses abuts the mosque wall, then rows facing the Mas'a and the main streets;
+  3. the rest is divided into quarters (Voronoi cells of ±90 m), each with a skewed block grid that follows the nearest
+     street, the slope contour, or the mosque axis; blocks are split into 8-20 m lots, with 3-5 m alleys between blocks;
+  4. density falls off outwards, no houses on slopes steeper than ~28 degrees or far above the valley floor.
+Two generations per lot: a low one of 1-2 storeys (from trad_in), a tall one of 2-6 storeys that rises through the low one at
+34-41.5 s (the row abutting the mosque wall: 33.5-34.5 s); the low generation is then hidden
+inside it. Rawashin (wood) only on the tall generation < 500 m, on faces that look onto open space (not onto
+the mosque wall or a minaret footprint). Houses on the old hills (the Bulbul/Omar caps) go down with their hill.
 
-Semua rumah digabung per ember waktu (t_in, t_out dikuantisasi), mesh dibuat langsung dengan numpy.
+All houses are merged per time bucket (quantised t_in, t_out); the meshes are built directly with numpy.
 """
 import math, random, time, zlib
 import numpy as np
@@ -31,45 +31,45 @@ from lib import terrain, plan, citytime, camera
 NAME = 'hijaz'
 SEED = 1880
 
-R_MAX = 1400.0             # batas kota
-R_EARLY = 112.0            # modul early memegang rumah di dalam 110 m sampai dtk 26
+R_MAX = 1400.0             # town limit
+R_EARLY = 112.0            # the early module owns the houses within 110 m until 26 s
 T_EARLY_END = 26.0
-STOREY0, STOREY = 4.2, 3.7  # lantai dasar, lantai atas (BRIEF 6: 3,5-4 m)
+STOREY0, STOREY = 4.2, 3.7  # ground storey, upper storey (BRIEF 6: 3.5-4 m)
 PARAPET = 1.0
-SLOPE_MAX = 28.0           # derajat
-RAW_R = 500.0              # rawashin hanya di dalam radius ini
+SLOPE_MAX = 28.0           # degrees
+RAW_R = 500.0              # rawashin only within this radius
 T_SWAP0, T_SWAP1 = 34.0, 41.5
-T_LOW_HIDE = 43.0          # generasi rendah disembunyikan (sudah tertutup generasi tinggi)
-T_WALL_SW = 33.5           # deret menempel dinding masjid: generasi tinggi (3-5 lantai) dtk 33,5-34,5, setelah
-                           # serambi Utsmani berdiri; sebelumnya rumah rendah 1-2 lantai (Abbasiyah-Mamluk)
+T_LOW_HIDE = 43.0          # the low generation is hidden (already covered by the tall generation)
+T_WALL_SW = 33.5           # row abutting the mosque wall: tall generation (3-5 storeys) at 33.5-34.5 s, after
+                           # the Ottoman porticoes stand; before that, low 1-2 storey houses (Abbasid-Mamluk)
 DUR_IN, DUR_OUT = 1.0, 0.8
-Q_IN, Q_OUT, Q_DIRECT = 0.5, 0.25, 1.0   # kuantisasi waktu untuk ember gabungan
-CAP_DEFAULT = {'bulbul': (63.0, 2.0), 'omar': (66.0, 3.5)}   # sama dengan build_animatic.terrain_objs
+Q_IN, Q_OUT, Q_DIRECT = 0.5, 0.25, 1.0   # time quantisation for the merged buckets
+CAP_DEFAULT = {'bulbul': (63.0, 2.0), 'omar': (66.0, 3.5)}   # same as build_animatic.terrain_objs
 CAP_DROP_H = 70.0
 
-# ----------------------------------------------------------------------------------------------- tepi masjid
-# Dipakai juga oleh greybox.early. Persegi "lokal" = (u0, u1, v0, v1) dalam sumbu masjid (plan.to_local).
+# ----------------------------------------------------------------------------------------------- mosque edge
+# Also used by greybox.early. A "local" rectangle = (u0, u1, v0, v1) in mosque axes (plan.to_local).
 KAABA_UV = plan.to_local(0.0, 0.0)
-WALL_GAP = 0.5             # celah muka rumah - muka luar dinding masjid (rumah menempel)
-ZONE_M = 0.3               # margin uji tapak masjid (< WALL_GAP)
-ALLEY_FC = 8.0             # pelataran kecil di depan pintu: selebar pintu + 2 x PORTAL, sedalam ini
-PORTAL = 1.7               # bingkai portal pintu Utsmani (greybox.arcades: 1,1 m + parapet 0,3 m) + 0,3 m
-ALLEY_W = (4.5, 6.0)       # lebar gang sesudah pelataran
-ALLEY_L = (16.0, 24.0)     # panjang lorong dari muka dinding (pintu timur: sampai jalan Mas'a)
-MIN_HALF, MIN_OUT = 4.0, 6.5   # tapak menara: 8 m sepanjang dinding, dari 0,5 m di dalam sampai 6,5 m di luar muka
-MIN_ABB = (1.6, 2.8)       # menara sudut Abbasiyah (greybox.arcades): pusat 1,6 m di dalam sudut OUTER, alas 4,6 m
-                           # (menonjol 0,7 m ke luar muka) + margin 0,5 m
+WALL_GAP = 0.5             # gap between house face and the outer face of the mosque wall (houses abut)
+ZONE_M = 0.3               # margin of the mosque footprint test (< WALL_GAP)
+ALLEY_FC = 8.0             # small forecourt in front of a door: door width + 2 x PORTAL, this deep
+PORTAL = 1.7               # portal frame of the Ottoman doors (greybox.arcades: 1.1 m + 0.3 m parapet) + 0.3 m
+ALLEY_W = (4.5, 6.0)       # alley width beyond the forecourt
+ALLEY_L = (16.0, 24.0)     # lane length from the wall face (east doors: up to the Mas'a street)
+MIN_HALF, MIN_OUT = 4.0, 6.5   # minaret footprint: 8 m along the wall, from 0.5 m inside to 6.5 m outside the face
+MIN_ABB = (1.6, 2.8)       # Abbasid corner minarets (greybox.arcades): centre 1.6 m inside the OUTER corner, base 4.6 m
+                           # (protrudes 0.7 m beyond the face) + 0.5 m margin
 MASA_X0 = plan.MASA['x'] - plan.MASA['width_1'] / 2
-MASA_RECT = (MASA_X0, plan.MASA['x'] + plan.MASA['width_1'] / 2, plan.MASA['y_safa'], plan.MASA['y_marwah'])  # dunia
+MASA_RECT = (MASA_X0, plan.MASA['x'] + plan.MASA['width_1'] / 2, plan.MASA['y_safa'], plan.MASA['y_marwah'])  # world
 
 def abb_t(u, v):
-    """Detik bagian Abbasiyah di titik lokal (u, v) berdiri: al-Mansur = barat ATAU utara Ka'bah (bentuk L,
-    plan.ABBASID['t_mansur']), al-Mahdi = sisanya di tenggara (t_mahdi)."""
+    """Second at which the Abbasid part at local point (u, v) stands: al-Mansur = west OR north of the Ka'bah (L shape,
+    plan.ABBASID['t_mansur']), al-Mahdi = the rest, in the southeast (t_mahdi)."""
     A = plan.ABBASID
     return A['t_mansur'] if (u < KAABA_UV[0] or v > KAABA_UV[1]) else A['t_mahdi']
 
 def wall_base(side, annex=None):
-    """Muka luar dinding (u atau v lokal) sisi `side`; annex = dinding luar halaman tambahan itu."""
+    """Outer wall face (local u or v) on side `side`; annex = the outer wall of that added courtyard."""
     if annex == 'ziyadah':
         return plan.ZIYADAH['v1']
     if annex == 'ibrahim':
@@ -78,30 +78,30 @@ def wall_base(side, annex=None):
     return {'N': o['v1'], 'S': o['v0'], 'E': o['u1'], 'W': o['u0']}[side]
 
 def wall_rect(side, base, s0, s1, d0, d1):
-    """Persegi lokal dari koordinat dinding: s sepanjang dinding, d ke luar dari muka di base."""
+    """Local rectangle from wall coordinates: s along the wall, d outwards from the face at base."""
     if side == 'N': return (s0, s1, base + d0, base + d1)
     if side == 'S': return (s0, s1, base - d1, base - d0)
     if side == 'E': return (base + d0, base + d1, s0, s1)
     return (base - d1, base - d0, s0, s1)
 
 def wall_xy(side, base, s, d):
-    """Titik dunia pada koordinat dinding."""
+    """World point at wall coordinates."""
     return plan.to_world(*{'N': (s, base + d), 'S': (s, base - d), 'E': (base + d, s), 'W': (base - d, s)}[side])
 
 def _h01(key):
     return (zlib.crc32(key.encode()) % 10007) / 10006.0
 
 def masa_dist(side, base, s):
-    """Jarak tegak lurus dari muka dinding (sisi timur) ke tepi barat jalan Mas'a."""
+    """Perpendicular distance from the wall face (east side) to the west edge of the Mas'a street."""
     x0, _ = wall_xy(side, base, s, 0.0)
     return (MASA_X0 - x0) / math.cos(math.radians(plan.ROT))
 
 def gate_alleys():
-    """[(kunci, persegi lokal, t_dari, t_sampai)] lorong yang harus kosong di depan tiap pintu plan.GATES:
-    pelataran selebar pintu + bingkai portal (lengkung x GATE_ARCH_W + 2 x PORTAL) sedalam ALLEY_FC (menampung juga
-    ambang 1,5 m dan parapet portal 0,9 m di depan dinding), lalu gang ALLEY_W sampai ALLEY_L.
-    Pintu timur: sampai jalan Mas'a (Bab Ali langsung ke Mas'a). Pintu halaman tambahan: lorong di depan dinding
-    luar halaman itu sejak t-nya; sebelumnya bukaan di dinding utama (di dalam tapak halaman tambahan)."""
+    """[(key, local rectangle, t_from, t_to)] the lanes that must stay empty in front of each door in plan.GATES:
+    a forecourt as wide as the door + portal frame (arches x GATE_ARCH_W + 2 x PORTAL), ALLEY_FC deep (it also holds
+    the 1.5 m sill and the 0.9 m portal parapet in front of the wall), then an alley ALLEY_W wide out to ALLEY_L.
+    East doors: up to the Mas'a street (Bab Ali leads straight to the Mas'a). Doors of added courtyards: a lane in front of
+    that courtyard's outer wall from its t; before that, an opening in the main wall (inside the added courtyard's footprint)."""
     out = []
     for key, side, pos, n, annex in plan.GATES:
         fw = n * plan.GATE_ARCH_W + 2 * PORTAL
@@ -120,14 +120,14 @@ def gate_alleys():
     return out
 
 def gate_end(key, extra=0.0):
-    """Titik dunia di ujung lorong pintu (untuk awal jalan utama)."""
+    """World point at the end of a door lane (for the start of a main street)."""
     _, side, pos, n, annex = plan.gate(key)
     return wall_xy(side, wall_base(side, annex), pos, ALLEY_L[0] + (ALLEY_L[1] - ALLEY_L[0]) * _h01(key) + extra)
 
 def minaret_rects():
-    """[(kunci, persegi lokal, t_dari)] tapak menara plan.MINARETS_OTT (+-6 m di muka luar dinding, dengan margin)
-    dan 4 menara sudut Abbasiyah (dtk 23,5-+-31; di sudut OUTER, sedikit menonjol ke luar). t_dari = detik bagian
-    dindingnya (lebih awal dari menara itu sendiri)."""
+    """[(key, local rectangle, t_from)] footprints of the minarets in plan.MINARETS_OTT (±6 m at the outer wall face, with margin)
+    and of the 4 Abbasid corner minarets (23.5 s to ±31 s; at the OUTER corners, protruding slightly). t_from = the second of
+    their wall section (earlier than the minaret itself)."""
     out = [(key, wall_rect(side, wall_base(side), pos - MIN_HALF, pos + MIN_HALF, -0.5, MIN_OUT),
             abb_t(*plan.wall_point(side, pos))) for key, side, pos, H in plan.MINARETS_OTT]
     o = plan.OUTER; i, h = MIN_ABB
@@ -137,8 +137,8 @@ def minaret_rects():
     return out
 
 def mosque_rects():
-    """[(bagian, persegi lokal, detik berdiri)] tapak masjid: OUTER = al-Mansur (L: barat dan utara Ka'bah) +
-    al-Mahdi (tenggara), lalu Ziyadah (Dar al-Nadwa) dan Bab Ibrahim."""
+    """[(part, local rectangle, second it stands)] mosque footprint: OUTER = al-Mansur (L: west and north of the Ka'bah) +
+    al-Mahdi (southeast), then Ziyadah (Dar al-Nadwa) and Bab Ibrahim."""
     o, Z, B, A = plan.OUTER, plan.ZIYADAH, plan.BAB_IBRAHIM, plan.ABBASID
     ku, kv = KAABA_UV
     return [('mansur', (o['u0'], ku, o['v0'], o['v1']), A['t_mansur']),
@@ -148,8 +148,8 @@ def mosque_rects():
             ('ibrahim', (B['u0'], B['u1'], B['v0'], B['v1']), B['t'])]
 
 def sat_hits(P, z, m=0.0):
-    """Apakah poligon cembung P [(a, b)] memotong (bukan sekadar menyentuh) persegi sejajar sumbu
-    z = (a0, a1, b0, b1) yang diperbesar m?"""
+    """Does the convex polygon P [(a, b)] cut into (not merely touch) the axis-aligned rectangle
+    z = (a0, a1, b0, b1) enlarged by m?"""
     a0, a1, b0, b1 = z[0] - m, z[1] + m, z[2] - m, z[3] + m
     xs = [p[0] for p in P]; ys = [p[1] for p in P]
     if max(xs) <= a0 or min(xs) >= a1 or max(ys) <= b0 or min(ys) >= b1:
@@ -166,18 +166,18 @@ def sat_hits(P, z, m=0.0):
 MOSQUE = mosque_rects()
 ALLEYS = gate_alleys()
 MINARETS = minaret_rects()
-# kapling yang sudut terdekatnya lebih jauh dari ini tidak mungkin menyentuh tapak, lorong, atau menara
-# (titik terjauh persegi-persegi itu + 20 m, > setengah diagonal kapling terbesar)
+# lots whose nearest corner is farther than this cannot touch the footprint, a lane or a minaret
+# (farthest point of those rectangles + 20 m, > half the diagonal of the largest lot)
 NEAR_R = max(math.hypot(*p) for z in [m[1] for m in MOSQUE + ALLEYS + MINARETS] for p in plan.rect_local(*z)) + 20.0
 
 def mosque_hit(corners, m=ZONE_M):
-    """Detik paling awal bagian masjid yang tapaknya dipotong poligon dunia ini, atau None."""
+    """Earliest second of a mosque part whose footprint this world polygon cuts, or None."""
     Lc = [plan.to_local(x, y) for x, y in corners]
     ts = [t for _, z, t in MOSQUE if sat_hits(Lc, z, m)]
     return min(ts) if ts else None
 
 def open_hit(corners, m=0.0):
-    """Apakah poligon dunia ini memotong ruang yang harus selalu kosong: jalan Mas'a, lorong pintu, tapak menara?"""
+    """Does this world polygon cut space that must always stay empty: the Mas'a street, door lanes, minaret footprints?"""
     if sat_hits(corners, MASA_RECT, m):
         return True
     Lc = [plan.to_local(x, y) for x, y in corners]
@@ -185,7 +185,7 @@ def open_hit(corners, m=0.0):
             or any(sat_hits(Lc, z, m) for _, z, _t in MINARETS))
 
 def _in_rects(x, y, rects, m):
-    """Titik dunia (array) di dalam salah satu persegi lokal (diperbesar m)?"""
+    """World points (array) inside any of the local rectangles (enlarged by m)?"""
     r = math.radians(plan.ROT); c = plan.MASJID_C
     dx, dy = np.asarray(x, float) - c[0], np.asarray(y, float) - c[1]
     u, v = dx * math.cos(r) + dy * math.sin(r), -dx * math.sin(r) + dy * math.cos(r)
@@ -194,10 +194,10 @@ def _in_rects(x, y, rects, m):
         out |= (u > z[0] - m) & (u < z[1] + m) & (v > z[2] - m) & (v < z[3] + m)
     return out
 
-# Jalan utama lama (perkiraan C): titik kendali kasar, dijepit ke dasar lembah lalu dihaluskan.
-# Nama hanya penanda: al-Ghazza ke al-Ma'la (NNE), Ajyad (SSE), al-Misfalah (SSW), al-Syubaikah ke barat,
-# al-Syamiyah ke barat laut, Syi'b Ali/Suq al-Lail ke timur laut. Yang berawal dekat masjid mulai di ujung lorong
-# pintu: Ajyad dari Bab al-Safa, Misfalah dari Bab Umm Hani, Syubaikah dari Bab al-Umrah, Syamiyah dari Bab al-Ziyadah.
+# Old main streets (estimate C): rough control points, snapped to the valley floor and then smoothed.
+# The names are only labels: al-Ghazza to al-Ma'la (NNE), Ajyad (SSE), al-Misfalah (SSW), al-Syubaikah to the west,
+# al-Syamiyah to the northwest, Syi'b Ali/Suq al-Lail to the northeast. Those that begin near the mosque start at the end
+# of a door lane: Ajyad from Bab al-Safa, Misfalah from Bab Umm Hani, Syubaikah from Bab al-Umrah, Syamiyah from Bab al-Ziyadah.
 STREETS = [
     ('ghazza', 12.0, [(114, 328), (160, 430), (230, 560), (300, 700), (280, 850), (270, 980), (300, 1120),
                       (340, 1280), (400, 1440)]),
@@ -214,7 +214,7 @@ STREETS = [
 MASA_W = plan.MASA['width_1']
 
 
-# ----------------------------------------------------------------------------------------------- medan
+# ----------------------------------------------------------------------------------------------- terrain
 
 def _bilin(arr, x, y):
     z, x0, y0, dx = terrain.grid()
@@ -225,7 +225,7 @@ def _bilin(arr, x, y):
             + arr[j0 + 1, i0] * (1 - fx) * fy + arr[j0 + 1, i0 + 1] * fx * fy)
 
 def ground(x, y):
-    """Permukaan tempat rumah berdiri: medan + bukit lama yang nanti diratakan."""
+    """Surface the houses stand on: terrain + the old hills that are levelled later."""
     h = terrain.height(x, y)
     for c in terrain.CAPS.values():
         h = h + _bilin(c, x, y)
@@ -236,7 +236,7 @@ def caps_at(x, y):
 
 
 class Field:
-    """Grid 20 m: tinggi, lereng, tinggi di atas dasar lembah, derau arah dan derau gugus kepadatan."""
+    """20 m grid: height, slope, height above the valley floor, orientation noise and density-cluster noise."""
     def __init__(self, rng, half=1600.0, step=20.0):
         self.half, self.step = half, step
         n = int(2 * half / step) + 1
@@ -248,7 +248,7 @@ class Field:
         gy, gx = np.gradient(G, step); gy = -gy
         self.gx, self.gy = gx, gy
         self.slope = np.degrees(np.arctan(np.hypot(gx, gy)))
-        k = int(350 / step)                     # dasar lembah: min dalam +-350 m, lalu dihaluskan
+        k = int(350 / step)                     # valley floor: min within +-350 m, then smoothed
         mn = G.copy()
         for ax in (0, 1):
             pad = np.pad(mn, [(k, k) if a == ax else (0, 0) for a in (0, 1)], mode='edge')
@@ -257,15 +257,15 @@ class Field:
         for _ in range(3):
             fl = _blur(fl, 4)
         self.relief = G - fl
-        self.Gs = _blur(_blur(G, 2), 2)           # halus untuk menjepit jalan
-        # derau nilai dua oktaf
+        self.Gs = _blur(_blur(G, 2), 2)           # smoothed for snapping the streets
+        # two-octave value noise
         nz = np.zeros_like(G)
         for sp, amp in ((240.0, 0.65), (90.0, 0.35)):
             m = int(2 * half / sp) + 3
             r = np.array([[rng.random() for _ in range(m)] for _ in range(m)])
             nz += amp * _bilin_grid(r, (X + half) / sp, (half - Y) / sp)
         self.noise = nz
-        cl = np.zeros_like(G)                     # derau gugus blok, dinormalkan peringkat -> seragam 0..1
+        cl = np.zeros_like(G)                     # block-cluster noise, rank-normalised -> uniform 0..1
         for sp, amp in ((260.0, 0.55), (75.0, 0.45)):
             m = int(2 * half / sp) + 3
             r = np.array([[rng.random() for _ in range(m)] for _ in range(m)])
@@ -294,10 +294,10 @@ def _bilin_grid(r, u, v):
             + r[j0 + 1, i0 + 1] * fx * fy)
 
 
-# ----------------------------------------------------------------------------------------------- jalan
+# ----------------------------------------------------------------------------------------------- streets
 
 def _snap_streets(F):
-    """Jepit titik kendali (r > 220 m) ke dasar lembah tegak lurus arah jalan, lalu haluskan (Chaikin)."""
+    """Snap control points (r > 220 m) to the valley floor, perpendicular to the street, then smooth (Chaikin)."""
     out = [('masa', MASA_W, [(plan.MASA['x'], plan.MASA['y_safa'] - 5.0), (plan.MASA['x'], plan.MASA['y_marwah'] + 5.0)])]
     for name, w, pts in STREETS:
         P = [tuple(map(float, p)) for p in pts]
@@ -315,7 +315,7 @@ def _snap_streets(F):
                 s = ss[int(np.argmin(g))]
                 Q[i] = (x + s * nx * 0.7, y + s * ny * 0.7)
             P = Q
-        for _ in range(2):                       # Chaikin, ujung tetap
+        for _ in range(2):                       # Chaikin, endpoints fixed
             R = [P[0]]
             for i in range(len(P) - 1):
                 a, b = P[i], P[i + 1]
@@ -332,7 +332,7 @@ def _segments(streets):
     return np.array(S)
 
 def _seg_dist(px, py, S):
-    """Jarak titik ke tiap segmen -> (jarak minimum, indeks segmen)."""
+    """Point distance to each segment -> (minimum distance, segment index)."""
     px = np.asarray(px, float)[..., None]; py = np.asarray(py, float)[..., None]
     ax, ay, bx, by = S[:, 0], S[:, 1], S[:, 2], S[:, 3]
     dx, dy = bx - ax, by - ay; L2 = dx * dx + dy * dy + 1e-9
@@ -341,10 +341,10 @@ def _seg_dist(px, py, S):
     return d.min(-1), d.argmin(-1)
 
 
-# ----------------------------------------------------------------------------------------------- arah
+# ----------------------------------------------------------------------------------------------- orientation
 
 def orientation(F, S):
-    """Sudut rumah (rad) di grid medan, dirata-rata dalam ruang 4*theta (persegi simetris 90 derajat)."""
+    """House angle (rad) on the terrain grid, averaged in 4*theta space (a rectangle has 90 degree symmetry)."""
     X, Y = F.X, F.Y
     flat = np.stack([X.ravel(), Y.ravel()], 1)
     d = np.empty(len(flat)); idx = np.empty(len(flat), int)
@@ -364,10 +364,10 @@ def orientation(F, S):
     return np.arctan2(s, c) / 4
 
 
-# ----------------------------------------------------------------------------------------------- kapling
+# ----------------------------------------------------------------------------------------------- lots
 
 class Raster:
-    """Grid hunian 1 m: -1 kosong, -2 jalan, >= 0 indeks kapling."""
+    """1 m occupancy grid: -1 empty, -2 street, >= 0 lot index."""
     def __init__(self, half=1450.0, res=1.0):
         self.half, self.res = half, res
         self.n = int(2 * half / res)
@@ -399,7 +399,7 @@ class Raster:
         return out
 
     def mark_local(self, z, code=-2):
-        """Tandai sel kosong di dalam persegi lokal-masjid z sebagai jalan (lorong pintu, tapak menara)."""
+        """Mark empty cells inside the mosque-local rectangle z as street (door lanes, minaret footprints)."""
         P = plan.rect_local(*z)
         cx, cy = sum(p[0] for p in P) / 4, sum(p[1] for p in P) / 4
         w = self.window(cx, cy, 0.5 * math.hypot(z[1] - z[0], z[3] - z[2]) + 2.0)
@@ -419,7 +419,7 @@ class Raster:
             if loc is None:
                 continue
             (j0, j1, i0, i1), U, V = loc
-            # kapsul: jarak ke segmen < w/2
+            # capsule: distance to the segment < w/2
             du = np.maximum(np.abs(U) - L / 2, 0)
             m = np.hypot(du, V) < w / 2
             sub = self.own[j0:j1, i0:i1]
@@ -433,7 +433,7 @@ def _rect_corners(cx, cy, sx, sy, rot):
 class Layout:
     def __init__(self, rng):
         self.rng = rng
-        self.lots = []          # dict per kapling
+        self.lots = []          # one dict per lot
         t = time.time()
         self.F = Field(rng)
         self.streets = _snap_streets(self.F)
@@ -450,7 +450,7 @@ class Layout:
         return k
 
     def density(self, x, y):
-        """Peluang kapling terisi: rapat dekat Haram, menipis ke luar, nol jauh di atas dasar lembah."""
+        """Chance that a lot is filled: dense near the Haram, thinning outwards, zero far above the valley floor."""
         F = self.F
         r = math.hypot(x, y)
         p_r = 1.0 if r < 420 else max(0.32, 1.0 - 0.68 * (r - 420) / 980)
@@ -459,16 +459,16 @@ class Layout:
         return p_r * p_rel
 
     def accept(self, x, y):
-        """Gugus: derau ruang (bukan acak per kapling) supaya kota tepi berupa kelompok blok, bukan taburan."""
+        """Clusters: spatial noise (not per-lot randomness) so the town edge is groups of blocks, not a scatter."""
         u = 0.85 * float(self.F.at(self.F.cluster, x, y)) + 0.15 * self.rng.random()
         return u < self.density(x, y)
 
     def try_lot(self, cx, cy, sx, sy, rot, group, front=False, dens=True, wall=False):
-        """Uji dan pasang satu kapling. rot dalam radian. group = id kampung/deret (jarak antar kelompok >= 1,5 m).
-        Fase 'main': tidak boleh memotong tapak masjid (OUTER, Ziyadah, Bab Ibrahim; margin ZONE_M). Fase 'temp':
-        hanya kapling di dalam tapak masjid yang lebih luar dari 112 m, yang ada sebelum perluasan dan dibongkar
-        olehnya. Kedua fase: tidak pernah di jalan Mas'a, lorong pintu, atau tapak menara.
-        Mengembalikan True atau alasan penolakan."""
+        """Test and place one lot. rot in radians. group = id of the quarter/row (distance between groups >= 1.5 m).
+        Phase 'main': must not cut the mosque footprint (OUTER, Ziyadah, Bab Ibrahim; margin ZONE_M). Phase 'temp':
+        only lots inside the mosque footprint farther out than 112 m, which exist before the expansion and are demolished
+        by it. Both phases: never on the Mas'a street, a door lane or a minaret footprint.
+        Returns True or the reason for rejection."""
         r = math.hypot(cx, cy)
         if r > R_MAX + 40 or sx < 5.5 or sy < 5.5:
             return self._rej('size')
@@ -480,7 +480,7 @@ class Layout:
             return self._rej('rmax')
         if dens and not self.accept(cx, cy):
             return self._rej('density')
-        early = rc < R_EARLY                     # di wilayah modul early sampai dtk 26
+        early = rc < R_EARLY                     # inside the early module's area until 26 s
         near = rc < NEAR_R
         zone = near and mosque_hit(corners) is not None
         if self.phase == 'main' and zone:
@@ -489,7 +489,7 @@ class Layout:
             return self._rej('temp_out')
         if (near or MASA_RECT[0] - 25 < cx < MASA_RECT[1] + 25) and open_hit(corners):
             return self._rej('open')
-        # lereng: 3x3 sampel tanah
+        # slope: 3x3 ground samples
         a = np.array([-0.5, 0.0, 0.5])
         A, B = np.meshgrid(a * sx, a * sy)
         c, s = math.cos(rot), math.sin(rot)
@@ -498,7 +498,7 @@ class Layout:
         drop = float(g.max() - g.min())
         if drop > math.tan(math.radians(SLOPE_MAX)) * max(sx, sy) * 0.75 + 0.5 or float(self.F.at(self.F.slope, cx, cy)) > SLOPE_MAX + 2:
             return self._rej('slope')
-        # hunian
+        # occupancy
         loc = self.R.local(cx, cy, rot, 0.5 * math.hypot(sx, sy) + 2.0)
         if loc is None:
             return self._rej('edge')
@@ -517,16 +517,16 @@ class Layout:
                               temp=self.phase == 'temp', r=r, gmin=float(g.min()), gmean=float(g.mean()), gmax=float(g.max()), corners=corners))
         return True
 
-    # --- deret menempel dinding masjid
+    # --- row abutting the mosque wall
     def wall_rows(self, group=900, group_east=10, bands=3):
-        """Deret rumah di sekeliling masjid (OUTER + Ziyadah + Bab Ibrahim), sejajar dindingnya. Deret pertama
-        menempel muka luar dinding (celah WALL_GAP), terputus hanya di lorong pintu dan tapak menara; lebar 7-13 m,
-        dalam 10-16 m; di dinding timur dalamnya sampai jalan Mas'a (satu grup dengan deret Mas'a; dibelah dua
-        bila > 19 m). Deret ke-2 dan ke-3 di belakangnya (gang 2-3,5 m, dalam 9-14 m), terputus di lorong pintu dan
-        jalan. Sudut cembung diisi dengan memperpanjang deret, sudut cekung: deret bergeser sampai ada tempat."""
+        """Rows of houses around the mosque (OUTER + Ziyadah + Bab Ibrahim), parallel to its walls. The first row
+        abuts the outer wall face (gap WALL_GAP), broken only at door lanes and minaret footprints; width 7-13 m,
+        depth 10-16 m; on the east wall the depth reaches the Mas'a street (one group with the Mas'a row; split in two
+        if > 19 m). The 2nd and 3rd rows lie behind it (alleys 2-3.5 m, depth 9-14 m), broken at door lanes and
+        streets. Convex corners are filled by extending a row; at concave corners a row shifts until there is room."""
         rng = self.rng
         o, Z, B = plan.OUTER, plan.ZIYADAH, plan.BAB_IBRAHIM
-        edges = [   # (sisi, muka, s0, s1, sudut cembung di s0, di s1); keliling berlawanan jarum jam dari barat daya
+        edges = [   # (side, face, s0, s1, convex corner at s0, at s1); counter-clockwise perimeter from the southwest
             ('S', o['v0'], o['u0'], o['u1'], 1, 1),
             ('E', o['u1'], o['v0'], o['v1'], 1, 1),
             ('N', o['v1'], Z['u1'], o['u1'], 0, 1),
@@ -554,7 +554,7 @@ class Layout:
                 for _, z, t0, t1 in ALLEYS + [(m[0], m[1], 0.0, 999.0) for m in MINARETS]:
                     if t1 < 900:
                         continue
-                    # persegi lokal -> (s, d) pada dinding ini
+                    # local rectangle -> (s, d) on this wall
                     if side in 'NS':
                         sr, dr = (z[0], z[1]), ((z[2] - base, z[3] - base) if side == 'N' else (base - z[3], base - z[2]))
                     else:
@@ -588,7 +588,7 @@ class Layout:
 
     def _wall_lot(self, side, base, sa, sb, d0, dp, rot, group, east, first):
         deps = [dp]
-        if east:                                  # dinding timur: sampai tepi Mas'a (dinding miring 9,4 derajat)
+        if east:                                  # east wall: up to the edge of the Mas'a (the wall is skewed 9.4 degrees)
             dmax = min(masa_dist(side, base, sa), masa_dist(side, base, sb)) - 0.3 - WALL_GAP
             if dmax < 6.0:
                 return self._rej('wall_masa')
@@ -608,7 +608,7 @@ class Layout:
             d += dd + 0.3
         return res
 
-    # --- deret menghadap jalan
+    # --- row facing a street
     def frontage(self, P, w, group0, depth=(11.0, 17.0), width=(8.0, 14.0), sides=(1, -1)):
         rng = self.rng
         for side in sides:
@@ -624,7 +624,7 @@ class Layout:
                 s = rng.uniform(0, 4)
                 while s < L:
                     wl = rng.uniform(*width); dp = rng.uniform(*depth)
-                    if rng.random() < 0.12:              # mulut gang
+                    if rng.random() < 0.12:              # alley mouth
                         s += rng.uniform(3.0, 4.5); continue
                     m = s + wl / 2
                     while True:
@@ -636,7 +636,7 @@ class Layout:
                         dp -= 3.5
                     s += wl
 
-    # --- kampung: grid blok miring per sel Voronoi
+    # --- quarter: skewed block grid per Voronoi cell
     def quarters(self, spacing=90.0, group0=1000):
         rng = self.rng; F = self.F
         n = int(2 * R_MAX / spacing) + 3
@@ -680,7 +680,7 @@ class Layout:
                         cx = qx + mu * c - mv * s; cy = qy + mu * s + mv * c
                         if owner(cx, cy) != key:
                             continue
-                        if rng.random() < 0.06:          # halaman kosong
+                        if rng.random() < 0.06:          # empty yard
                             continue
                         self.try_lot(cx, cy, a1 - a0 - 0.3, b1 - b0 - 0.3, th, gid)
 
@@ -702,7 +702,7 @@ class Layout:
         return self._split(u0, u1, v0, m) + self._split(u0, u1, m, v1)
 
     def run(self):
-        # ruang yang selalu kosong; lalu deret di dinding masjid, Mas'a (lurus, menghadap jalan), jalan utama, kampung
+        # space that is always empty; then rows on the mosque wall, the Mas'a (straight, facing the street), main streets, quarters
         for _, z, t0, t1 in ALLEYS:
             if t1 > 900:
                 self.R.mark_local(z)
@@ -722,12 +722,12 @@ class Layout:
         return self.lots
 
     def zone_fill(self, group0=6000):
-        """Fase temp: blok kapling sejajar sumbu masjid di tapak masjid yang lebih luar dari 112 m (praktis bagian
-        barat tapak Bab Ibrahim), supaya tapak itu berumah sampai perluasannya. Dua kapling per blok, gang 2,5 m."""
+        """Temp phase: blocks of lots aligned with the mosque axes in the mosque footprint farther out than 112 m (in practice the
+        western part of the Bab Ibrahim footprint), so that it has houses until its expansion. Two lots per block, 2.5 m alley."""
         rng = self.rng
         rot = math.radians(plan.ROT)
         for gi, (_, z, t) in enumerate(MOSQUE):
-            u = z[0] + 1.7                      # 1,7 m: gang ke deret rumah yang menempel dari luar
+            u = z[0] + 1.7                      # 1.7 m: alley to the row of houses abutting from outside
             while u < z[1] - 5.0:
                 du = rng.uniform(8.0, 12.0)
                 v, k = z[2] + 1.7, 0
@@ -740,14 +740,14 @@ class Layout:
                 u += du + 2.5
 
 
-# ----------------------------------------------------------------------------------------------- waktu dan tinggi
+# ----------------------------------------------------------------------------------------------- time and height
 
 def _q(t, q, down=True):
     return (math.floor(t / q + 1e-6) if down else round(t / q)) * q
 
 def _storeys_tall(rng, r, front, wall=False):
-    # Burckhardt: rumah Mekah umumnya 3 lantai, beberapa 4-5; Burton: tinggi, 3-4 lantai; foto 1880: 3-5 di tepi Haram
-    if wall:                                     # menempel dinding masjid (foto 1880): 3-5 lantai
+    # Burckhardt: Meccan houses are generally 3 storeys, some 4-5; Burton: tall, 3-4 storeys; 1880 photo: 3-5 at the edge of the Haram
+    if wall:                                     # abutting the mosque wall (1880 photo): 3-5 storeys
         return rng.choice((3, 4, 4, 5, 5))
     if r < 200: n = rng.choice((3, 4, 4, 5))
     elif r < 450: n = rng.choice((3, 3, 4, 4, 5))
@@ -763,12 +763,12 @@ def _h_tall(n):
 def _h_low(n):
     return 3.6 + 3.2 * (n - 1) + 0.5
 
-R_SAUDI = 400.0            # bangunan Saudi (greybox.saudi.t_footprint, lewat citytime) hanya di dalam +-355 m
+R_SAUDI = 400.0            # Saudi buildings (greybox.saudi.t_footprint, via citytime) only within ±355 m
 
 def _trad_out_fn():
-    """citytime.trad_out per titik. citytime memanggil greybox.saudi.t_footprint (+-0,35 ms per titik, 25 titik per
-    kapling); bangunan Saudi hanya di dalam +-355 m, jadi di luar R_SAUDI trad_out = zona citytime saja (hasil sama
-    persis). Diuji dulu pada 4 lingkaran; kalau ada tapak Saudi di luar R_SAUDI, selalu memakai trad_out penuh."""
+    """citytime.trad_out per point. citytime calls greybox.saudi.t_footprint (±0.35 ms per point, 25 points per
+    lot); Saudi buildings are only within ±355 m, so beyond R_SAUDI trad_out = the citytime zone only (exactly the same
+    result). Tested first on 4 circles; if any Saudi footprint lies beyond R_SAUDI, the full trad_out is always used."""
     rings = [(r * math.cos(k * math.pi / 180), r * math.sin(k * math.pi / 180))
              for r in (R_SAUDI, 500.0, 700.0, 1000.0) for k in range(0, 360, 1)]
     if any(citytime._saudi_t(x, y) is not None for x, y in rings):
@@ -778,7 +778,7 @@ def _trad_out_fn():
     return f
 
 def schedule(lots, rng, cap_t):
-    """Isi waktu dan jumlah lantai: low = (t_in, t_out) atau None, tall = (t_in, t_out) atau None."""
+    """Fill in times and storey counts: low = (t_in, t_out) or None, tall = (t_in, t_out) or None."""
     trad_out = _trad_out_fn()
     for L in lots:
         x, y, r = L['x'], L['y'], L['r']
@@ -789,17 +789,17 @@ def schedule(lots, rng, cap_t):
             t_in = citytime.trad_in(x, y)
         if t_in >= 900:
             L['low'] = L['tall'] = None; continue
-        # dibongkar saat bagian kapling mana pun dibutuhkan (jitter citytime berubah per meter)
+        # demolished when any part of the lot is needed (the citytime jitter changes every metre)
         c_, s_ = math.cos(L['rot']), math.sin(L['rot'])
         t_out = min(trad_out(x + a * c_ - b * s_, y + a * s_ + b * c_)
                     for a in np.linspace(-0.5, 0.5, 5) * L['sx'] for b in np.linspace(-0.5, 0.5, 5) * L['sy'])
         out = ('drop', DUR_OUT, None)
-        # rumah yang tertelan perluasan masjid (hanya yang sudah ada sebelum perluasan): habis sebelum bagiannya
-        # berdiri (al-Mansur / al-Mahdi / Ziyadah / Bab Ibrahim, lihat mosque_rects)
+        # houses swallowed by a mosque expansion (only those that exist before the expansion): gone before its part
+        # stands (al-Mansur / al-Mahdi / Ziyadah / Bab Ibrahim, see mosque_rects)
         t_m = None if L['early'] else mosque_hit(corners)
         if t_m is not None:
             t_out = min(t_out, t_m - DUR_OUT - 0.1)
-        # bukit lama: turun bersama bukitnya
+        # old hills: go down with the hill
         for cname in caps_at([p[0] for p in corners] + [x], [p[1] for p in corners] + [y]):
             ct, cd = cap_t[cname]
             if t_out >= ct:
@@ -809,31 +809,31 @@ def schedule(lots, rng, cap_t):
         if out[2] is None:
             t_out = _q(t_out, Q_OUT)
         t_in_q = -1.0 if t_in < 0 else _q(t_in, Q_IN, down=False)
-        # pergantian generasi dtk 34-41,5: diturunkan dari ember t_out (jitter citytime sudah acak per tempat),
-        # sehingga satu ember generasi tinggi = satu (t_sw, t_out) -> jumlah objek kecil
+        # generation change at 34-41.5 s: derived from the t_out bucket (the citytime jitter is already random per place),
+        # so one tall-generation bucket = one (t_sw, t_out) -> a small number of objects
         kb = int(round(t_out / Q_OUT)) * 7 + (3 if out[2] else 0)
         t_sw = T_SWAP0 + 1.5 * (kb % 6)
-        if L['wall']:                             # deret yang menempel dinding masjid sudah tinggi saat masjid selesai
-            t_sw = T_WALL_SW + 0.5 * (L['i'] % 3)    # (dtk 33,5-34,5; sebelumnya selalu ada rumah rendah)
-        # generasi rendah ada? (desa abad ke-7 lebih jarang, makin jarang ke tepi)
+        if L['wall']:                             # the row abutting the mosque wall is already tall when the mosque is finished
+            t_sw = T_WALL_SW + 0.5 * (L['i'] % 3)    # (33.5-34.5 s; before that there are always low houses)
+        # is there a low generation? (the 7th-century village is sparser, more so towards the edge)
         p_low = 0.85 - 0.4 * min(max((r - 110) / 240, 0), 1) if t_in < 0 else 0.85
         if L['temp']:
             p_low = 0.9
-        roll = rng.random() < p_low or L['wall']   # deret dinding masjid tanpa celah
+        roll = rng.random() < p_low or L['wall']   # mosque-wall row without gaps
         L['out'] = out
         L['t_sw'] = t_sw
         L['n_low'] = 2 if rng.random() < (0.3 if t_in < 0 else 0.6) else 1
         L['n_tall'] = _storeys_tall(rng, r, L['front'], L['wall'])
         ul, vl = plan.to_local(x, y)
         if plan.OUTER['u1'] - 3.0 < ul < plan.OUTER['u1'] + 40.0 and plan.OUTER['v0'] - 10.0 < vl < plan.OUTER['v1'] + 10.0:
-            L['n_tall'] = min(L['n_tall'], 3)     # sisi Mas'a: toko dan rumah rendah, muka timur & 4 pintunya terbaca
-        # rumah yang sudah berdiri sebelum dtk 15 tanpa plester kapur (BRIEF 7: kapur baru abad ke-10); satu random() per pilihan, tata letak tetap
+            L['n_tall'] = min(L['n_tall'], 3)     # Mas'a side: low shops and houses, so the east face and its 4 doors read clearly
+        # houses already standing before 15 s have no lime plaster (BRIEF 7: lime only from the 10th century); one random() per choice, layout unchanged
         L['mat_low'] = rng.choices(('stone_dark', 'mud', 'plaster'), (0.6, 0.4, 0.0) if t_in < 15 else (0.45, 0.2, 0.35))[0]
         L['mat_tall'] = 'plaster' if rng.random() < 0.6 else 'stone_dark'
         L['roof'] = rng.random() < 0.3
         L['low'] = L['tall'] = None
-        direct = t_in_q >= t_sw - 2.5             # kota luar yang baru tumbuh setelah +-dtk 32: langsung tinggi
-        if t_out <= t_sw + 1.5:                   # dibongkar sebelum/sekitar pergantian
+        direct = t_in_q >= t_sw - 2.5             # outer town that only grows after ±32 s: tall straight away
+        if t_out <= t_sw + 1.5:                   # demolished before/around the generation change
             if roll and t_out > t_in_q + 1.5:
                 L['low'] = (t_in_q, t_out, out)
         elif direct:
@@ -845,18 +845,18 @@ def schedule(lots, rng, cap_t):
         L['base'] = L['gmin'] - 0.6
 
 def roof_z(L, gen):
-    """Puncak dinding (dengan parapet): dari tanah rata-rata, tapi selalu >= 3 m di atas sisi tertinggi lereng."""
+    """Wall top (with parapet): from the mean ground, but always >= 3 m above the highest side of the slope."""
     h = _h_low(L['n_low']) if gen == 'low' else _h_tall(L['n_tall'])
     return max(L['gmean'] + h, L['gmax'] + 3.0)
 
 def tops(L):
-    """(puncak generasi rendah, puncak generasi tinggi) dunia, termasuk kamar atap."""
+    """(top of the low generation, top of the tall generation) in world space, including the roof room."""
     lo = roof_z(L, 'low') if L.get('low') else None
     hi = roof_z(L, 'tall') + (2.0 if L['roof'] else 0.0) if L.get('tall') else None
     return lo, hi
 
 
-# ----------------------------------------------------------------------------------------------- kamera
+# ----------------------------------------------------------------------------------------------- camera
 
 def _cam_samples(step=0.1):
     ts = np.arange(0.0, 80.0 + 1e-6, step)
@@ -868,8 +868,8 @@ def _end(span):
     return t_out + (out[1] if out[0] != 'pop' else 0.0)
 
 def clear_camera(lots, R, stats, clearance=5.0, k_target=(0.0, 0.0, 8.0), t_occ=(0.0, 62.0)):
-    """Rumah tidak boleh menyentuh kamera (jarak < clearance) atau menutup Ka'bah: turunkan lantai, kalau
-    tidak cukup buang generasi itu."""
+    """Houses must not touch the camera (distance < clearance) or block the Ka'bah: lower storeys, and if that is
+    not enough drop that generation."""
     ts, P = _cam_samples(0.1)
     for L in lots:
         for gen in ('low', 'tall'):
@@ -889,7 +889,7 @@ def clear_camera(lots, R, stats, clearance=5.0, k_target=(0.0, 0.0, 8.0), t_occ=
                 continue
             zcap = float(C[near, 2].min()) - clearance
             _limit(L, gen, zcap, stats, 'cam')
-    # tutupan Ka'bah: garis kamera -> sasaran, titik tiap 2 m, dicari di grid hunian
+    # Ka'bah occlusion: camera line -> target, a point every 2 m, looked up in the occupancy grid
     K = np.array(k_target)
     sel = (ts >= t_occ[0]) & (ts <= t_occ[1])
     tsel = ts[sel][::2]; Psel = P[sel][::2]
@@ -935,23 +935,23 @@ def _limit(L, gen, zcap, stats, why):
     if roof_z(L, gen) > zcap:
         L[gen] = None
         if gen == 'tall' and L.get('low') and L['low'][1] == T_LOW_HIDE:
-            # tanpa generasi tinggi: rumah rendah dibongkar saat pergantian, kapling jadi lapang
+            # without the tall generation: the low house is demolished at the change and the lot is left open
             L['low'] = (L['low'][0], L['t_sw'], ('drop', DUR_OUT, None))
         stats[why + '_drop'] = stats.get(why + '_drop', 0) + 1
     else:
         stats[why + '_lower'] = stats.get(why + '_lower', 0) + 1
 
 
-# ----------------------------------------------------------------------------------------------- kotak
+# ----------------------------------------------------------------------------------------------- boxes
 
 MATS = ('stone_dark', 'plaster', 'mud', 'wood')
-CLOSED = [z for _, z, _t in MOSQUE] + [z for _, z, _t in MINARETS]   # rawashin tidak menghadap ke sini
+CLOSED = [z for _, z, _t in MOSQUE] + [z for _, z, _t in MINARETS]   # rawashin do not face these
 _FACES5 = np.array([[4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]])
 _FACES6 = np.vstack([_FACES5, [[0, 3, 2, 1]]])
 _UNIT = np.array([[-.5, -.5, 0], [.5, -.5, 0], [.5, .5, 0], [-.5, .5, 0], [-.5, -.5, 1], [.5, -.5, 1], [.5, .5, 1], [-.5, .5, 1]])
 
 def house_boxes(L, gen, R, rng):
-    """Daftar kotak (cx, cy, z0, sx, sy, sz, rot, mat, bawah?) untuk satu generasi satu kapling."""
+    """List of boxes (cx, cy, z0, sx, sy, sz, rot, mat, bottom?) for one generation of one lot."""
     out = []
     base = L['base']
     if gen == 'low':
@@ -960,14 +960,14 @@ def house_boxes(L, gen, R, rng):
         return out
     top = roof_z(L, 'tall')
     m = MATS.index(L['mat_tall'])
-    sx, sy = L['sx'] + 0.2, L['sy'] + 0.2          # 0,1 m lebih lebar tiap sisi: menelan generasi rendah
+    sx, sy = L['sx'] + 0.2, L['sy'] + 0.2          # 0.1 m wider on each side: swallows the low generation
     out.append((L['x'], L['y'], base, sx, sy, top - base, L['rot'], m, 0))
     c, s = math.cos(L['rot']), math.sin(L['rot'])
     if L['roof']:
         fx, fy = rng.uniform(0.25, 0.42) * sx, rng.uniform(0.25, 0.42) * sy
         ox, oy = rng.choice((-1, 1)) * (sx - fx) / 2 * 0.8, rng.choice((-1, 1)) * (sy - fy) / 2 * 0.8
         out.append((L['x'] + ox * c - oy * s, L['y'] + ox * s + oy * c, top - PARAPET - 0.1, fx, fy, 3.1, L['rot'], m, 0))
-    # rawashin di muka yang menghadap ruang terbuka
+    # rawashin on faces that look onto open space
     if L['r'] < RAW_R and L['n_tall'] >= 3:
         sides = []
         for ax, half_a, half_b, sgn in ((0, sx / 2, sy / 2, 1), (0, sx / 2, sy / 2, -1), (1, sy / 2, sx / 2, 1), (1, sy / 2, sx / 2, -1)):
@@ -984,7 +984,7 @@ def house_boxes(L, gen, R, rng):
             Lside = 2 * half_b
             ncol = rng.randint(1, max(1, min(3, int(Lside / 5.5))))
             pos = np.linspace(-1, 1, ncol + 2)[1:-1] * (half_b - 2.0) if ncol > 1 else [rng.uniform(-0.3, 0.3) * (half_b - 2.0)]
-            # tanah di muka itu
+            # ground at that face
             mx, my = (sgn * half_a, 0.0) if ax == 0 else (0.0, sgn * half_a)
             zf = float(ground(L['x'] + mx * c - my * s, L['y'] + mx * s + my * c))
             z0 = max(zf, base) + STOREY0 + 0.3
@@ -1003,7 +1003,7 @@ def house_boxes(L, gen, R, rng):
     return out
 
 def boxes_mesh(name, B, collection):
-    """Satu objek dari banyak kotak. Asal objek di tengah XY, z = dasar terendah."""
+    """One object made of many boxes. Object origin at the XY centre, z = the lowest base."""
     import bpy
     from lib.mats import M
     B = np.array(B, float)
@@ -1025,7 +1025,7 @@ def boxes_mesh(name, B, collection):
     me.loops.add(faces.size); me.loops.foreach_set('vertex_index', faces.ravel())
     me.polygons.add(len(faces)); me.polygons.foreach_set('loop_start', (np.arange(len(faces)) * 4).astype(np.int32))
     me.polygons.foreach_set('material_index', mi)
-    me.polygons.foreach_set('use_smooth', np.zeros(len(faces), bool))     # kotak: bayangan rata
+    me.polygons.foreach_set('use_smooth', np.zeros(len(faces), bool))     # boxes: flat shading
     me.update(calc_edges=True)
     for m in MATS:
         me.materials.append(M(m))
@@ -1038,7 +1038,7 @@ def boxes_mesh(name, B, collection):
 # ----------------------------------------------------------------------------------------------- build
 
 def plan_city(cap_t=None, verbose=True):
-    """Tata letak + jadwal tanpa bpy (bisa diuji di luar Blender). Mengembalikan (lots, layout, stats)."""
+    """Layout + schedule without bpy (can be tested outside Blender). Returns (lots, layout, stats)."""
     t0 = time.time()
     rng = random.Random(SEED)
     terrain.grid()
@@ -1049,14 +1049,14 @@ def plan_city(cap_t=None, verbose=True):
     schedule(lots, random.Random(SEED + 1), cap_t)
     stats = {}
     clear_camera(lots, lay.R, stats)
-    for L in lots:                          # generasi rendah tidak boleh menyembul dari generasi tinggi
+    for L in lots:                          # the low generation must not stick out of the tall one
         if L.get('low') and L.get('tall') and L['low'][1] == T_LOW_HIDE:
             while L['n_low'] > 1 and roof_z(L, 'low') > roof_z(L, 'tall') - 0.3:
                 L['n_low'] -= 1
             if roof_z(L, 'low') > roof_z(L, 'tall') - 0.3:
                 L['low'] = (L['low'][0], L['tall'][0] + 0.5, ('pop', 0.0, None))
     if verbose:
-        print(f'[hijaz] medan {lay.t_field:.1f} dtk, kapling {len(lots)} ({t1 - t0:.1f} dtk), tolak {lay.rejects}, kamera {stats}', flush=True)
+        print(f'[hijaz] terrain {lay.t_field:.1f} s, lots {len(lots)} ({t1 - t0:.1f} s), rejected {lay.rejects}, camera {stats}', flush=True)
     return lots, lay, stats
 
 def build(scene):
@@ -1065,7 +1065,7 @@ def build(scene):
     t0 = time.time()
     coll = geo.coll(NAME)
     cap_t = dict(CAP_DEFAULT)
-    for k in cap_t:                         # waktu bukit lama dari objek medan bila ada
+    for k in cap_t:                         # old-hill times from the terrain objects, if present
         ob = bpy.data.objects.get('bukit_' + k)
         if ob is not None and 0 < ob.get('t_out', 999) < 900:
             cap_t[k] = (float(ob['t_out']), cap_t[k][1])
@@ -1091,16 +1091,16 @@ def build(scene):
         mode_out, dur_out, h_out = out
         if h_out is None:
             h_out = float(max(Bn[:, 5])) + 1.0
-        else:                               # turun bersama bukit lama, tapi pasti terkubur di bawah medan kini
+        else:                               # goes down with the old hill, but certain to be buried under the present terrain
             need = float(np.max(Bn[:, 2] + Bn[:, 5] - terrain.height(Bn[:, 0], Bn[:, 1]))) / 1.05 + 1.0
             h_out = max(h_out, need)
-        z0 = ob.location.z                  # sebelum era.span: kunci 'drop' meninggalkan location.z di bawah tanah
+        z0 = ob.location.z                  # before era.span: the 'drop' key leaves location.z below ground
         era.span(ob, t_in=t_in if t_in > 0 else None, t_out=t_out, mode_in='pop', mode_out=mode_out,
                  dur_out=max(dur_out, 0.01), height=h_out)
-        if t_in > 0:                        # naik dari bawah tanah (gabungan lintas medan: geser, bukan skala)
+        if t_in > 0:                        # rises from underground (merged across terrain: translate, not scale)
             hr = float(max(Bn[:, 5])) + 0.5
             era._key(ob, 'location', 2, t_in, z0 - hr)
             era._key(ob, 'location', 2, t_in + DUR_IN, z0)
         ob['gen'] = gen
-    print(f'[hijaz] rumah rendah {n_house["low"]}, tinggi {n_house["tall"]}, rawashin {n_raw}, '
-          f'objek {len(buckets)}, {time.time() - t0:.1f} dtk', flush=True)
+    print(f'[hijaz] low houses {n_house["low"]}, tall {n_house["tall"]}, rawashin {n_raw}, '
+          f'objects {len(buckets)}, {time.time() - t0:.1f} s', flush=True)

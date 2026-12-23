@@ -1,48 +1,48 @@
-"""Jamaah detail (tahap 5): solver kotak abu-abu PERSIS, tubuh kapsul diganti figur berpose dari detail/figures.py.
+"""Detailed crowd (stage 5): the grey-box solver is kept EXACTLY, the capsule bodies are replaced by posed figures from detail/figures.py.
 
-Urutan build:
-    1. greybox.crowd.build(scene) apa adanya: awan titik, atribut, waktu lahir/mati, jumlah per bingkai = atlas, tawaf
-       berlawanan jarum jam di luar Hijr, lajur, rintangan, kunci modifier (T dense, T free, W, jari-jari rintangan).
-    2. Node group 'crowd_gn' disalin utuh menjadi 'crowd_gn_inti' (solver), lalu isi 'crowd_gn' diganti pembungkus.
-       Antarmuka 'crowd_gn' tidak diubah (hanya ditambah input di belakang), jadi semua kunci modifier tetap berlaku.
-    3. Atribut titik tambahan (generator acak sendiri, urutan acak greybox tidak tersentuh):
-           fig_v   varian busana (figures.pilih_varian: dari zaman busana titik, kelas kain greybox, mode, jari-jari),
-           fig_m   varian sesudah matahari rendah (payung dilipat; sama dengan fig_v untuk yang tidak berpayung), berlaku
-                   sejak detik fig_t (acak per orang di T_PAYUNG, saat tubuh hanya beberapa piksel),
-           fig_h   tinggi badan (pria N(1,69; 0,075), wanita N(1,57; 0,07) m; BRIEF 8),
-           col_var 0,001-0,999 pemilih warna per figur untuk semua bahan figur (Attribute node tipe Instancer),
-           g_ph    fase langkah / pilihan pose diam, cermin +-1 (sumbu Y, hanya busana yang boleh dicerminkan).
+Build order:
+    1. greybox.crowd.build(scene) as is: point clouds, attributes, birth/death times, count per frame = atlas, tawaf
+       counter-clockwise outside the Hijr, lanes, obstacles, modifier keys (T dense, T free, W, obstacle radii).
+    2. The node group 'crowd_gn' is copied whole to 'crowd_gn_inti' (the solver), then the contents of 'crowd_gn' are replaced
+       by a wrapper. The 'crowd_gn' interface is not changed (inputs are only added at the end), so all modifier keys still apply.
+    3. Extra point attributes (own random generator, the grey-box random order is untouched):
+           fig_v   clothing variant (figures.pilih_varian: from the point's clothing era, grey-box cloth class, mode, radius),
+           fig_m   variant once the sun is low (umbrellas folded; same as fig_v for those without an umbrella), in effect
+                   from second fig_t (random per person within T_PAYUNG, when a body is only a few pixels),
+           fig_h   body height (men N(1.69, 0.075), women N(1.57, 0.07) m; BRIEF 8),
+           col_var 0.001-0.999 per-figure colour selector for all figure materials (Attribute node of type Instancer),
+           g_ph    walk phase / choice of standing pose, mirror +-1 (Y axis, only clothing that may be mirrored).
 
-Pembungkus (per bingkai, tanpa Python):
-    A = inti(titik)                          -> instance kapsul; dari sini diambil posisi (Instances to Points),
-                                                 skala Z (= hs; ukuran tidak lagi berubah saat lahir/mati), yaw greybox
-                                                 dan atribut 'tembus' (pudar muncul/hilang, lihat greybox.crowd: Lensa,
+Wrapper (per frame, no Python):
+    A = core(points)                         -> capsule instances; from these come the position (Instances to Points),
+                                                 Z scale (= hs; size no longer changes at birth/death), grey-box yaw
+                                                 and the 'tembus' attribute (fade in/out, see greybox.crowd: Lensa,
                                                  bahan_pudar),
-    B = inti(titik, input + 'd input')       -> hanya awan tawaf ('Arah tawaf'): posisi DELTA detik ke depan (waktu
-                                                 terlipat, W, dan jari-jari rintangan ikut maju, jadi geseran lingkar
-                                                 termasuk); arah jalan nyata = B - A (dicocokkan lewat pid dengan Sample
-                                                 Nearest pada sumbu pid), jadi figur menghadap arah jalan juga saat
-                                                 lintasan membelok di depan Hijr atau Maqam. Ka'bah selalu di kiri
-                                                 figur tawaf (kecepatan sudut > 0 dari solver).
-    langkah: frekuensi BRIEF 8 f(v) = 1,95 Hz x (1 - 0,33 s), s = clamp((1,2 - v) / 0,9) (0,33 m/s -> langkah 0,25 m);
-             siklus = f/2 per detik. Tawaf: siklus_nom = f(v_padat)/2 x T dense + f(v_bebas)/2 x T free (waktu
-             terlipat solver, jadi fase menyambung), v = om x r nominal. Solver mendorong jari-jari ke
-             r_eff = r + k (B(theta) - r_in), k = maks(0, 1 - (r - r_in)/W), jadi jarak nyata per radian = r_eff:
-             siklus = siklus_nom x (1 + k (B_rata - r_in)/r) + k G(theta) / (2 langkah), G = integral (B - B_rata)
-             (deret Fourier 10 suku dari tabel batas). Turunannya = f/2 x r_eff/r: panjang langkah tetap, kaki tidak
-             meluncur (kecuali jalan pintas rintangan). Lajur: v = |off| x fq.
-             pose = floor(frac(siklus + g_ph) x NW) (+ NW bila v < V_SHORT: set langkah pendek); titik diam (lajur
-             dengan fq = 0, galeri, pelataran berdiri) memakai salah satu dari NI pose diam (g_ph).
-    LOD: jarak setara lensa 35 mm = jarak ke kamera x 'Skala lensa' (35 / lensa, per bingkai) x (1 +- 12 % per orang,
-    supaya pergantian tidak serempak), batas LOD_D: LOD 0 < 32 m, 1 < 80 m, 2 < 260 m, sisanya 3 (tinggi tubuh < 24 px di 4K).
-    Pose per LOD lebih jarang (figures.LANGKAH_LOD); indeks instance = mulai[LOD][varian] + pose / langkah.
-    Instance on Points (Pick Instance dari koleksi figures.LIB_NAME), rotasi yaw + condong kecil bergoyang pelan untuk yang
-    berdiri, skala = (f_scz / hs) x fig_h / 1,70 (x sqrt(ws) mendatar, y x cermin); goyang naik-turun kapsul greybox dibuang.
-    Atribut instance 'id' = pid: ID tetap untuk motion blur (instance lahir/mati tidak menggeser pasangan bingkai). Pose, LOD,
-    dan varian dihitung pada bingkai bulat (input '... c', kunci_tengah) supaya objek instance sama di seluruh rana.
-    Pudar: 'tembus' ikut dari titik inti ke instance figur (Instances to Points -> Instance on Points meneruskan atribut);
-    semua bahan pustaka figur diberi greybox.crowd.bahan_pudar (Transparent BSDF dengan faktor atribut instancer
-    'tembus'; tanpa atribut = buram), jadi figur dan bayangannya pudar masuk/keluar dengan ukuran penuh.
+    B = core(points, input + 'd input')      -> tawaf cloud only ('Arah tawaf'): position DELTA seconds ahead (warped
+                                                 time, W and the obstacle radii advance too, so the ring shifts are
+                                                 included); true walking direction = B - A (matched by pid with Sample
+                                                 Nearest on the pid axis), so a figure faces its walking direction also where
+                                                 the path bends in front of the Hijr or the Maqam. The Ka'bah is always on
+                                                 the left of a tawaf figure (angular speed > 0 from the solver).
+    steps: frequency BRIEF 8 f(v) = 1.95 Hz x (1 - 0.33 s), s = clamp((1.2 - v) / 0.9) (0.33 m/s -> step 0.25 m);
+             cycles = f/2 per second. Tawaf: cycles_nom = f(v_dense)/2 x T dense + f(v_free)/2 x T free (the solver's
+             warped time, so the phase is continuous), v = om x nominal r. The solver pushes the radius to
+             r_eff = r + k (B(theta) - r_in), k = max(0, 1 - (r - r_in)/W), so the true distance per radian = r_eff:
+             cycles = cycles_nom x (1 + k (B_mean - r_in)/r) + k G(theta) / (2 steps), G = integral (B - B_mean)
+             (10-term Fourier series from the boundary table). Its derivative = f/2 x r_eff/r: step length stays fixed, feet
+             do not slide (except on obstacle detours). Lanes: v = |off| x fq.
+             pose = floor(frac(cycles + g_ph) x NW) (+ NW when v < V_SHORT: short-step set); standing points (lanes
+             with fq = 0, galleries, standing on the open ground) use one of NI standing poses (g_ph).
+    LOD: 35 mm-lens equivalent distance = distance to camera x 'Skala lensa' (35 / lens, per frame) x (1 +- 12 % per person,
+    so that they do not switch all at once), LOD_D limits: LOD 0 < 32 m, 1 < 80 m, 2 < 260 m, the rest 3 (body height < 24 px at 4K).
+    Poses are sparser per LOD (figures.LANGKAH_LOD); instance index = start[LOD][variant] + pose / step.
+    Instance on Points (Pick Instance from the figures.LIB_NAME collection), yaw rotation + a small slowly swaying lean for those
+    standing, scale = (f_scz / hs) x fig_h / 1.70 (x sqrt(ws) horizontally, y x mirror); the grey-box capsule bobbing is removed.
+    Instance attribute 'id' = pid: stable ID for motion blur (instance birth/death does not shift the pairing between frames). Pose, LOD
+    and variant are computed on whole frames (inputs '... c', kunci_tengah) so that the instanced object is the same over the shutter.
+    Fading: 'tembus' is carried from the core points to the figure instances (Instances to Points -> Instance on Points passes
+    attributes on); all figure library materials get greybox.crowd.bahan_pudar (Transparent BSDF with the instancer attribute
+    'tembus' as factor; no attribute = opaque), so figures and their shadows fade in/out at full size.
 """
 import math, os, time
 import numpy as np
@@ -52,14 +52,14 @@ from greybox import crowd as GB
 from detail import figures as FG
 
 NAME = GB.NAME
-SEED = GB.SEED + 7                     # generator varian/tinggi/warna (terpisah dari urutan acak solver)
-LOD_D = (32.0, 80.0, 260.0)             # batas LOD 0|1|2|3 (m, setara lensa 35 mm)
-T_PAYUNG = (69.0, 73.5)                # payung dilipat, acak per orang (matahari 13 -> 5 derajat; tubuh < 4 px)
-DELTA = 0.08                           # langkah waktu untuk arah jalan tawaf (detik)
-V_SHORT = 0.80                         # di bawah laju ini dipakai set langkah pendek (langkah <= 0,48 m)
+SEED = GB.SEED + 7                     # variant/height/colour generator (separate from the solver's random order)
+LOD_D = (32.0, 80.0, 260.0)             # LOD limits 0|1|2|3 (m, 35 mm-lens equivalent)
+T_PAYUNG = (69.0, 73.5)                # umbrellas folded, random per person (sun 13 -> 5 degrees; body < 4 px)
+DELTA = 0.08                           # time step for the tawaf walking direction (s)
+V_SHORT = 0.80                         # below this speed the short-step set is used (step <= 0.48 m)
 CACHE = os.path.join(osm.ROOT, 'cache', 'bake', 'crowd')
-MAJU = ('T dense', 'T free', 'W', 'Radius 1', 'Radius 2')      # input solver yang berubah menurut waktu: 'd x' = x(t + DELTA) - x(t)
-TENGAH = ('T dense', 'T free', 'W')     # input solver yang dibaca pose pada tengah rana: 'x c' = x(bingkai bulat)
+MAJU = ('T dense', 'T free', 'W', 'Radius 1', 'Radius 2')      # solver inputs that vary with time: 'd x' = x(t + DELTA) - x(t)
+TENGAH = ('T dense', 'T free', 'W')     # solver inputs the pose reads at mid-shutter: 'x c' = x(whole frame)
 EXTRA = [('Figures', 'NodeSocketCollection', None), ('Arah tawaf', 'NodeSocketBool', False),
          ('Skala lensa', 'NodeSocketFloat', 1.0), ('Kamera c', 'NodeSocketVector', None)] + [(k + ' c', 'NodeSocketFloat', 0.0) for k in TENGAH] + [('d ' + k, 'NodeSocketFloat', 0.0) for k in MAJU]
 
@@ -78,10 +78,10 @@ def _set(me, name, v):
 
 
 def point_attrs(ob, rng):
-    """fig_v, fig_m, fig_t, fig_h, col_var, g_ph, cermin untuk satu awan titik greybox."""
+    """fig_v, fig_m, fig_t, fig_h, col_var, g_ph, cermin (mirror) for one grey-box point cloud."""
     me = ob.data; n = len(me.vertices)
     v = FG.pilih_varian(_get(me, 'cloth'), _get(me, 'zaman'), _get(me, 'mode'), _get(me, 'r'), rng)
-    # dtk 0-10 tidak ada satu orang yang menonjol di depan Ka'bah (aturan isi 13): orang tawaf pembuka tanpa tongkat
+    # s 0-10: no single person stands out in front of the Ka'bah (content rule 13): opening tawaf walkers carry no stick
     buka = (_get(me, 'mode') < 0.5) & (_get(me, 'tb') < 12.0)
     for a, b in (('aba_tongkat', 'aba_wol'), ('ihram_tongkat', 'ihram_idtiba')): v[buka & (v == FG.NAMA.index(a))] = FG.NAMA.index(b)
     _set(me, 'fig_v', v); _set(me, 'fig_m', FG.MALAM[v]); _set(me, 'fig_t', rng.uniform(*T_PAYUNG, n)); _set(me, 'fig_h', FG.tinggi(v, rng))
@@ -91,7 +91,7 @@ def point_attrs(ob, rng):
 
 
 def _piecewise(g, t, tab):
-    """Fungsi linear sepotong-sepotong tab [(t, v), ...] dari node matematika (sama dengan np.interp, ujung datar)."""
+    """Piecewise linear function tab [(t, v), ...] built from math nodes (same as np.interp, flat ends)."""
     out = float(tab[0][1])
     for (t0, v0), (t1, v1) in zip(tab[:-1], tab[1:]):
         if v1 == v0 or t1 <= t0:
@@ -102,7 +102,7 @@ def _piecewise(g, t, tab):
 
 
 def _fourier_G(B, nh=10):
-    """Koefisien deret G(theta) = integral (B - B_rata) dtheta: [(n, a_n, b_n)] dengan G = sum a_n sin + b_n cos."""
+    """Series coefficients of G(theta) = integral (B - B_mean) dtheta: [(n, a_n, b_n)] with G = sum a_n sin + b_n cos."""
     B = np.asarray(B[:GB.NLOOK], float); th = np.arange(len(B)) * 2 * math.pi / len(B); d = B - B.mean()
     out = []
     for n in range(1, nh + 1):
@@ -112,7 +112,7 @@ def _fourier_G(B, nh=10):
 
 
 def wrap(ng, core, B):
-    """Ganti isi node group ng dengan pembungkus figur di sekitar salinan solver core (lihat docstring modul)."""
+    """Replace the contents of node group ng with the figure wrapper around the solver copy core (see the module docstring)."""
     for n in list(ng.nodes):
         ng.nodes.remove(n)
     it = ng.interface
@@ -142,13 +142,13 @@ def wrap(ng, core, B):
         g.put(st.inputs['Geometry'], geo); g.put(st.inputs['Value'], val)
         return st.outputs[0]
 
-    # --- lintasan A: posisi, skala, yaw solver
+    # --- path A: solver position, scale, yaw
     A = inti(False)
     A = store(A, 'f_scz', g.sep(g.node('GeometryNodeInputInstanceScale').outputs[0])[2])
     eul = g.node('FunctionNodeRotationToEuler'); g.put(eul.inputs[0], g.node('GeometryNodeInputInstanceRotation').outputs[0])
     A = store(A, 'f_yaw', g.sep(eul.outputs[0])[2])
     pa = g.node('GeometryNodeInstancesToPoints'); g.put(pa.inputs['Instances'], A)
-    # --- lintasan B (hanya tawaf): posisi sedikit ke depan, dicocokkan lewat pid
+    # --- path B (tawaf only): position slightly ahead, matched by pid
     sw = g.node('GeometryNodeSwitch', input_type='GEOMETRY')
     g.put(sw.inputs['Switch'], IN['Arah tawaf']); g.put(sw.inputs['True'], inti(True))
     pb = g.node('GeometryNodeInstancesToPoints'); g.put(pb.inputs['Instances'], sw.outputs[0])
@@ -168,15 +168,15 @@ def wrap(ng, core, B):
     f_yaw = g.attr('f_yaw')
     yaw_t = g.m('MULTIPLY_ADD', g.attr('yaw'), 0.3, g.m('ARCTAN2', dy, dx))
     yaw = g.m('MULTIPLY_ADD', ok, g.m('SUBTRACT', yaw_t, f_yaw), f_yaw)
-    # --- waktu, goyang kapsul dibuang
+    # --- time, capsule bobbing removed
     fr = g.node('GeometryNodeInputSceneTime').outputs['Frame']; t = g.m('DIVIDE', g.m('SUBTRACT', fr, 1.0), float(GB.FPS))
-    tc = g.m('DIVIDE', g.m('SUBTRACT', g.m('FLOOR', g.m('ADD', fr, 0.5)), 1.0), float(GB.FPS))      # tengah rana: pose, LOD, varian tetap selama rana
+    tc = g.m('DIVIDE', g.m('SUBTRACT', g.m('FLOOR', g.m('ADD', fr, 0.5)), 1.0), float(GB.FPS))      # mid-shutter: pose, LOD, variant stay fixed over the shutter
     hs, bob = g.attr('hs'), g.attr('bob')
     zb = g.m('MULTIPLY', bob, g.m('ABSOLUTE', g.m('SINE', g.m('MULTIPLY_ADD', t, 11.94, g.m('MULTIPLY', hs, 137.0)))))
     sp = g.node('GeometryNodeSetPosition'); g.put(sp.inputs['Geometry'], pa.outputs[0])
     g.put(sp.inputs['Offset'], g.xyz(0.0, 0.0, g.m('MULTIPLY', zb, -1.0)))
-    # --- langkah dan pose
-    def freq(v):                       # langkah per detik (BRIEF 8)
+    # --- steps and pose
+    def freq(v):                       # steps per second (BRIEF 8)
         s = g.c01(g.m('DIVIDE', g.m('SUBTRACT', 1.2, v), 0.9))
         return g.m('MULTIPLY', g.m('MULTIPLY_ADD', s, -0.33, 1.0), 1.95)
     r = g.attr('r'); om_d, om_f = g.attr('om_d'), g.attr('om_f')
@@ -203,28 +203,28 @@ def wrap(ng, core, B):
     pw = g.m('MULTIPLY_ADD', g.m('LESS_THAN', vel, V_SHORT), float(FG.NW),
              g.m('MINIMUM', g.m('FLOOR', g.m('MULTIPLY', g.m('FRACT', g.m('ADD', cyc, gph)), float(FG.NW))), FG.NW - 1.0))
     pi = g.m('ADD', g.m('MINIMUM', g.m('FLOOR', g.m('MULTIPLY', gph, float(FG.NI))), FG.NI - 1.0), 2.0 * FG.NW)
-    # --- LOD menurut jarak setara lensa 35 mm, batas digeser acak per orang
+    # --- LOD by 35 mm-lens equivalent distance, limits shifted randomly per person
     jt = g.m('MULTIPLY_ADD', g.m('FRACT', g.m('MULTIPLY', gph, 53.7)), 0.24, 0.88)
     de = g.m('MULTIPLY', g.m('MULTIPLY', g.v('DISTANCE', pos, IN['Kamera c']), IN['Skala lensa']), jt)
     gt = [g.m('GREATER_THAN', de, d) for d in LOD_D]; lod = g.m('ADD', g.m('ADD', gt[0], gt[1]), gt[2])
     fv, fm = g.attr('fig_v'), g.attr('fig_m')
     var = g.m('MULTIPLY_ADD', g.m('GREATER_THAN', tc, g.attr('fig_t')), g.m('SUBTRACT', fm, fv), fv)
 
-    def tabel(nilai, kunci):           # nilai[kunci] lewat Index Switch
+    def tabel(nilai, kunci):           # nilai[kunci] (value[key]) via Index Switch
         n = g.node('GeometryNodeIndexSwitch', data_type='FLOAT')
         while len(n.index_switch_items) < len(nilai): n.index_switch_items.new()
         g.put(n.inputs['Index'], kunci)
         for i, x in enumerate(nilai): n.inputs[i + 1].default_value = float(x)
         return n.outputs[0]
-    ada0 = tabel(FG.LOD0, var); lod = g.m('MAXIMUM', lod, g.m('SUBTRACT', 1.0, ada0))          # varian tanpa LOD0 mulai dari LOD1
+    ada0 = tabel(FG.LOD0, var); lod = g.m('MAXIMUM', lod, g.m('SUBTRACT', 1.0, ada0))          # variants without LOD0 start at LOD1
     awal = FG.mulai_indeks(); mul = tabel(awal[1], var)
-    for l in (0, 2, 3):                # pilih baris LOD
+    for l in (0, 2, 3):                # pick the LOD row
         eq = g.m('COMPARE', lod, float(l), 0.25); mul = g.m('MULTIPLY_ADD', eq, g.m('SUBTRACT', tabel(awal[l], var), mul), mul)
     lk = tabel(FG.LANGKAH_LOD, lod); n_jalan = g.m('DIVIDE', 2.0 * FG.NW, lk)
     ps = g.m('MULTIPLY_ADD', walk, g.m('SUBTRACT', g.m('FLOOR', g.m('DIVIDE', g.m('ADD', pw, 0.01), lk)), g.m('ADD', n_jalan, g.m('SUBTRACT', pi, 2.0 * FG.NW))),
              g.m('ADD', n_jalan, g.m('SUBTRACT', pi, 2.0 * FG.NW)))
     idx = g.m('ROUND', g.m('ADD', mul, ps))
-    # --- rotasi (yang berdiri bergoyang pelan +-1 derajat), skala, instance
+    # --- rotation (those standing sway slowly by +-1 degree), scale, instance
     diam = g.m('SUBTRACT', 1.0, walk); ay = lambda w_, k: g.m('MULTIPLY', g.m('MULTIPLY', g.m('SINE', g.m('MULTIPLY_ADD', t, w_, g.m('MULTIPLY', gph, k))), 0.016), diam)
     rot = g.node('FunctionNodeEulerToRotation'); g.put(rot.inputs[0], g.xyz(ay(1.3, 91.0), ay(0.9, 57.0), yaw))
     s = g.m('MULTIPLY', g.m('DIVIDE', g.attr('f_scz'), g.m('MAXIMUM', hs, 1e-3)), g.m('DIVIDE', g.attr('fig_h'), FG.H_MODEL))
@@ -243,16 +243,16 @@ def wrap(ng, core, B):
 
 
 def _kurva(ob, mod, nama):
-    """{nama input: kurva animasinya atau None}."""
+    """{input name: its animation curve or None}."""
     ids = {i.name: i.identifier for i in mod.node_group.interface.items_tree if getattr(i, 'in_out', '') == 'INPUT'}
     ad = ob.animation_data; F = era._fcurves(ad.action) if ad and ad.action else []
     return {k: next((fc for fc in F if 'properties.inputs' in fc.data_path and ids[k] in fc.data_path.replace(']', '.').replace('"', '.').split('.')), None) for k in nama}
 
 
 def kunci_tengah(ob, mod, kam):
-    """Input '... c': nilai pada bingkai bulat, tetap di seluruh rana (kunci CONSTANT di f - 0,5). Tanpa ini pose atau LOD
-    berganti di dalam rana, objek instance tidak ditemukan lagi oleh Cycles, dan dengan Persistent Data geraknya
-    tertinggal dari bingkai lama (orang tembus pandang dan tercoreng). kam: posisi kamera dan 35 / lensa per bingkai (NF + 1, 4)."""
+    """Inputs '... c': value at the whole frame, held over the whole shutter (CONSTANT key at f - 0.5). Without this the pose or LOD
+    changes inside the shutter, Cycles no longer finds the instanced object, and with Persistent Data its motion
+    is left over from an old frame (people see-through and smeared). kam: camera position and 35 / lens per frame (NF + 1, 4)."""
     f = np.arange(1, GB.NF + 2); sumber = _kurva(ob, mod, TENGAH); isi = {}
     for k in TENGAH:
         v = GB._inp(mod, k).value; isi[k + ' c'] = [np.array([sumber[k].evaluate(x) for x in f]) if sumber[k] else np.full(len(f), v)]
@@ -268,7 +268,7 @@ def kunci_tengah(ob, mod, kam):
 
 
 def kunci_maju(ob, mod):
-    """Kunci input 'd x' awan tawaf dari kurva input x: x(t + DELTA) - x(t), dicuplik tiap 3 bingkai."""
+    """Key the 'd x' inputs of the tawaf cloud from the curve of input x: x(t + DELTA) - x(t), sampled every 3 frames."""
     fcs = _kurva(ob, mod, MAJU)
     for k, fc in fcs.items():
         if fc is None:
@@ -276,7 +276,7 @@ def kunci_maju(ob, mod):
         sk = GB._inp(mod, 'd ' + k); dl = DELTA * GB.FPS; v = [(f, fc.evaluate(f + dl) - fc.evaluate(f)) for f in range(1, GB.NF + 1, 3)]
         for i, (f, x) in enumerate(v):
             if i in (0, len(v) - 1) or abs(x - v[i - 1][1]) > 1e-6 or abs(x - v[i + 1][1]) > 1e-6: GB._key(sk, f, x)
-    print('[crowd] kunci arah: ' + ', '.join(f'{k} {"ada" if fc else "tetap"}' for k, fc in fcs.items()), flush=True)
+    print('[crowd] heading keys: ' + ', '.join(f'{k} {"present" if fc else "constant"}' for k, fc in fcs.items()), flush=True)
 
 
 def build(scene):
@@ -305,5 +305,5 @@ def build(scene):
         GB._inp(mod, 'Arah tawaf').value = (ob.name == 'crowd_tawaf')
         if ob.name == 'crowd_tawaf': kunci_maju(ob, mod)
         GB._set_interp(ob); kunci_tengah(ob, mod, kam)
-    print(f'[crowd] figur detail: varian ' + ', '.join(f'{FG.NAMA[i]} {tot[i]}' for i in range(FG.NV)) +
-          f'; pembungkus {time.time() - t1:.1f} dtk, total {time.time() - t0:.1f} dtk', flush=True)
+    print(f'[crowd] detail figures: variants ' + ', '.join(f'{FG.NAMA[i]} {tot[i]}' for i in range(FG.NV)) +
+          f'; wrapper {time.time() - t1:.1f} s, total {time.time() - t0:.1f} s', flush=True)

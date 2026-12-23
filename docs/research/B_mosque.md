@@ -1,10 +1,10 @@
 # B — The mosque around the Ka'bah: boundaries, porticoes, minarets, gates, Saudi expansions, Abraj Al Bait
 
-Research for the Blender reconstruction (c. 630 CE → today). Scope: the enclosure/mosque only. The Ka'bah, Maqam, Zamzam and Hijr are covered by other agents.
+Research for the Blender reconstruction (c. 630 CE → today). Scope: the enclosure/mosque only. The Ka'bah, Maqam, Zamzam and Hijr are covered in [A_kaaba.md](A_kaaba.md).
 
 **Certainty grades:** **A** = official, measured, or consistent across independent sources · **B** = documented but approximate or conflicting (range given) · **C** = no good source; a reasoned estimate (method stated).
 
-**Access limits for this research (please read):** WebFetch and direct HTTP were **blocked** for saudipedia.com, arabnews.com, archnet.org, wikipedia.org, gutenberg.org and archive.org: the session's network allowlist rejected them. So every fact below comes from **search-engine extracts** of the cited pages, not from reading the full pages. The shared web-search budget (200 calls) then ran out before I could check these items: Ottoman courtyard dimensions, the Ottoman gate count and minaret heights, Mas'a floor heights, Burckhardt/Ali Bey measurements, and night-lighting specifications. Those are marked *not found*, or given grade C. URLs are the pages the extracts came from; open them to confirm before final modelling.
+**Access limits for this research (please read):** saudipedia.com, arabnews.com, archnet.org, wikipedia.org, gutenberg.org and archive.org **could not be opened** during this research. So every fact below comes from **search-engine extracts** of the cited pages, not from reading the full pages. The web search quota then ran out before these items could be checked: Ottoman courtyard dimensions, the Ottoman gate count and minaret heights, Mas'a floor heights, Burckhardt/Ali Bey measurements, and night-lighting specifications. Those are marked *not found*, or given grade C. URLs are the pages the extracts came from; open them to confirm before final modelling.
 
 ---
 
@@ -103,7 +103,7 @@ Research for the Blender reconstruction (c. 630 CE → today). Scope: the enclos
   - At a 0.75 m pace this gives **≈190 × 150 m** overall (grade **C** conversion), consistent with the Abbasid ≈196 × 142 m.
   - The open-court dimensions (excluding porticoes) were *not found*.
 - **Minarets:** **7** by the 19th century (Burton 1853, "seven minarets of various epochs and styles"; 1911 Britannica https://en.wikisource.org/wiki/1911_Encyclop%C3%A6dia_Britannica/Mecca). Grade **A**.
-  - Positions: an Arabic study notes the names follow adjacent gates and madrasas, e.g. the Qaitbay and Suleiman madrasas (https://search.emarefa.net/en/detail/BIM-1491942). The usual list is Bab al-Umrah, Bab al-Salam, Bab Ali, Bab al-Wada', Qaitbay madrasa, Bab al-Ziyada (north), Suleiman madrasa (NW). That list is from general knowledge and **not verified this session** (grade **C**).
+  - Positions: an Arabic study notes the names follow adjacent gates and madrasas, e.g. the Qaitbay and Suleiman madrasas (https://search.emarefa.net/en/detail/BIM-1491942). The usual list is Bab al-Umrah, Bab al-Salam, Bab Ali, Bab al-Wada', Qaitbay madrasa, Bab al-Ziyada (north), Suleiman madrasa (NW). That list is from general knowledge and **not verified** (grade **C**).
   - **Heights: not found.** Estimate ≈35–45 m (grade **C**: minarets appear roughly 3–4× the arcade height in 1880s photos; check against the Sadiq Bey panoramas).
 - **Gates:** *not verified.* Nasir-i Khusraw (1050) listed 18 gates (secondary summary). Nineteen gates are commonly cited for the Ottoman/19th-century mosque (grade **C**).
 - **Roof finish:** whitewashed lime-plaster domes (Burton). Grade **A/B**. Arcade soffits: "square coffers decorated with plaster moulding" (Archnet extract). Grade **B**.
@@ -138,7 +138,7 @@ Research for the Blender reconstruction (c. 630 CE → today). Scope: the enclos
 - **Minarets:** **7 × 89 m**, near the Safa, King Abdulaziz, Umrah and al-Salam gates (Saudipedia). Conflicts: Zawya says 4 added (https://www.zawya.com/en/business/the-largest-expansion-of-grand-mosque-in-makkah-1617176); Arab News says 2 added to the existing 7. Grade **B**. The 89 m height is widely repeated (Wikipedia list of tallest minarets). Grade **B+**.
 - **Gates:** total raised to **64** (Saudipedia). Bab al-Malik Abdulaziz, Bab al-Umrah, Bab al-Salam and Bab al-Safa are named main gates. Grade **B**.
 - **Materials:** floor in artificial stone and marble (Zawya). The **grey-stone facade was not confirmed** by any source found. Grade **C**: use the grey stone seen in photos.
-- **1967 removal of the Maqam building and the 1979 gold door:** not researched here; the Ka'bah agent covers them.
+- **1967 removal of the Maqam building and the 1979 gold door:** not researched here; see [A_kaaba.md](A_kaaba.md).
 
 ## 11. Second Saudi expansion — King Fahd
 
@@ -221,7 +221,7 @@ Research for the Blender reconstruction (c. 630 CE → today). Scope: the enclos
 
 ## Open items / next steps
 
-1. Re-fetch Saudipedia (First/Second/Third Expansion; Safa and Marwa; minarets), Archnet 3792 and Arab News 1711561/2330161 once those hosts are allowed. Confirm the 7 × 89 m minarets, the 160,168 m² area and the Fahd-era floor heights.
+1. Re-fetch Saudipedia (First/Second/Third Expansion; Safa and Marwa; minarets), Archnet 3792 and Arab News 1711561/2330161 from a connection that can open them. Confirm the 7 × 89 m minarets, the 160,168 m² area and the Fahd-era floor heights.
 2. Burton Appendix II, Burckhardt and Ali Bey: Ottoman courtyard size in feet, gate list (19?), minaret list and heights.
 3. Al-Azraqi (Wüstenfeld ed.): the Abbasid dimensions in cubits (the 404 × 304 check), column and gate counts.
 4. Sadiq Bey 1880 panorama (Khalili) and the Snouck/Abd al-Ghaffar plates: photogrammetric estimate of Ottoman minaret and arcade heights.

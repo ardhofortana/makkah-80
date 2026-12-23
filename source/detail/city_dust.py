@@ -1,22 +1,22 @@
-"""Debu pembongkaran dan pembangunan sesudah dtk 12, serasi dengan runtuhan physika dtk 8-11.
+"""Demolition and construction dust after 12 s, consistent with the physika collapse at 8-11 s.
 
-Rumah yang dibongkar sesudah dtk 12 tidak disimulasikan (hanya turun ke tanah), jadi debunya dibuat dengan mencap ulang
-rekaman debu physika yang sudah ada (cache/bake/physika_fx/final-*/dust, 23 runtuhan rumah) ke titik-titik yang benar-benar
-dibongkar atau dibangun di adegan:
+Houses demolished after 12 s are not simulated (they only go down into the ground), so their dust is made by re-stamping
+the existing physika dust records (cache/bake/physika_fx/final-*/dust, 23 house collapses) onto the points that are actually
+demolished or built in the scene:
 
-  1. KEJADIAN dibaca dari adegan yang sudah dirakit, bukan disusun tangan (`kumpulkan`): setiap objek modul early, hijaz,
-     arcades, saudi, dan bukit lama yang turun/menyusut sesudah dtk 12 dipecah per petak ±12-20 m menurut luas atapnya;
-     begitu juga bangunan yang naik (termasuk gelombang `tunda` di saudi), dengan debu jauh lebih tipis;
-  2. CAP: setiap kejadian memakai satu rekaman (acak tapi tetap), diputar kelipatan 90 derajat, diskala menurut tinggi
-     bangunan, umur rekaman = umur kejadian x P['laju'], habis dalam 1,5-2 dtk film;
-  3. semua cap dijumlahkan ke satu volume dunia per frame (voxel 2 m dekat, 3 m saat kamera jauh), dibatasi lembut, lalu
-     dikali masker: tidak ada debu di atas Ka'bah, Hijr, Maqam, dan mataf; halaman dalam hampir bersih; garis pandang
-     kamera ke Ka'bah dan ruang di depan lensa ikut dibersihkan.
+  1. EVENTS are read from the assembled scene, not composed by hand (`kumpulkan` [collect]): every object of the early, hijaz,
+     arcades, saudi modules and the old hills that goes down/shrinks after 12 s is split into ±12-20 m tiles by its roof area;
+     likewise buildings that rise (including the `tunda` [delay] waves in saudi), with much thinner dust;
+  2. STAMP: each event uses one record (random but fixed), rotated by a multiple of 90 degrees, scaled by building
+     height, record age = event age x P['laju'] [speed], gone within 1.5-2 film s;
+  3. all stamps are summed into one world volume per frame (voxel 2 m near, 3 m when the camera is far), softly limited, then
+     multiplied by a mask: no dust over Ka'bah, Hijr, Maqam, and the mataf; the inner courtyard almost clean; the camera's
+     line of sight to the Ka'bah and the space in front of the lens are cleared too.
 
-Hasil: cache/bake/debu_kota/<hash>/debu_<frame>.vdb. Hash = parameter + kejadian + kamera; folder yang kejadiannya sama
-dalam toleransi kecil dipakai juga (pembulatan antarmesin). Kunci lingkungan sama dengan physika_fx: PHYSIKA_FX_BAKE=0
-melarang bake, PHYSIKA_FX_STRICT=1 membuat bake yang hilang menghentikan perakitan. DEBU_KOTA=0 melewati modul ini.
-Berkas ini juga dijalankan sebagai proses pekerja:
+Result: cache/bake/debu_kota/<hash>/debu_<frame>.vdb. Hash = parameters + events + camera; a folder whose events match
+within a small tolerance is also used (rounding differences between machines). Environment keys as in physika_fx: PHYSIKA_FX_BAKE=0
+forbids baking, PHYSIKA_FX_STRICT=1 makes a missing bake stop the assembly. DEBU_KOTA=0 skips this module.
+This file also runs as a worker process:
   blender -b --factory-startup --python city_dust.py -- pangkalan|frame TUGAS.json I N
 """
 import glob, hashlib, json, math, os, subprocess, sys, time
@@ -31,26 +31,26 @@ from detail.physika_dust import sebar, smooth, ubah_kisi
 NAME = 'debu_kota'
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 FPS = 24
-SUMBER = 'final-cafd5e0b5d68b925'              # rekaman debu physika yang dicap ulang
+SUMBER = 'final-cafd5e0b5d68b925'              # the collapse bake used in the film; its dust records are re-stamped here
 P = dict(
     versi=1, seed=812,
     t_awal=18.0, t_akhir=74.0,
-    ganti=58.7,                                # dtk: sebelum ini volume dekat, sesudahnya volume jauh
-    h=(2.0, 3.0), petak=(12.0, 18.0),          # voxel dan petak kejadian (m), dekat dan jauh
-    laju=2.0, k0=10,                           # frame rekaman = k0 + laju * umur (frame)
-    umur=(1.6, 2.1),                           # masa hidup debu satu kejadian (dtk)
-    kelas=((1.0, 1.3), (1.4, 1.9), (1.8, 2.6), (1.9, 1.2)),   # (skala mendatar, tegak): bangunan < 6,5 m, < 12 m, lebih; bukit
-    sig_h=(1.3, 2.3), sig_z=(0.8, 1.3),        # sebaran tambahan (m): a + b * umur
-    angin=(1.6, 0.9, 0.55),                    # m/dtk
-    tau=dict(bongkar=(2.1, 0.62), bangun=(0.36, 0.18), bukit=(0.36, 0.36)),   # ketebalan optis di atas luas atap yang hilang/naik: dekat, jauh
-    ext_max=(0.100, 0.040),                    # /m, batas lembut
-    potong=0.0008,                             # /m: di bawah ini ruang kosong
-    bersih=(33.0, 52.0),                       # m dari Ka'bah: 0 di dalam, penuh di luar
-    halaman=(0.10, 9.0, 27.0),                 # sisa debu di dalam halaman, lebar peralihan (m), sejak dtk
-    pandang=(13.0, 11.0, 0.12),                # garis kamera-Ka'bah: jari-jari di Ka'bah, peralihan, sisa debu
-    lensa=(25.0, 70.0),                        # m dari kamera: 0 di dalam, penuh di luar
-    serambi=0.45,                              # pengali serambi masjid (dtk 22-35): dekat halaman yang dipakai salat
-    menara=(1000.0, 12.0),                     # kota modern: hanya bangunan di dalam radius ini dan setinggi ini yang berdebu
+    ganti=58.7,                                # s: near volume before this, far volume after it
+    h=(2.0, 3.0), petak=(12.0, 18.0),          # voxel and event tile (m), near and far
+    laju=2.0, k0=10,                           # record frame = k0 + laju * age (frames)
+    umur=(1.6, 2.1),                           # lifetime of one event's dust (s)
+    kelas=((1.0, 1.3), (1.4, 1.9), (1.8, 2.6), (1.9, 1.2)),   # (horizontal, vertical scale): buildings < 6.5 m, < 12 m, taller; hills
+    sig_h=(1.3, 2.3), sig_z=(0.8, 1.3),        # extra spread (m): a + b * age
+    angin=(1.6, 0.9, 0.55),                    # m/s
+    tau=dict(bongkar=(2.1, 0.62), bangun=(0.36, 0.18), bukit=(0.36, 0.36)),   # optical thickness over the roof area removed/raised: near, far
+    ext_max=(0.100, 0.040),                    # /m, soft limit
+    potong=0.0008,                             # /m: below this is empty space
+    bersih=(33.0, 52.0),                       # m from the Ka'bah: 0 inside, full outside
+    halaman=(0.10, 9.0, 27.0),                 # dust left inside the courtyard, transition width (m), since s
+    pandang=(13.0, 11.0, 0.12),                # camera-Ka'bah line: radius at the Ka'bah, transition, dust left
+    lensa=(25.0, 70.0),                        # m from the camera: 0 inside, full outside
+    serambi=0.45,                              # mosque portico multiplier (22-35 s): close to the courtyard used for prayer
+    menara=(1000.0, 12.0),                     # modern city: only buildings within this radius and at least this tall get dust
 )
 
 
@@ -66,10 +66,10 @@ def log(s):
     print('[debu_kota] ' + s, flush=True)
 
 
-# ================================================================================================= kejadian (di Blender)
+# ================================================================================================= events (in Blender)
 
 def _kunci(ob):
-    """{(jalur, indeks): [(dtk, nilai), ...]} kunci animasi objek."""
+    """{(path, index): [(s, value), ...]} animation keys of the object."""
     from lib import era
     out = {}; ad = ob.animation_data
     for fc in (era._fcurves(ad.action) if ad and ad.action else []):
@@ -78,7 +78,7 @@ def _kunci(ob):
 
 
 def _keluar(ob, Q):
-    """(dtk mulai, lama, jarak turun) bila objek turun atau menyusut di akhir masanya; None bila hanya hilang."""
+    """(start s, duration, drop distance) if the object goes down or shrinks at the end of its life; None if it only disappears."""
     t1 = float(ob.get('t_out', 999.0))
     if not 0 < t1 < 900:
         return None
@@ -90,7 +90,7 @@ def _keluar(ob, Q):
 
 
 def _masuk(ob, Q):
-    """(dtk mulai, lama) bila objek naik atau tumbuh; None bila hanya muncul."""
+    """(start s, duration) if the object rises or grows; None if it only appears."""
     t0 = float(ob.get('t_in', -1.0))
     if t0 <= 0:
         return None
@@ -102,19 +102,19 @@ def _masuk(ob, Q):
 
 
 def _istirahat(ob, Q):
-    """Matriks dunia objek pada posisi berdiri (lokasi dan skala Z terbesar dari kuncinya)."""
+    """World matrix of the object in its standing position (location and Z scale the largest of its keys)."""
     M = np.array(ob.matrix_basis, float)
     z = [v for _, v in Q.get(('location', 2), [])]
     if z:
         M[2, 3] = max(z)
     s = [v for _, v in Q.get(('scale', 2), [])]
-    if s:                                       # skala Z kini bisa 0,001 (objek belum tumbuh)
+    if s:                                       # the current Z scale may be 0.001 (object not yet grown)
         M[:3, 2] = np.array(ob.rotation_euler.to_matrix() if ob.rotation_mode != 'QUATERNION' else ob.rotation_quaternion.to_matrix())[:, 2]
     return M
 
 
 def _muka(ob, Q):
-    """(titik tengah, luas mendatar, normal z, tunda) semua muka mesh objek dalam koordinat dunia."""
+    """(centre, horizontal area, normal z, delay) of all mesh faces of the object in world coordinates."""
     me = ob.data; n = len(me.polygons)
     if not n:
         return None
@@ -132,8 +132,8 @@ def _muka(ob, Q):
 
 
 def _petak(c, a, nz, td, s, terrain):
-    """Petak bersisi s yang ditempati bangunan: [(x, y, tanah, tinggi, luas atap, tunda)]. Muka yang lebar disebar rata
-    ke petak yang diliputnya lewat titik tengah saja; luas satu petak paling banyak s^2."""
+    """Tiles of side s occupied by the building: [(x, y, ground, height, roof area, delay)]. Wide faces are spread evenly
+    over the tiles they cover via their centre only; the area of one tile is at most s^2."""
     atap = nz > 0.6
     if not atap.any():
         return []
@@ -153,7 +153,7 @@ def _petak(c, a, nz, td, s, terrain):
 
 
 def kumpulkan(scene):
-    """Semua kejadian debu dari adegan: [jenis, dtk, x, y, z tanah, tinggi bangunan, luas, z awal, turun, lama turun]."""
+    """All dust events from the scene: [type, s, x, y, ground z, building height, area, start z, drop, drop duration]."""
     import bpy
     from lib import terrain
     ev = []; hit = {}
@@ -178,7 +178,7 @@ def kumpulkan(scene):
                 continue
             if col == 'city' and not ob.name.startswith('kota_dekat'):
                 continue
-            if col == 'hijaz':                                 # kota lama tumbuh dan berganti generasi (dtk 17-45): bukan proyek
+            if col == 'hijaz':                                 # the old city grows and changes generations (17-45 s): not a project
                 masuk = None
             if not out and not masuk:
                 continue
@@ -193,24 +193,24 @@ def kumpulkan(scene):
                     if bukit:
                         if H < 3.0:
                             continue
-                        D, dur = w[2], w[1]                    # debu menumpang permukaan bukit yang turun, sampai terkubur
+                        D, dur = w[2], w[1]                    # dust rides the descending hill surface, until it is buried
                         u = min(1.0, H / max(D, 1e-3)); te = dur * _balik(u)
                         for j in range(max(1, int(math.ceil(te / 0.55)))):
                             ev.append(['bukit', w[0] + 0.12 + 0.55 * j, x, y, g, H, A, g + H, D, dur, w[0]])
                         hit[col, 'bukit'] = hit.get((col, 'bukit'), 0) + 1
                         continue
-                    if H < 2.4:                                # lantai, plaza, pagar rendah: tidak berdebu
+                    if H < 2.4:                                # floors, plazas, low fences: no dust
                         continue
                     if col == 'city' and (math.hypot(x, y) > P['menara'][0] or H < P['menara'][1]):
                         continue
                     ev.append([jenis, w[0] + td, x, y, g, H, A * (P['serambi'] if col == 'arcades' and w[0] < 40 else 1.0), 0.0, 0.0, 0.0, 0.0])
                     hit[col, jenis] = hit.get((col, jenis), 0) + 1
-    log('kejadian: ' + ', '.join(f'{c}/{j} {n}' for (c, j), n in sorted(hit.items())))
+    log('events: ' + ', '.join(f'{c}/{j} {n}' for (c, j), n in sorted(hit.items())))
     return ev
 
 
 def _balik(u):
-    """Kebalikan smoothstep (kunci Bezier era.span): bagian waktu saat turun sudah mencapai u."""
+    """Inverse of smoothstep (era.span Bezier keys): the fraction of time at which the descent has reached u."""
     lo, hi = 0.0, 1.0
     for _ in range(30):
         m = (lo + hi) / 2
@@ -220,8 +220,8 @@ def _balik(u):
 
 
 def susun(ev):
-    """Kejadian mentah -> cap: posisi, waktu dengan jitter tetap, rekaman, putaran, kelas ukuran, bobot; hanya yang terlihat
-    kamera. Dibulatkan supaya hash stabil."""
+    """Raw events -> stamps: position, time with fixed jitter, record, rotation, size class, weight; only those seen by the
+    camera. Rounded so that the hash is stable."""
     from lib import camera
     cam = {}
     def kam(t):
@@ -256,13 +256,13 @@ def susun(ev):
     return out
 
 
-# ================================================================================================= pekerja: pangkalan dan frame
+# ================================================================================================= workers: base and frame
 
-NB = (34, 34, 24)                              # kisi pangkalan 1 m di sekitar satu runtuhan
+NB = (34, 34, 24)                              # 1 m base grid around one collapse
 
 
 def pangkalan(T, i, N):
-    """Rekaman i, i+N, ...: setiap frame yang dipakai diratakan ke kisi 1 m berpusat di debunya; massa puncak = 1."""
+    """Records i, i+N, ...: every frame used is flattened onto a 1 m grid centred on its dust; peak mass = 1."""
     import openvdb as vdb
     for j, r in enumerate(T['rekaman']):
         out = os.path.join(T['out'], 'pangkalan', '%02d.npy' % j)
@@ -279,16 +279,16 @@ def pangkalan(T, i, N):
             for ax, n, d0 in ((2, NB[2], 0.0), (0, NB[0], lo[0]), (1, NB[1], lo[1])):
                 A = ubah_kisi(A, ax, s0[ax], vs, n, d0, 1.0)
             G[a] = A
-        for ax in (1, 2):                       # tepi kisi memudar: tidak ada dinding lurus
+        for ax in (1, 2):                       # grid edges fade: no straight walls
             x = np.arange(NB[0]) + .5; w = smooth(x / 4) * smooth((NB[0] - x) / 4)
             G *= w.reshape([-1 if b == ax else 1 for b in range(4)]).astype(np.float32)
         G /= G.sum((1, 2, 3)).max()
         np.save(out + '.tmp.npy', G); os.replace(out + '.tmp.npy', out)
-        print(f'[debu_kota] pangkalan {j} {time.time() - t0:.0f} dtk', flush=True)
+        print(f'[debu_kota] base {j} {time.time() - t0:.0f} s', flush=True)
 
 
 def _cap(T, B, simpan, j, kls, a, h):
-    """Cap rekaman j, kelas ukuran, indeks umur a pada voxel h: (larik, setengah lebar sel); massa 1 m^3 per puncak."""
+    """Stamp of record j, size class, age index a at voxel h: (array, half cell width); mass 1 m^3 per peak."""
     q = (j, kls, a, h)
     if q not in simpan:
         p = T['p']; s, sz = p['kelas'][kls]; umur = a / FPS
@@ -305,12 +305,12 @@ def _cap(T, B, simpan, j, kls, a, h):
 
 
 def frame_grid(T, B, simpan, f, W):
-    """(pemadaman /m, sudut bawah kotak) satu frame; W = jendelanya (h, ext_max). Kotak mengikuti cap yang hidup."""
+    """(extinction /m, lower corner of the box) of one frame; W = its window (h, ext_max). The box follows the live stamps."""
     p = T['p']; h = W['h']; t = (f - 1) / FPS; aktif = [c for c in T['cap'] if 0 <= t - c[0] < c[4]]
     if not aktif:
         return np.zeros((1, 1, 1), np.float32), [0.0, 0.0, 0.0]
     C = np.array([[c[1], c[2], c[3], max(c[3], c[9])] for c in aktif])
-    lo = np.floor(np.array([C[:, 0].min() - 55, C[:, 1].min() - 55, C[:, 2].min() - 2]) / h) * h      # kisi menempel kelipatan h
+    lo = np.floor(np.array([C[:, 0].min() - 55, C[:, 1].min() - 55, C[:, 2].min() - 2]) / h) * h      # grid snaps to multiples of h
     n = np.ceil((np.array([C[:, 0].max() + 60, C[:, 1].max() + 60, C[:, 3].max() + 65]) - lo) / h).astype(int); G = np.zeros(n, np.float32)
     for te, x, y, g, L, w, kls, rj, rot, z0, D, dur, tb in aktif:
         umur = t - te
@@ -320,7 +320,7 @@ def frame_grid(T, B, simpan, f, W):
             continue
         A = np.rot90(_cap(T, B, simpan, rj % len(B), kls, a, h), rot)
         z = g - 0.5
-        if D > 0:                                # bukit: ikut permukaan yang turun
+        if D > 0:                                # hills: follow the descending surface
             u = min(max((t - tb) / max(dur, 1e-3), 0.0), 1.0); z = max(z, z0 - D * u * u * (3 - 2 * u) - 0.5)
         c = np.array([x + p['angin'][0] * umur, y + p['angin'][1] * umur, z + p['angin'][2] * umur])
         c = (c - lo) / h - np.array([A.shape[0] / 2, A.shape[1] / 2, 0.0]); i = np.floor(c).astype(int); fr = c - i
@@ -341,7 +341,7 @@ def frame_grid(T, B, simpan, f, W):
         X, Y, Z = (np.float32(lo[a]) + (np.arange(n[a], dtype=np.float32) + np.float32(.5)) * np.float32(h) for a in range(3))
         X, Y, Z = X[:, None, None], Y[None, :, None], Z[None, None, :]
         r = np.sqrt(X * X + Y * Y); M = smooth((r - p['bersih'][0]) / (p['bersih'][1] - p['bersih'][0]))
-        if t > p['halaman'][2] - 1.0:           # halaman masjid Abbasiyah-Utsmani dan sesudahnya
+        if t > p['halaman'][2] - 1.0:           # Abbasid-Ottoman mosque courtyard and later
             H = T['halaman']; c_, s_ = math.cos(math.radians(H['rot'])), math.sin(math.radians(H['rot']))
             u = (X - H['c'][0]) * c_ + (Y - H['c'][1]) * s_; v = -(X - H['c'][0]) * s_ + (Y - H['c'][1]) * c_
             d = np.minimum(np.minimum(u - H['u0'], H['u1'] - u), np.minimum(v - H['v0'], H['v1'] - v))
@@ -370,14 +370,14 @@ def frame(T, i, N):
         g = vdb.FloatGrid(0.0); g.name = 'density'; g.copyFromArray(G, tolerance=1e-6)
         tr = vdb.createLinearTransform(h); tr.postTranslate([v + h / 2 for v in lo]); g.transform = tr; g.saveFloatAsHalf = True
         vdb.write(out + '.tmp.vdb', grids=[g]); os.replace(out + '.tmp.vdb', out); nz = G[G > 0]
-        print(f'[debu_kota] f{f} {time.time() - t0:.1f} dtk, terisi {nz.size / 1e3:.0f} rb, rata {nz.mean() if nz.size else 0:.4f}, '
-              f'maks {G.max():.4f} /m', flush=True)
+        print(f'[debu_kota] f{f} {time.time() - t0:.1f} s, filled {nz.size / 1e3:.0f} k, mean {nz.mean() if nz.size else 0:.4f}, '
+              f'max {G.max():.4f} /m', flush=True)
 
 
 # ================================================================================================= bake
 
 def _jendela(cap):
-    """Rentang frame berdebu yang bersambung, dipisah di P['ganti']: tiap rentang satu objek volume dengan voxelnya."""
+    """Contiguous ranges of dusty frames, split at P['ganti']: each range is one volume object with its own voxel."""
     fg = F(P['ganti']); isi = np.zeros(F(80.0) + 60, bool)
     for c in cap:
         isi[int(math.ceil(c[0] * FPS + 1)):int(math.floor((c[0] + c[4]) * FPS + 1)) + 1] = True
@@ -394,7 +394,7 @@ def _jendela(cap):
 
 
 def _sama(a, b):
-    """Dua daftar cap sama dalam toleransi pembulatan antarmesin."""
+    """Two stamp lists are equal within the rounding tolerance between machines."""
     if len(a) != len(b):
         return False
     A, B = np.array(a, float), np.array(b, float); d = np.abs(A - B)
@@ -412,17 +412,19 @@ def bake(cap):
     hh = hashlib.sha1((hp + json.dumps(cap)).encode()).hexdigest()[:12]; out = os.path.join(akar, hh)
     lengkap = lambda d, ff: all(os.path.exists(os.path.join(d, 'debu_%04d.vdb' % f)) for f in ff)
     if not lengkap(out, fr):
-        for m in glob.glob(os.path.join(akar, '*', 'meta.json')):       # kejadian sama, pembulatan beda
+        for m in glob.glob(os.path.join(akar, '*', 'meta.json')):       # same events, different rounding
             q = json.load(open(m))
             if q['hp'] == hp and _sama(q['cap'], cap) and lengkap(os.path.dirname(m), [f for w in q['jendela'] for f in range(w['fa'], w['fb'] + 1)]):
-                log(f'bake {os.path.basename(os.path.dirname(m))} dipakai (kejadian sama dalam toleransi)')
+                log(f'bake {os.path.basename(os.path.dirname(m))} used (same events within tolerance)')
                 return os.path.dirname(m), q['jendela']
-        src = os.path.join(ROOT, 'cache', 'bake', 'physika_fx', SUMBER)
+        akar_fx = os.path.join(ROOT, 'cache', 'bake', 'physika_fx'); src = os.path.join(akar_fx, SUMBER)
+        if not os.path.exists(os.path.join(src, 'done')):      # another machine: use its own final collapse bake
+            src = max(glob.glob(os.path.join(akar_fx, 'final-*', 'done')), key=os.path.getmtime, default=os.path.join(src, 'done'))[:-len('/done')]
         if not boleh or not os.path.exists(os.path.join(src, 'meta.json')):
-            s = f'bake debu_kota {hh} tidak ada' + ('' if boleh else ' dan PHYSIKA_FX_BAKE=0') + f' (rekaman: {src})'
+            s = f'bake debu_kota {hh} missing' + ('' if boleh else ' and PHYSIKA_FX_BAKE=0') + f' (records: {src})'
             if ketat:
                 raise RuntimeError(s)
-            log(s + ' -> film tanpa debu sesudah dtk 12'); return None, W
+            log(s + ' -> film without dust after 12 s'); return None, W
         meta = json.load(open(os.path.join(src, 'meta.json'))); rek = []
         for nama, r in sorted(meta['dust'].items()):
             if not r.get('first'):
@@ -434,10 +436,10 @@ def bake(cap):
         os.makedirs(os.path.join(out, 'pangkalan'), exist_ok=True); tj = os.path.join(out, 'tugas.json'); json.dump(T, open(tj, 'w'))
         N = int(os.environ.get('DEBU_PROC', 0)) or max(1, min(12, os.cpu_count() or 2)); t0 = time.time()
         env = dict(os.environ, OPENBLAS_NUM_THREADS='1', OMP_NUM_THREADS='1')
-        log(f'bake {hh}: {len(cap)} cap, {len(fr)} frame, {N} proses')
+        log(f'bake {hh}: {len(cap)} cap, {len(fr)} frame, {N} processes')
         lumbung = os.path.join(akar, 'pangkalan_' + hashlib.sha1(json.dumps([SUMBER, NB, T['ks']]).encode()).hexdigest()[:8])
         os.rmdir(os.path.join(out, 'pangkalan')) if os.path.isdir(os.path.join(out, 'pangkalan')) and not os.path.islink(os.path.join(out, 'pangkalan')) else None
-        os.makedirs(lumbung, exist_ok=True)     # pangkalan tidak bergantung pada kejadian: dipakai ulang antar-bake
+        os.makedirs(lumbung, exist_ok=True)     # the base does not depend on events: reused between bakes
         if not os.path.islink(os.path.join(out, 'pangkalan')):
             os.symlink(os.path.relpath(lumbung, out), os.path.join(out, 'pangkalan'))
         for tahap in ('pangkalan', 'frame'):
@@ -445,19 +447,19 @@ def bake(cap):
                                     '--python', os.path.abspath(__file__), '--', tahap, tj, str(i), str(N)], env=env) for i in range(N)]
             kode = [q.wait() for q in ps]
             if any(kode):
-                raise RuntimeError(f'debu_kota: tahap {tahap} gagal, kode {kode}')
-            log(f'tahap {tahap} selesai, {time.time() - t0:.0f} dtk')
+                raise RuntimeError(f'debu_kota: stage {tahap} failed, codes {kode}')
+            log(f'stage {tahap} done, {time.time() - t0:.0f} s')
         if not lengkap(out, fr):
-            raise RuntimeError('debu_kota: ada frame yang tidak tertulis')
+            raise RuntimeError('debu_kota: some frames were not written')
         json.dump(dict(hp=hp, cap=cap, jendela=W), open(os.path.join(out, 'meta.json'), 'w'))
         os.remove(tj); os.remove(os.path.join(out, 'pangkalan'))
     return out, W
 
 
-# ================================================================================================= bahan dan adegan
+# ================================================================================================= material and scene
 
 def bahan(nama, skala, fa, fb):
-    """Principled Volume pada grid (pemadaman /m), warna debu sama dengan physika_fx; noise ruang dunia menambah gumpalan."""
+    """Principled Volume on the grid (extinction /m), dust colour as in physika_fx; world-space noise adds clumps."""
     import bpy
     from lib import era
     from detail.physika_fx_core import DUST_LINEAR
@@ -487,10 +489,10 @@ def build(scene):
     from lib import geo
     coll = geo.coll(NAME); t0 = time.time()
     if os.environ.get('DEBU_KOTA', '1') == '0':
-        log('dilewati (DEBU_KOTA=0)'); return
+        log('skipped (DEBU_KOTA=0)'); return
     cap = susun(kumpulkan(scene))
     if not cap:
-        log('tidak ada pembongkaran atau pembangunan sesudah dtk 12 di adegan ini'); return
+        log('no demolition or construction after 12 s in this scene'); return
     d, W = bake(cap)
     if d is None:
         return
@@ -507,10 +509,10 @@ def build(scene):
         for fc in era._fcurves(vo.animation_data.action):
             for kp in fc.keyframe_points:
                 kp.interpolation = 'CONSTANT'
-    scene.cycles.volume_biased = True             # sama dengan physika_fx: ray-marching bias, cukup untuk debu lembut
+    scene.cycles.volume_biased = True             # same as physika_fx: biased ray-marching, enough for soft dust
     mb = sum(e.stat().st_size for e in os.scandir(d) if e.name.endswith('.vdb')) / 2 ** 20
-    log(f'{len(cap)} cap, jendela ' + ', '.join(f'dtk {(w["fa"] - 1) / FPS:.2f}-{(w["fb"] - 1) / FPS:.2f} (voxel {w["h"]:g} m)' for w in W)
-        + f'; {mb:.0f} MB di {os.path.relpath(d, ROOT)}; {time.time() - t0:.0f} dtk')
+    log(f'{len(cap)} stamps, windows ' + ', '.join(f's {(w["fa"] - 1) / FPS:.2f}-{(w["fb"] - 1) / FPS:.2f} (voxel {w["h"]:g} m)' for w in W)
+        + f'; {mb:.0f} MB in {os.path.relpath(d, ROOT)}; {time.time() - t0:.0f} s')
 
 
 if __name__ == '__main__':

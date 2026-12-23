@@ -1,20 +1,20 @@
-"""Pustaka figur jamaah (tahap 5): varian busana per zaman, kepala polos, hiasan kepala, barang bawaan, LOD, bahan.
+"""Crowd figure library (stage 5): clothing variants per era, plain heads, headgear, carried items, LOD, materials.
 
-Isi:
-    - badan, tangan, telapak, dan KAIN HASIL SIMULASI datang dari detail/figures_cloth.py (RESEP; satu bake npz per resep di
-      cache/bake/crowd/, dibuat otomatis oleh proses anak bila belum ada),
-    - VARIAN: satu baris per busana lengkap = resep + bahan tiap lapis + hiasan kepala + barang + bobot per zaman
-      (indeks zaman = greybox.crowd.ZAMAN: 0 abad ke-7, 1 abad ke-8..16, 2 Utsmani/1880, 3 1950-an..70-an, 4 kini),
-    - satu mesh per (varian, LOD) dengan topologi tetap; posisi tiap pose = atribut titik 'pNN' (FLOAT_VECTOR). Tiap pose satu
-      objek dengan modifier 'crowd_pose' (Named Attribute -> Set Position), jadi pustaka 32 varian tetap kecil di .blend.
+Contents:
+    - body, hands, feet and the SIMULATED CLOTH come from detail/figures_cloth.py (RESEP [recipes]; one npz bake per recipe in
+      cache/bake/crowd/, created automatically by a child process when missing),
+    - VARIAN [variants]: one row per complete outfit = recipe + material per layer + headgear + item + weight per era
+      (era index = greybox.crowd.ZAMAN: 0 7th century, 1 8th..16th century, 2 Ottoman/1880, 3 1950s..70s, 4 today),
+    - one mesh per (variant, LOD) with fixed topology; the positions of each pose = point attribute 'pNN' (FLOAT_VECTOR). Each pose is
+      one object with a 'crowd_pose' modifier (Named Attribute -> Set Position), so the 32-variant library stays small in the .blend.
 
-Pose: 0..NW-1 siklus langkah panjang, NW..2NW-1 langkah pendek, 2NW.. pose diam (santai, bersedekap, berdoa, bertumpu).
-LOD (jarak setara lensa 35 mm, lihat detail/crowd.py): 0 penuh, 1 +-2.200, 2 +-520, 3 +-120 segitiga; pose jalan yang
-disimpan per LOD tiap 1, 2, 3, 6 langkah (LANGKAH_LOD). LOD0 hanya untuk varian yang bisa dekat kamera (zaman 0-1).
+Poses: 0..NW-1 long-step walk cycle, NW..2NW-1 short step, 2NW.. standing poses (at ease, arms folded, praying, weight on one leg).
+LOD (35 mm-lens equivalent distance, see detail/crowd.py): 0 full, 1 +-2,200, 2 +-520, 3 +-120 triangles; the walk poses
+stored per LOD are every 1st, 2nd, 3rd, 6th step (LANGKAH_LOD). LOD0 only for variants that can come close to the camera (eras 0-1).
 
-Aturan isi (mutlak): semua kepala lewat kepala_polos(): elips halus tanpa mata, hidung, mulut, telinga. Rambut hanya
-bayangan warna halus di tempurung kepala; tidak ada janggut.
-Sumbu lokal: +X arah hadap, +Y kiri, +Z atas, asal di tanah di bawah panggul; tinggi model 1,70 m.
+Content rule (absolute): all heads go through kepala_polos() [plain head]: a smooth ellipsoid without eyes, nose, mouth or ears.
+Hair is only a soft colour shade on the skull; there are no beards.
+Local axes: +X facing direction, +Y left, +Z up, origin on the ground below the pelvis; model height 1.70 m.
 """
 import hashlib, json, math, os, time
 import numpy as np
@@ -26,14 +26,14 @@ NW, NI = FK.NW, FK.NI
 NP = 2 * NW + NI
 LIB_NAME = 'crowd_figur_lib'
 NLOD = 4
-LANGKAH_LOD = (1, 2, 3, 6)                                 # pose jalan yang disimpan: tiap n pose
-NPL = tuple(2 * (NW // n) + NI for n in LANGKAH_LOD)       # pose per LOD
+LANGKAH_LOD = (1, 2, 3, 6)                                 # stored walk poses: every n-th pose
+NPL = tuple(2 * (NW // n) + NI for n in LANGKAH_LOD)       # poses per LOD
 ANGGARAN = {1: dict(kain=1500, kulit=300, kepala=150, hias=190, barang=190), 2: dict(kain=330, kulit=84, kepala=48, hias=44, barang=50),
-            3: dict(kain=76, kulit=26, kepala=16, hias=12, barang=14)}         # segitiga per kelompok
+            3: dict(kain=76, kulit=26, kepala=16, hias=12, barang=14)}         # triangles per group
 
 V7 = ('leher', 'lengan', 'betis')
 VARIAN = [
-    # nama, resep, bahan per lapis kain, hiasan, barang; tampak = kulit badan yang terlihat; b = {zaman: (bobot putih, campuran, gelap)}
+    # name, recipe, material per cloth layer, headgear, item; tampak = visible body skin; b = {era: (weight white, mixed, dark)}
     dict(nama='ihram', resep='ihram', kain=('ihram', 'ihram'), hias='rambut', tampak=('dada',) + V7, b={0: (16, 0, 0), 1: (16, 0, 0), 2: (20, 0, 0), 3: (20, 0, 0), 4: (20, 0, 0)}),
     dict(nama='ihram_pegang', resep='ihram_pegang', kain=('ihram2', 'ihram2'), hias='rambut', tampak=('dada',) + V7, b={0: (12, 0, 0), 1: (12, 0, 0), 2: (12, 0, 0), 3: (10, 0, 0), 4: (10, 0, 0)}),
     dict(nama='ihram_idtiba', resep='ihram_idt', kain=('ihram', 'ihram'), hias='rambut', tampak=('dada', 'lenganR') + V7, tawaf=True, b={0: (22, 0, 0), 1: (22, 0, 0), 2: (22, 0, 0), 3: (22, 0, 0), 4: (22, 0, 0)}),
@@ -51,18 +51,18 @@ VARIAN = [
     dict(nama='aba_tongkat', resep='aba_tongkat', kain=('linen', 'wol'), hias='sorban', barang='tongkat', tampak=V7, b={0: (0, 6, 0), 1: (0, 5, 0), 2: (0, 3, 0)}),
     dict(nama='qamis_bungkus', resep='gamis_bungkus', kain=('campuran',), hias='sorban', barang='bungkus', tampak=V7, b={0: (0, 9, 0), 1: (0, 8, 0), 2: (0, 4, 0)}),
     dict(nama='qamis_air', resep='gamis_air', kain=('linen',), hias='sorban', barang='kantong_air', tampak=V7, b={0: (0, 5, 0), 1: (0, 5, 0), 2: (0, 3, 0)}),
-    # Utsmani dan 1880
+    # Ottoman and 1880
     dict(nama='jubah_fez', resep='aba', kain=('putih', 'kaftan'), hias='fez', tampak=V7, b={2: (0, 18, 0)}),
     dict(nama='jubah_sorban', resep='aba', kain=('kaftan', 'kaftan2'), hias='sorban', tampak=V7, b={1: (0, 4, 0), 2: (0, 12, 0)}),
     dict(nama='burnus', resep='burnus', kain=('linen', 'burnus'), tampak=V7, b={2: (2, 14, 0), 3: (0, 4, 0)}),
     dict(nama='sarung', resep='sarung', kain=('sarung', 'putih'), hias='kopiah', tampak=V7, b={2: (0, 15, 0), 3: (0, 22, 0), 4: (0, 14, 0)}),
     dict(nama='mukena', resep='w_mukena', kain=('sarung', 'putih'), tampak=V7, b={2: (4, 8, 0), 3: (8, 12, 0), 4: (12, 6, 0)}),
-    # 1950-an sampai 1970-an
+    # 1950s to 1970s
     dict(nama='thobe_ghutra', resep='ghutra', kain=('thobe', 'ghutra'), hias='agal', tampak=V7, b={3: (0, 34, 0), 4: (0, 12, 0)}),
     dict(nama='abaya', resep='w_abaya', kain=('abaya', 'abaya'), tampak=V7, b={3: (0, 0, 60), 4: (0, 0, 62)}),
     dict(nama='thobe_payung', resep='gamis_payung', kain=('thobe',), hias='kopiah_putih', barang='payung_hitam', tampak=V7, malam='thobe', b={3: (0, 6, 0)}),
     dict(nama='kurta', resep='kurta', kain=('kurta',), hias='kopiah_putih', barang='celana', tampak=V7, b={2: (0, 5, 0), 3: (0, 14, 0), 4: (0, 18, 0)}),
-    # kini
+    # today
     dict(nama='thobe', resep='gamis', kain=('thobe',), hias='kopiah_putih', tampak=V7, b={3: (0, 8, 0), 4: (0, 12, 0)}),
     dict(nama='abaya_putih', resep='w_abaya', kain=('thobe', 'putih'), tampak=V7, b={4: (12, 0, 0)}),
     dict(nama='abaya_warna', resep='w_ayun', kain=('kini', 'kini2'), tampak=V7, b={3: (0, 8, 0), 4: (0, 24, 0)}),
@@ -73,16 +73,16 @@ VARIAN = [
 NV = len(VARIAN)
 NAMA = [v['nama'] for v in VARIAN]
 WANITA = np.array([FK.RESEP[v['resep']]['wanita'] for v in VARIAN])
-MALAM = np.array([NAMA.index(v['malam']) if 'malam' in v else i for i, v in enumerate(VARIAN)])      # pengganti sesudah payung dilipat
-LOD0 = np.array([bool({0, 1} & set(v['b'])) for v in VARIAN])                                         # punya LOD0 (bisa dekat kamera)
-SIMETRIS = np.array([v['resep'] not in ('ihram_idt', 'ihram_idt2', 'ihram_tongkat', 'ihram_payung') for v in VARIAN])      # boleh dicerminkan (idtiba' selalu bahu kanan)
-HEIGHT = {False: (1.69, 0.075), True: (1.57, 0.070)}     # BRIEF 8: pria N(169; 7,5), wanita N(157; 7) cm
-KURSI = 0.02                                              # bagian kursi roda di lingkar luar (zaman kini)
+MALAM = np.array([NAMA.index(v['malam']) if 'malam' in v else i for i, v in enumerate(VARIAN)])      # replacement after the umbrella is folded
+LOD0 = np.array([bool({0, 1} & set(v['b'])) for v in VARIAN])                                         # has LOD0 (can come close to the camera)
+SIMETRIS = np.array([v['resep'] not in ('ihram_idt', 'ihram_idt2', 'ihram_tongkat', 'ihram_payung') for v in VARIAN])      # may be mirrored (idtiba' is always the right shoulder)
+HEIGHT = {False: (1.69, 0.075), True: (1.57, 0.070)}     # BRIEF 8: men N(169, 7.5), women N(157, 7) cm
+KURSI = 0.02                                              # share of wheelchairs in the outer ring (present era)
 
 
 def pilih_varian(cloth, zaman, mode, r, rng):
-    """Varian per titik dari kelas kain greybox (0 putih, 1 campuran, 2 gelap), zaman busana, dan mode (0 = tawaf). Varian
-    idtiba' (bahu kanan terbuka) hanya untuk tawaf; kursi roda hanya di lingkar terluar tawaf zaman kini."""
+    """Variant per point from the grey-box cloth class (0 white, 1 mixed, 2 dark), clothing era and mode (0 = tawaf). The idtiba'
+    variants (right shoulder bare) are for tawaf only; wheelchairs only in the outermost tawaf ring of the present era."""
     n = len(cloth); u = rng.random(n); u2 = rng.random(n); v = np.zeros(n, int); taw = np.asarray(mode) < 0.5; zaman = np.asarray(zaman, int); cloth = np.asarray(cloth, int)
     for z in range(5):
         for c in range(3):
@@ -98,16 +98,16 @@ def pilih_varian(cloth, zaman, mode, r, rng):
 
 
 def tinggi(v, rng):
-    """Tinggi badan (m) per figur menurut jenis kelamin varian, dipotong +-2 simpangan baku."""
+    """Body height (m) per figure by the sex of the variant, clipped at +-2 standard deviations."""
     w = WANITA[np.asarray(v, int)]; z = np.clip(rng.standard_normal(len(w)), -2, 2)
     return np.where(w, HEIGHT[True][0] + HEIGHT[True][1] * z, HEIGHT[False][0] + HEIGHT[False][1] * z)
 
 
-# ---------------------------------------------------------------- kepala polos (SATU-SATUNYA pembuat kepala)
+# ---------------------------------------------------------------- plain head (the ONLY head maker)
 
 def kepala_polos(wanita, nl=20, nb=32):
-    """Kepala halus pada posisi rehat: elips telur (dagu menyempit, belakang tengkorak penuh), tanpa mata, hidung, mulut, atau
-    telinga. Mengembalikan (V, F, rambut) dengan rambut = bobot halus 0..1 tempurung berambut (hanya warna, bukan bentuk)."""
+    """Smooth head at the rest position: egg-shaped ellipsoid (narrowing chin, full back of the skull), without eyes, nose, mouth or
+    ears. Returns (V, F, rambut) where rambut [hair] = soft 0..1 weight of the hair-covered skull (colour only, not shape)."""
     c, r = (np.array(q) for q in FK.BODY[wanita]['head']); lat = np.linspace(0, math.pi, nl + 1)[1:-1]; phi = np.linspace(0, 2 * math.pi, nb, endpoint=False)
     LA, PH = np.meshgrid(lat, phi, indexing='ij'); zn = np.cos(LA); s = np.where(zn > 0, (1 - np.abs(zn) ** 2.5) ** (1 / 2.3), np.sqrt(np.clip(1 - zn ** 2, 0, 1)))
     x, y = s * np.cos(PH), s * np.sin(PH); dn = np.clip(-zn - 0.05, 0, None); tp = 1 - 0.26 * dn ** 1.3
@@ -116,7 +116,7 @@ def kepala_polos(wanita, nl=20, nb=32):
     F = [(i * nb + j, (i + 1) * nb + j, (i + 1) * nb + (j + 1) % nb, i * nb + (j + 1) % nb) for i in range(nr - 1) for j in range(nb)]
     V = np.vstack([V, [0, 0, r[2]], [-0.004, 0, -r[2]]]); a, b = len(V) - 2, len(V) - 1; t = (nr - 1) * nb
     F += [(a, j, (j + 1) % nb) for j in range(nb)] + [(b, t + (j + 1) % nb, t + j) for j in range(nb)]
-    q = V / r; g = np.where(q[:, 0] > 0.0, 0.46 + 0.10 * np.clip(q[:, 0], 0, 1), 0.46 - 1.05 * np.clip(-q[:, 0] - 0.05, 0, 0.9))      # garis batas: dahi tinggi, tengkuk rendah
+    q = V / r; g = np.where(q[:, 0] > 0.0, 0.46 + 0.10 * np.clip(q[:, 0], 0, 1), 0.46 - 1.05 * np.clip(-q[:, 0] - 0.05, 0, 0.9))      # boundary line: high forehead, low nape
     h = np.clip((q[:, 2] - g) / 0.16 + 0.5, 0, 1); return V + c, F, h * h * (3 - 2 * h)
 
 
@@ -124,7 +124,7 @@ def kepala_kolider(wanita):
     V, F, _ = kepala_polos(wanita, 12, 20); return V, F
 
 
-# ---------------------------------------------------------------- bentuk bantu
+# ---------------------------------------------------------------- helper shapes
 
 def _catmull(pts, n=4):
     pts = [np.asarray(p, float) for p in pts]
@@ -143,7 +143,7 @@ def _tabung(pts, r, M=8, n=1):
 
 
 def _cincin(c, u, v, R, r, n=24, M=6, gel=None):
-    """Torus: pusat c, sumbu bidang u dan v (panjang = jari-jari), penampang r (dalam bidang, tegak)."""
+    """Torus: centre c, plane axes u and v (length = radius), cross-section r (in-plane, perpendicular)."""
     a = np.linspace(0, 2 * math.pi, n, endpoint=False); b = np.linspace(0, 2 * math.pi, M, endpoint=False); u, v, c = (np.asarray(q, float) for q in (u, v, c)); w = FK._n(np.cross(u, v)); V = []
     for q in a:
         p = u * math.cos(q) + v * math.sin(q); d = FK._n(p); rr = 1.0 if gel is None else gel(q); V.append(c + p * R + r[0] * rr * np.cos(b)[:, None] * d + r[1] * np.sin(b)[:, None] * w)
@@ -159,7 +159,7 @@ def _gab(ls):
 
 
 def _kubah(c, r, z0, nl=8, nb=24, p=2.0):
-    """Kubah menutup kepala dari tinggi relatif z0 (x r) ke puncak."""
+    """Dome covering the head from relative height z0 (x r) to the top."""
     a = np.linspace(0, 2 * math.pi, nb, endpoint=False); R = []
     for t in np.linspace(0, 1, nl)[:-1]:
         z = z0 + (1 - z0) * math.sin(t * math.pi / 2); s = (max(1 - abs(max(z, 0)) ** p, 0.0)) ** (1 / p); R.append(np.stack([c[0] + r[0] * s * np.cos(a), c[1] + r[1] * s * np.sin(a), np.full(nb, c[2] + r[2] * z)], -1))
@@ -167,12 +167,12 @@ def _kubah(c, r, z0, nl=8, nb=24, p=2.0):
     return v, f + [(k, b + j, b + (j + 1) % nb) for j in range(nb)]
 
 
-# ---------------------------------------------------------------- hiasan kepala (posisi rehat, ikut tulang kepala)
+# ---------------------------------------------------------------- headgear (rest position, follows the head bone)
 
 def hiasan(jenis, wanita):
-    """[(V, F, bahan)] di posisi rehat kepala."""
+    """[(V, F, bahan [material])] at the head rest position."""
     c, r = (np.array(q) for q in FK.BODY[wanita]['head']); out = []
-    if jenis == 'sorban':                                  # lilitan: tujuh putaran miring berselang-seling di atas kubah kain
+    if jenis == 'sorban':                                  # turban winding: seven alternating tilted turns over a cloth dome
         L = [_kubah(c + np.array([-0.004, 0, 0.004]), r + np.array([0.020, 0.018, 0.020]), 0.18, 7, 26, 2.3)]
         for k, (z, mr, lb, tb, g) in enumerate([(0.036, 10, 0.021, 0.020, 0.0), (0.048, -13, 0.024, 0.019, 0.004), (0.060, 17, 0.024, 0.018, 0.006), (0.072, -8, 0.026, 0.018, 0.002), (0.084, 12, 0.022, 0.017, -0.010), (0.094, -15, 0.018, 0.016, -0.026), (0.102, 5, 0.015, 0.015, -0.040)]):
             m = math.radians(mr); u = np.array([math.cos(0.12) * (r[0] + g + 0.012), 0, math.sin(0.12) * 0.09]); v = np.array([0, math.cos(m) * (r[1] + g + 0.014), math.sin(m) * (r[1] + g)])
@@ -192,10 +192,10 @@ def hiasan(jenis, wanita):
     return out
 
 
-# ---------------------------------------------------------------- barang bawaan (posisi pose)
+# ---------------------------------------------------------------- carried items (pose position)
 
 def _payung(P0, puncak, R=0.54):
-    """Payung terbuka: gagang dari tangan ke puncak, kanopi 8 rusuk melengkung."""
+    """Open umbrella: handle from the hand to the top, canopy with 8 curved ribs."""
     d = FK._n(puncak - P0); e1 = FK._n(np.cross(d, [0, 1, 0])); e2 = np.cross(d, e1); V = [puncak]; F = []; n = 5; M = 16
     for i in range(1, n + 1):
         t = i / n
@@ -207,10 +207,10 @@ def _payung(P0, puncak, R=0.54):
 
 
 def barang(jenis, wanita, gaya, pi):
-    """[(V, F, bahan)] barang pada pose pi (topologi sama di semua pose)."""
+    """[(V, F, bahan [material])] of the item at pose pi (same topology in all poses)."""
     par = FK.param_pose(pi, wanita, gaya); T = FK.tulang(par, wanita); K = FK._kerangka(par, FK.BODY[wanita]); kd, u = FK.pose_list()[pi]; out = []
     dada = lambda v: FK.kulit(v, FK._bobot_satu(len(v), 'dada'), T); gen = lambda s: K['tangan' + s][0] + K['tangan' + s][2] * 0.075
-    if jenis == 'tongkat':                                  # ujung menapak bersama kaki kiri, diam terhadap tanah selama tumpu
+    if jenis == 'tongkat':                                  # tip planted together with the left foot, still relative to the ground during stance
         h = gen('R'); g = FK.GAIT.get(kd); bx, bz = h[0] + 0.10, 0.0
         if g:
             Lc = 2 * g['step']; q = (u + 0.5) % 1.0; be = 0.66
@@ -222,7 +222,7 @@ def barang(jenis, wanita, gaya, pi):
         for t in np.linspace(-0.97, 0.97, 9): s = (1 - abs(t) ** 2.6) ** (1 / 2.2); R.append(np.stack([t * 0.165 + 0 * a, 0.095 * s * np.cos(a) * (1 + 0.06 * np.sin(3 * a + 4 * t)), 0.110 * s * np.sin(a) * (1 + 0.07 * np.sin(2 * a - 5 * t))], -1))
         v, f = FK._loft(np.array(R)); v2, f2 = _tabung([(0.03, 0.02, 0.105), (0.05, 0.04, 0.145), (0.10, 0.05, 0.150)], [0.022, 0.026, 0.006], 6, 2); v, f = _gab([(v, f), (v2, f2)])
         v = v @ FK._ry(0.18).T + np.array([0.045, 0.262 if not wanita else 0.240, 1.115 if not wanita else 1.09]); out.append((dada(v), f, 'bungkusan'))
-    elif jenis == 'kantong_air':                            # kirbat kulit di punggung, tali lewat bahu kanan ke tangan
+    elif jenis == 'kantong_air':                            # leather waterskin on the back, strap over the right shoulder to the hand
         a = np.linspace(0, 2 * math.pi, 14, endpoint=False); R = []
         for t, s in ((0.0, 0.25), (0.05, 0.62), (0.16, 0.95), (0.30, 1.0), (0.42, 0.80), (0.50, 0.42), (0.55, 0.26), (0.60, 0.30)): R.append(np.stack([0.085 * s * np.cos(a) - 0.02 * math.sin(t * 5), 0.150 * s * np.sin(a) * (1 + 0.05 * np.cos(2 * a)), np.full(14, t)], -1))
         v, f = FK._loft(np.array(R)); v = v @ FK._rx(0.38).T + np.array([-0.225, 0.075, 0.93]); out.append((dada(v), f, 'kulit_kambing'))
@@ -235,7 +235,7 @@ def barang(jenis, wanita, gaya, pi):
 
 
 def celana(wanita, T, K, bahan_):
-    """Celana longgar: dua tabung per tungkai dengan bobot paha/betis."""
+    """Loose trousers: two tubes per leg with thigh/shin weights."""
     K0 = FK._kerangka(FK.param_rehat(wanita), FK.BODY[wanita]); L = []
     for s in 'RL':
         hp, kn, an = K0['paha' + s][0], K0['betis' + s][0], K0['kaki' + s][0]; P = [hp + (kn - hp) * t for t in (0.45, 0.65, 0.85)] + [kn + (an - kn) * t for t in (0.0, 0.2, 0.4, 0.6, 0.8, 0.97)]
@@ -250,7 +250,7 @@ X_KURSI = 0.80
 
 
 def _kursi_roda():
-    """Kursi roda dorong di depan pendorong dan orang yang duduk di atasnya (berihram, kepala polos). Statis di semua pose."""
+    """Pushed wheelchair in front of the pusher, with the person sitting in it (in ihram, plain head). Static in all poses."""
     global _KURSI
     if _KURSI is not None: return _KURSI
     out = []; g, w = FK.RESEP['duduk']['gaya'], False; par = FK.param_duduk(w, g); T = FK.tulang(par, w); K = FK._kerangka(par, FK.BODY[w]); o = np.array([X_KURSI, 0, -FK.TURUN_DUDUK])
@@ -275,14 +275,14 @@ def _kursi_roda():
     return out
 
 
-# ---------------------------------------------------------------- perakitan satu varian: bagian = (P (pose, n, 3), F, uv, bahan, rambut, kelompok)
+# ---------------------------------------------------------------- assembling one variant: part = (P (pose, n, 3), F, uv, material, hair, group)
 
 _KAIN = {}
 _KULIT = {}
 
 
 def _kulit_tampak(wanita, tampak):
-    """Badan yang terlihat di luar kain (leher, dada, lengan kanan, lengan bawah, betis): V, F, W."""
+    """Body visible outside the cloth (neck, chest, right arm, forearms, shins): V, F, W."""
     key = (wanita, tampak)
     if key in _KULIT: return _KULIT[key]
     B = FK.badan(wanita, 0.016); V, W = B['V'], B['W']; K = FK._kerangka(FK.param_rehat(wanita), FK.BODY[wanita]); m = np.zeros(len(V), bool); w = lambda k: W[:, FK.TULANG.index(k)]
@@ -295,7 +295,7 @@ def _kulit_tampak(wanita, tampak):
         if 'lengan' + s in tampak: m |= (w('lenganAtas' + s) + w('lenganBawah' + s) + w('tangan' + s) > 0.15)
         o, _, d = K['betis' + s]
         if 'betis' in tampak: m |= (w('betis' + s) > 0.5) & ((V - o) @ d > 0.10)
-    V = V.copy()                                            # bagian yang tertutup kain dirampingkan supaya tidak menembus kain
+    V = V.copy()                                            # parts covered by cloth are slimmed so that they do not poke through it
     for s in 'RL':
         for nm, t0, t1, on, kc in (('betis', 0.25, 0.34, True, 0.52), ('lenganBawah', 0.13, 0.20, 'lengan' + s not in tampak, 0.30)):
             o, _, d = K[nm + s]; a = (V - o) @ d; k = 1 - kc * w(nm + s) * (1 - np.clip((a - t0) / (t1 - t0), 0, 1)) * on; ax = o + a[:, None] * d; V = np.where((w(nm + s) > 0.02)[:, None], ax + (V - ax) * k[:, None], V)
@@ -304,7 +304,7 @@ def _kulit_tampak(wanita, tampak):
 
 
 def _tutup(P, F, K, s, st=(0.11, 0.14, 0.17)):
-    """Bagian keliling (0-1) sumbu lengan bawah s yang tertutup kain (P, F) pada stasiun st (m dari siku), nilai terkecil."""
+    """Fraction (0-1) around the axis of forearm s covered by cloth (P, F) at stations st (m from the elbow), smallest value."""
     from mathutils.bvhtree import BVHTree
     from mathutils import Vector
     o, _, d = K['lenganBawah' + s]; d = np.asarray(d, float); u = np.cross(d, [0.3, 0.5, 0.8]); u /= np.linalg.norm(u); v = np.cross(d, u); tr = BVHTree.FromPolygons(P.tolist(), F)
@@ -312,14 +312,14 @@ def _tutup(P, F, K, s, st=(0.11, 0.14, 0.17)):
 
 
 def _lengan_ikut(nama, lapis):
-    """Ayunan cepat (3-4 pose per siklus) membuat lengan bawah lolos dari lengan baju di simulasi. Pada pose itu ujung
-    lengan baju diambil dari pose baik sebelum dan sesudahnya, disilang-pudar dalam kerangka lengan bawah."""
+    """A fast swing (3-4 poses per cycle) lets the forearm escape the sleeve in the simulation. In those poses the sleeve end
+    is taken from the good poses before and after, cross-faded in the forearm frame."""
     R = FK.RESEP[nama]; w, gaya = R['wanita'], R['gaya']
     if gaya.get('duduk'): return lapis
     par = [FK.param_pose(p, w, gaya) for p in range(2 * FK.NW)]; T = [FK.tulang(q, w) for q in par]; K = [FK._kerangka(q, FK.BODY[w]) for q in par]
     for (nm, buat, _), L in zip(R['lapis'], lapis):
         try: lg = buat(FK.BODY[w], None, None).get('lengan')
-        except (TypeError, KeyError, IndexError): continue       # pola lilit / kerudung: tidak berlengan
+        except (TypeError, KeyError, IndexError): continue       # wrapped / veil pattern: no sleeves
         if lg is None or not lg.any(): continue
         P = L['P']; asal = P.copy(); assert len(lg) == P.shape[1], nm
         for s, sg in (('R', -1), ('L', 1)):
@@ -338,7 +338,7 @@ def _lengan_ikut(nama, lapis):
 
 
 def bagian(vi, halus=True):
-    """Semua bagian varian vi pada NP pose."""
+    """All parts of variant vi in NP poses."""
     v = VARIAN[vi]; R = FK.RESEP[v['resep']]; w, gaya = R['wanita'], R['gaya']; out = []; par = [FK.param_pose(p, w, gaya) for p in range(NP)]; T = [FK.tulang(q, w) for q in par]; K = [FK._kerangka(q, FK.BODY[w]) for q in par]
     kul = lambda V, W: np.array([FK.kulit(V, W, t) for t in T], np.float32); nol = lambda V: np.zeros((len(V), 2), np.float32); satu = lambda V, k: FK._bobot_satu(len(V), k)
     for r, m in zip(_KAIN[v['resep']], v['kain']): out.append((r['P'], r['F'], np.asarray(r['uv'], np.float32), m, None, 'kain'))
@@ -354,10 +354,10 @@ def bagian(vi, halus=True):
     return out
 
 
-# ---------------------------------------------------------------- LOD: desimasi di satu pose acuan, pose lain lewat koordinat barisentris
+# ---------------------------------------------------------------- LOD: decimation in one reference pose, other poses via barycentric coordinates
 
 def _desimasi(P, F, uv, h, sasaran, acuan):
-    """Bagian (P, F, uv, h) dengan +-sasaran segitiga."""
+    """Part (P, F, uv, h) with about sasaran [target] triangles."""
     from mathutils.bvhtree import BVHTree
     from mathutils.geometry import barycentric_transform
     from mathutils import Vector
@@ -380,7 +380,7 @@ def _luas(P, F):
 
 
 def rakit(vi, lod):
-    """Mesh Blender varian vi pada LOD: posisi dasar pose diam, atribut 'pNN' per pose tersimpan, 'rambut', UV meter, slot bahan."""
+    """Blender mesh of variant vi at this LOD: base position = standing pose, attribute 'pNN' per stored pose, 'rambut', UVs in metres, material slots."""
     bg = bagian(vi, halus=lod == 0); acu = 2 * NW; langkah = LANGKAH_LOD[lod]; simpan = [p for p in range(2 * NW) if p % langkah == 0] + [2 * NW + i for i in range(NI)]; L = []
     grup = {}
     for q in bg: grup.setdefault(q[5], []).append(q)
@@ -409,9 +409,10 @@ def rakit(vi, lod):
 
 
 # ---------------------------------------------------------------- bahan
+# 'bahan' = materials. Keep the header line above unchanged: _sidik() splits this file on it.
 
 _lin = lambda c: tuple(x ** 2.2 for x in c) + (1.0,)
-PALET = {  # jalan warna menurut col_var per figur (sRGB); (kasar, kilau kain)
+PALET = {  # colour ramp by col_var per figure (sRGB); (roughness, cloth sheen)
     'kulit': ([(0.68, 0.52, 0.41), (0.58, 0.43, 0.33), (0.47, 0.34, 0.25), (0.31, 0.22, 0.165)], 0.55, 0), 'sandal': ([(0.30, 0.20, 0.12), (0.18, 0.12, 0.07)], 0.7, 0),
     'linen': ([(0.80, 0.76, 0.67), (0.72, 0.66, 0.55), (0.77, 0.73, 0.66)], 0.9, 0.3), 'wol': ([(0.64, 0.55, 0.42), (0.50, 0.40, 0.29), (0.36, 0.28, 0.20), (0.58, 0.50, 0.40)], 0.92, 0.4),
     'ihram': ([(0.86, 0.85, 0.82), (0.82, 0.80, 0.76), (0.88, 0.87, 0.85)], 0.9, 0.3), 'ihram2': ([(0.83, 0.80, 0.74), (0.87, 0.86, 0.83), (0.79, 0.76, 0.69)], 0.92, 0.35),
@@ -424,13 +425,13 @@ PALET = {  # jalan warna menurut col_var per figur (sRGB); (kasar, kilau kain)
     'kini': ([(0.30, 0.34, 0.44), (0.52, 0.36, 0.38), (0.30, 0.42, 0.38), (0.66, 0.58, 0.48), (0.42, 0.34, 0.46), (0.74, 0.70, 0.64), (0.24, 0.24, 0.28)], 0.85, 0.25), 'kini2': ([(0.72, 0.66, 0.60), (0.36, 0.28, 0.34), (0.60, 0.68, 0.70), (0.86, 0.84, 0.80), (0.70, 0.52, 0.50), (0.42, 0.50, 0.44)], 0.85, 0.25),
     'payung': ([(0.82, 0.82, 0.80), (0.16, 0.22, 0.42), (0.10, 0.10, 0.11), (0.60, 0.70, 0.78), (0.55, 0.16, 0.18), (0.22, 0.42, 0.36), (0.78, 0.76, 0.70)], 0.6, 0.1),
     'bungkusan': ([(0.60, 0.50, 0.37), (0.44, 0.30, 0.22), (0.72, 0.66, 0.54)], 0.95, 0.3), 'kulit_kambing': ([(0.34, 0.23, 0.15), (0.24, 0.16, 0.11)], 0.6, 0.0), 'kayu': ([(0.36, 0.25, 0.16), (0.46, 0.34, 0.22)], 0.75, 0.0), 'logam': ([(0.55, 0.56, 0.58), (0.45, 0.46, 0.48)], 0.35, 0.0)}
-LANGKAH_WARNA = {'kaftan', 'kaftan2', 'burnus', 'sarung', 'kurta', 'celana', 'kini', 'kini2', 'payung', 'sorban', 'bungkusan'}      # warna terpisah (bukan campuran)
-BERSAMA = {'putih': 'crowd_white', 'campuran': 'crowd_mixed', 'gelap': 'crowd_dark'}      # bahan dari detail/materials.py lewat palet
+LANGKAH_WARNA = {'kaftan', 'kaftan2', 'burnus', 'sarung', 'kurta', 'celana', 'kini', 'kini2', 'payung', 'sorban', 'bungkusan'}      # separate colours (not blended)
+BERSAMA = {'putih': 'crowd_white', 'campuran': 'crowd_mixed', 'gelap': 'crowd_dark'}      # materials from detail/materials.py via the palette
 
 
 def _kerut(m, kuat=0.20):
-    """Lipatan halus (3-8 cm) dan kusut kain di atas lipatan simulasi: bump derau memanjang menurut koordinat objek, disisipkan
-    sebelum normal yang sudah ada."""
+    """Fine folds (3-8 cm) and creases on top of the simulated folds: elongated noise bump in object coordinates, inserted
+    before the existing normal."""
     nt = m.node_tree; N, L = nt.nodes, nt.links; b = next((n for n in N if n.bl_idname == 'ShaderNodeBsdfPrincipled'), None)
     if b is None or m.get('crowd_kerut'): return m
     tc = N.new('ShaderNodeTexCoord'); mp = N.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (15.0, 15.0, 4.5); L.new(tc.outputs['Object'], mp.inputs['Vector'])
@@ -441,7 +442,7 @@ def _kerut(m, kuat=0.20):
 
 
 def bahan(key):
-    """Bahan slot: tiga kain bersama lewat palet lib.mats, sisanya bahan lokal 'crowd_<kunci>'."""
+    """Slot material: the three shared cloths via the lib.mats palette, the rest local materials 'crowd_<key>'."""
     from lib.mats import M
     if key in BERSAMA:
         try: return _kerut(M(BERSAMA[key]))
@@ -474,15 +475,15 @@ def _lokal(key):
     for i, c in enumerate(warna[1:-1], 1): e = cr.elements.new(i / n if tegas else i / (n - 1)); e.color = _lin(c)
     col = ramp.outputs['Color']; acak = mt('FRACT', mt('MULTIPLY', att.outputs['Fac'], 37.7))
     if tegas: col = campur(1.0, col, ramp_abu(N, L, acak, 0.78, 1.12), 'MULTIPLY')
-    if key == 'kulit':                                      # rambut: hanya bayangan warna halus; sebagian orang bercukur (tipis)
+    if key == 'kulit':                                      # hair: only a soft colour shade; some people are shaved (thin)
         ra = N.new('ShaderNodeAttribute'); ra.attribute_name = 'rambut'; tebal = mt('MULTIPLY_ADD', mt('GREATER_THAN', acak, 0.45), 0.55, 0.35); col = campur(mt('MULTIPLY', ra.outputs['Fac'], tebal), col, _lin((0.11, 0.09, 0.08)))
         bsdf.inputs['Subsurface Weight'].default_value = 0.12; bsdf.inputs['Subsurface Radius'].default_value = (0.01, 0.004, 0.002)
-    if key in ('sarung', 'ghutra'):                         # kotak-kotak tenunan (UV meter)
+    if key in ('sarung', 'ghutra'):                         # woven checks (UVs in metres)
         uv = N.new('ShaderNodeUVMap'); sp = N.new('ShaderNodeSeparateXYZ'); L.new(uv.outputs['UV'], sp.inputs[0]); p = 0.13 if key == 'sarung' else 0.022
         g = [mt('LESS_THAN', mt('FRACT', mt('DIVIDE', sp.outputs[k], p)), 0.36 if key == 'sarung' else 0.5) for k in 'XY']; q = mt('MULTIPLY', mt('ADD', g[0], g[1]), 0.5)
         if key == 'sarung': col = campur(mt('MULTIPLY', q, 0.55), col, _lin((0.70, 0.64, 0.52)))
         else: col = campur(mt('MULTIPLY', mt('MULTIPLY', q, mt('GREATER_THAN', acak, 0.45)), 0.75), col, _lin((0.62, 0.12, 0.13)))
-    if kilau or key == 'kulit':                             # kelim berdebu, permukaan tidak rata warnanya
+    if kilau or key == 'kulit':                             # dusty hem, uneven surface colour
         tc = N.new('ShaderNodeTexCoord'); sz = N.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], sz.inputs[0]); d = mt('MULTIPLY', mt('SUBTRACT', 1.0, mt('MINIMUM', mt('DIVIDE', mt('MAXIMUM', sz.outputs['Z'], 0.0), 0.45), 1.0)), 0.08 if key == 'abaya' else 0.22); col = campur(d, col, _lin((0.52, 0.43, 0.33)))
         bsdf.inputs['Sheen Weight'].default_value = kilau; bsdf.inputs['Sheen Roughness'].default_value = 0.5
     L.new(col, bsdf.inputs['Base Color']); bsdf.inputs['Roughness'].default_value = kasar; bsdf.inputs['Metallic'].default_value = 0.8 if key == 'logam' else 0.0; m.diffuse_color = _lin(warna[0])
@@ -490,15 +491,15 @@ def _lokal(key):
 
 
 def ramp_abu(N, L, fac, a, b):
-    """Warna abu a..b menurut fac (pengali terang per figur)."""
+    """Grey a..b according to fac (per-figure brightness multiplier)."""
     q = N.new('ShaderNodeMapRange'); L.new(fac, q.inputs['Value']); q.inputs['To Min'].default_value = a; q.inputs['To Max'].default_value = b; c = N.new('ShaderNodeCombineColor')
     for i in range(3): L.new(q.outputs[0], c.inputs[i])
     return c.outputs[0]
 
 
-# ---------------------------------------------------------------- pustaka (koleksi pose) dengan cache
+# ---------------------------------------------------------------- library (pose collection) with cache
 
-_SRC = open(os.path.abspath(__file__), encoding='utf8').read()      # dibaca saat impor: hash selalu milik kode yang berjalan
+_SRC = open(os.path.abspath(__file__), encoding='utf8').read()      # read at import time: the hash always belongs to the running code
 
 
 def _sidik():
@@ -508,7 +509,7 @@ def _sidik():
 
 
 def mulai_indeks():
-    """(NLOD, NV) indeks anak koleksi pertama tiap (LOD, varian); LOD0 yang tidak dibuat menunjuk LOD1 lewat detail/crowd.py."""
+    """(NLOD, NV) index of the first collection child of each (LOD, variant); a LOD0 that is not built points to LOD1 via detail/crowd.py."""
     out = np.zeros((NLOD, NV), int); n = 0
     for l in range(NLOD):
         for v in range(NV):
@@ -526,8 +527,8 @@ def _grup_pose():
 
 
 def library(cache_dir=None, log=print, varian=None, lods=None):
-    """Koleksi LIB_NAME berisi objek pose (tidak ditaut ke adegan; dipakai lewat Collection Info). Mesh disimpan di
-    cache_dir/figur_<hash>.blend; tanpa cache dibuat ulang (simulasi kain dulu bila npz-nya belum ada)."""
+    """Collection LIB_NAME holding the pose objects (not linked to the scene; used via Collection Info). Meshes are saved in
+    cache_dir/figur_<hash>.blend; without a cache they are rebuilt (cloth simulation first if its npz files are missing)."""
     from greybox import crowd as GB
     t0 = time.time(); coll = bpy.data.collections.get(LIB_NAME) or bpy.data.collections.new(LIB_NAME); folder = cache_dir or os.path.join(bpy.app.tempdir, 'crowd_bake')
     names = {(l, v): f'crowd_fig_L{l}_V{v:02d}' for l in range(NLOD) for v in range(NV) if (l > 0 or LOD0[v]) and (varian is None or v in varian) and (lods is None or l in lods)}
@@ -535,7 +536,7 @@ def library(cache_dir=None, log=print, varian=None, lods=None):
     if path and os.path.exists(path):
         with bpy.data.libraries.load(path, link=False) as (src, dst): dst.meshes = [n for n in src.meshes if n in names.values()]
         meshes = {me.name: me for me in dst.meshes if me is not None}; meshes = meshes if len(meshes) == len(names) else {}
-        if meshes: log(f'[crowd] pustaka figur dari cache {os.path.basename(path)}')
+        if meshes: log(f'[crowd] figure library from cache {os.path.basename(path)}')
     if not meshes:
         perlu = sorted({VARIAN[v]['resep'] for _, v in names} | ({'duduk'} if any(VARIAN[v].get('barang') == 'kursi_roda' for _, v in names) else set())); FK.siapkan(folder, perlu, log=log)
         for n in perlu: _KAIN[n] = _lengan_ikut(n, FK.muat(n, folder))
@@ -544,7 +545,7 @@ def library(cache_dir=None, log=print, varian=None, lods=None):
             for f in os.listdir(cache_dir):
                 if f.startswith('figur_') and f.endswith(('.blend', '.json')): os.remove(os.path.join(cache_dir, f))
             bpy.data.libraries.write(path, set(meshes.values()), fake_user=True, compress=True)
-        log(f'[crowd] pustaka figur dibuat: {len(meshes)} mesh, {time.time() - t0:.1f} dtk')
+        log(f'[crowd] figure library built: {len(meshes)} meshes, {time.time() - t0:.1f} s')
     mats = {}; ng = _grup_pose(); sid = next(i.identifier for i in ng.interface.items_tree if i.name == 'Pose')
     for (l, v), nm in names.items():
         me = meshes[nm]; me.name = nm
@@ -556,5 +557,5 @@ def library(cache_dir=None, log=print, varian=None, lods=None):
             if ob.name not in coll.objects: coll.objects.link(ob)
             md = ob.modifiers.get('crowd_pose') or ob.modifiers.new('crowd_pose', 'NODES'); md.node_group = ng; GB._inp(md, 'Pose').value = f'p{p:02d}'
     tr = {l: [meshes[nm]['tri'] for (a, _), nm in names.items() if a == l] for l in range(NLOD)}
-    log(f'[crowd] pustaka figur: {NV} varian, segitiga per LOD ' + ', '.join(f'L{l} {min(t)}-{max(t)}' for l, t in tr.items() if t) + f', {len(coll.objects)} pose, {time.time() - t0:.1f} dtk')
+    log(f'[crowd] figure library: {NV} variants, triangles per LOD ' + ', '.join(f'L{l} {min(t)}-{max(t)}' for l, t in tr.items() if t) + f', {len(coll.objects)} poses, {time.time() - t0:.1f} s')
     return coll

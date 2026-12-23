@@ -1,6 +1,6 @@
-"""Alat bersama rantai tampilan: baca/tulis EXR, OIDN, dan parameter tampilan per detik film.
+"""Shared tools of the look chain: read/write EXR, OIDN, and the look parameters per film second.
 
-Pembaca EXR dan pemanggil OIDN diadaptasi dari cinematic-city-blender (source/pipeline/common.py, lisensi MIT,
+The EXR reader and the OIDN caller are adapted from cinematic-city-blender (source/pipeline/common.py, MIT licence,
 (c) 2026 the Cinematic City Blender contributors).
 """
 import ctypes, glob, json, math, os
@@ -9,10 +9,10 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LOOK_JSON = os.path.join(ROOT, 'pipeline', 'look', 'look.json')
 
-import OpenImageIO as oiio          # pip install OpenImageIO (venv server: setup.sh memasangnya)
+import OpenImageIO as oiio          # pip install OpenImageIO (server venv: setup.sh installs it)
 
 def read_exr(path, want=None):
-    """-> dict nama kanal -> float32 [h, w]; semua subimage. want: daftar potongan nama."""
+    """-> dict channel name -> float32 [h, w]; all subimages. want: list of name fragments."""
     i = oiio.ImageInput.open(path)
     if not i: raise IOError(path + ': ' + oiio.geterror())
     out = {}; s = 0
@@ -25,8 +25,8 @@ def read_exr(path, want=None):
     i.close(); return out
 
 def chan(ch, layer, comps=None):
-    """Ambil kanal satu pass, mis. chan(ch, 'Combined') -> [h, w, 3]; chan(ch, 'Mist') -> [h, w, 1].
-    Komponen dipilih otomatis: RGB, XYZ, atau Z."""
+    """Get the channels of one pass, e.g. chan(ch, 'Combined') -> [h, w, 3]; chan(ch, 'Mist') -> [h, w, 1].
+    The components are chosen automatically: RGB, XYZ, or Z."""
     keys = {k.split('.')[-1]: k for k in ch if k.split('.')[-2:-1] == [layer]}
     if not keys: raise KeyError(layer)
     comps = comps or next(c for c in ('RGB', 'XYZ', 'Z') if all(x in keys for x in c))
@@ -47,10 +47,10 @@ def _oidn_lib():
         c += sorted(glob.glob(os.path.join(r, 'lib', 'libOpenImageDenoise.so*')))
     for p in c:
         if p and os.path.exists(p): return ctypes.CDLL(p)
-    raise SystemExit('libOpenImageDenoise tidak ditemukan; set OIDN_LIB atau BLENDER')
+    raise SystemExit('libOpenImageDenoise not found; set OIDN_LIB or BLENDER')
 
 class OIDN:
-    """Denoise CPU dengan albedo dan normal yang ikut dibersihkan (cleanAux)."""
+    """CPU denoise with albedo and normal that are cleaned too (cleanAux)."""
     def __init__(s):
         L = s.L = _oidn_lib(); vp = ctypes.c_void_p
         L.oidnNewDevice.restype = vp; L.oidnNewFilter.restype = vp; L.oidnNewFilter.argtypes = [vp, ctypes.c_char_p]; L.oidnCommitDevice.argtypes = [vp]
@@ -75,15 +75,15 @@ class OIDN:
         n = s._run([(b'normal', nrm)], np.empty((h, w, 3), np.float32), False, False)
         return s._run([(b'color', c), (b'albedo', a), (b'normal', n)], np.empty((h, w, 3), np.float32), True, True)
 
-LOG_KEYS = ('exposure', 'dens', 'glow', 'city')      # diinterpolasi dalam log (perubahan berlipat terasa rata)
+LOG_KEYS = ('exposure', 'dens', 'glow', 'city')      # interpolated in log (multiplicative changes feel even)
 
 def look(section, t, path=LOOK_JSON):
-    """Parameter satu bagian look.json pada detik t. Bagian berisi daftar kunci {"t": detik, ...}; angka dan daftar
-    angka diinterpolasi linear di antara kunci (LOG_KEYS dalam log), nilai lain diambil dari kunci sebelumnya.
-    Kunci boleh hanya memuat parameter yang berubah."""
+    """Parameters of one section of look.json at second t. A section holds a list of keys {"t": seconds, ...}; numbers and lists
+    of numbers are interpolated linearly between keys (LOG_KEYS in log), other values are taken from the previous key.
+    A key may hold only the parameters that change."""
     raw = sorted(json.load(open(path))[section], key=lambda k: k['t'])
     keys, prev = [], {}
-    for k in raw:                                    # kunci boleh hanya memuat yang berubah; sisanya dari kunci sebelumnya
+    for k in raw:                                    # a key may hold only what changes; the rest comes from the previous key
         prev = dict(prev, **k); keys.append(prev)
     if t <= keys[0]['t']: return dict(keys[0])
     if t >= keys[-1]['t']: return dict(keys[-1])
@@ -99,7 +99,7 @@ def look(section, t, path=LOOK_JSON):
     return r
 
 def rays(cam, w, h):
-    """Arah sinar dunia per piksel [h, w, 3] (sensor 36 mm horizontal)."""
+    """World ray direction per pixel [h, w, 3] (36 mm horizontal sensor)."""
     M = np.array(cam['matrix'], np.float64); f = cam['lens'] / cam['sensor']
     x = ((np.arange(w) + .5) / w - .5) / f; y = (.5 - (np.arange(h) + .5) / h) / f * h / w
     d = np.stack([np.broadcast_to(x, (h, w)), np.broadcast_to(y[:, None], (h, w)), np.full((h, w), -1.0)], -1)

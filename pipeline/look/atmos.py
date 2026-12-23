@@ -1,13 +1,13 @@
-"""Haze volumetrik: hamburan tunggal yang di-ray-march pada grid froxel kamera, dengan peta bayangan matahari nyata,
-sehingga berkas cahaya dan bayangan bukit masuk ke haze.
+"""Volumetric haze: single scattering ray-marched on a camera froxel grid, with a real sun shadow map,
+so that light shafts and hill shadows enter the haze.
 
-Diadaptasi dari cinematic-city-blender (source/pipeline/atmos.py, lisensi MIT). Perubahan untuk Makkah:
-- irisan kedalaman eksponensial dari 1,5 m sampai 15 km (kota itu hanya 105-480 m), karena film ini bergerak dari
-  kaki jamaah sampai lembah 9 km;
-- kerapatan menipis menurut tinggi di atas lantai mataf, dengan lapisan lembah; derau besar yang bergeser angin;
-- fase Henyey-Greenstein yang dinormalkan (debu: hamburan ke depan kuat), energi matahari sama dengan lampu adegan;
-- cahaya langit untuk haze bergantung azimut sinar: hangat ke arah matahari saat senja (sky.horizon_tint).
-Semua warna linear.
+Adapted from cinematic-city-blender (source/pipeline/atmos.py, MIT licence). Changes for Makkah:
+- exponential depth slices from 1.5 m to 15 km (that city was only 105-480 m), because this film moves from the
+  feet of the crowd to a 9 km valley;
+- density thinning with height above the mataf floor, with a valley layer; large-scale noise shifted by the wind;
+- normalised Henyey-Greenstein phase (dust: strong forward scattering), sun energy equal to the scene lamp;
+- sky light for the haze depends on the ray azimuth: warm towards the sun at dusk (sky.horizon_tint).
+All colours are linear.
 """
 import json, os
 import numpy as np
@@ -16,7 +16,7 @@ from common import read_exr
 import sky as skylib
 
 class Sun:
-    """Peta kedalaman dari arah matahari. lit(P) = 1 bila titik P terkena matahari."""
+    """Depth map from the sun direction. lit(P) = 1 if point P is lit by the sun."""
     def __init__(s, path_noext):
         j = json.load(open(path_noext + '.json'))
         s.none = j.get('none', False)
@@ -33,16 +33,16 @@ class Sun:
         return (-q[..., 2] < z + bias).astype(np.float32)
 
 class SunMix:
-    """Dua peta matahari yang mengapit satu frame (render_pass.py sunmap --step N): lit() dicampur menurut jarak waktu,
-    jadi berkas cahaya di haze berpindah halus tanpa menghitung peta di setiap frame."""
+    """Two sun maps around a frame (render_pass.py sunmap --step N): lit() is blended by distance in time,
+    so light shafts in the haze move smoothly without computing a map for every frame."""
     def __init__(s, a, b, w):
         s.a, s.b, s.w = a, b, w; s.none = a.none and b.none
     def lit(s, P, bias=1.0):
         return s.a.lit(P, bias) * (1 - s.w) + s.b.lit(P, bias) * s.w
 
 def sun_for(d, f, gap=24):
-    """Peta matahari untuk frame f di folder d: peta frame itu sendiri, campuran dua peta yang mengapitnya (jarak
-    masing-masing <= gap frame), satu peta terdekat di ujung rentang, atau None bila tidak ada."""
+    """Sun map for frame f in folder d: the frame's own map, a blend of the two maps around it (each
+    within <= gap frames), the single nearest map at the end of a range, or None if there is none."""
     if os.path.exists(f'{d}/sunmap_{f:04d}.json'): return Sun(f'{d}/sunmap_{f:04d}')
     lo = next((k for k in range(f - 1, f - gap - 1, -1) if os.path.exists(f'{d}/sunmap_{k:04d}.json')), None)
     hi = next((k for k in range(f + 1, f + gap + 1) if os.path.exists(f'{d}/sunmap_{k:04d}.json')), None)
@@ -64,13 +64,13 @@ def hg(cos, g):
     return (1 - g * g) / (4 * np.pi * np.power(1 + g * g - 2 * g * cos, 1.5))
 
 def sun_radiance(sun_alt):
-    """Energi dan warna lampu matahari adegan (sama dengan build_animatic.world_and_sun)."""
+    """Energy and colour of the scene sun lamp (same as build_animatic.world_and_sun)."""
     day = min(max((sun_alt + 1.0) / 6.0, 0.0), 1.0)
     warm = min(max((sun_alt - 2.0) / 18.0, 0.0), 1.0)
     return 4.0 * day * np.array([1.0, 0.62 + 0.33 * warm, 0.38 + 0.52 * warm], np.float32)
 
 def froxels(cam, sun, p, skyp, W, H, D=80):
-    """-> (I [D+1, H, W, 3] cahaya terhambur kumulatif, T [D+1, H, W] transmitansi kumulatif, batas irisan e[D+1])."""
+    """-> (I [D+1, H, W, 3] cumulative in-scattered light, T [D+1, H, W] cumulative transmittance, slice boundaries e[D+1])."""
     from common import rays
     near, far = p['near'], p['far']
     e = near * (far / near) ** (np.arange(D + 1) / D)
@@ -101,7 +101,7 @@ def froxels(cam, sun, p, skyp, W, H, D=80):
         S = ni.gaussian_filter(S, (0.8, 1.2, 1.2))
     for k in range(D):
         dz = e[k + 1] - e[k]
-        a = 1 - np.exp(-rho[k] * dz)                                  # bagian cahaya yang dihamburkan irisan ini
+        a = 1 - np.exp(-rho[k] * dz)                                  # fraction of light scattered by this slice
         src = (S[k] * ph)[..., None] * Esun + Lsky
         acc_I = acc_I + src * (a * acc_T)[..., None]
         acc_T = acc_T * (1 - a)
@@ -110,13 +110,13 @@ def froxels(cam, sun, p, skyp, W, H, D=80):
     return I, T, e
 
 def apply(img, dist, cam, sun, p, skyp, sky_mask=None):
-    """img [h, w, 3] linear, dist jarak sinar [h, w] (m). Kembalikan gambar dengan haze."""
+    """img [h, w, 3] linear, dist ray distance [h, w] (m). Returns the image with haze."""
     h, w = dist.shape
     Wf, Hf = min(480, w // 4), min(270, h // 4)
     D = int(p.get('slices', 80))
     I, T, e = froxels(cam, sun, p, skyp, Wf, Hf, D)
     near, far = e[0], e[-1]
-    k = np.log(np.clip(dist, near, far) / near) / np.log(far / near) * D          # posisi irisan pecahan, 0..D
+    k = np.log(np.clip(dist, near, far) / near) / np.log(far / near) * D          # fractional slice position, 0..D
     fade = np.clip(dist / near, 0, 1)
     yy = (np.arange(h) + .5) / h * Hf - .5; xx = (np.arange(w) + .5) / w * Wf - .5
     co = np.stack([k, np.broadcast_to(yy[:, None], (h, w)), np.broadcast_to(xx, (h, w))])

@@ -1,17 +1,17 @@
-"""Pembantu geometri modul detail abraj (tahap 5): penampung mesh (Bag), purwarupa instans fasad, mesin tumbuh
-(Geometry Nodes), dan bahan lokal 'abraj_*'.
+"""Geometry helpers of the abraj detail module (stage 5): mesh container (Bag), facade instance prototypes, growth engine
+(Geometry Nodes), and local 'abraj_*' materials.
 
-Purwarupa fasad: asal di dasar, sumbu x sepanjang dinding (tengah = 0), +y = ke luar, muka terluar dinding di y = 0,
-kaca di y negatif. Satuan lantai di dalam purwarupa selalu LT = 3,6 m; tinggi sebenarnya diatur skala Z titiknya, jadi
-nomor lantai di bahan kaca = floor(z lokal / LT).
+Facade prototypes: origin at the base, x axis along the wall (middle = 0), +y = outwards, outermost wall face at y = 0,
+glass at negative y. The floor unit inside a prototype is always LT = 3.6 m; the actual height is set by the point's Z scale, so
+floor number in the glass material = floor(local z / LT).
 
-Ketelitian (lib/camera): 3,9 piksel/m di 4K pada dtk 65, 2,7 pada 67, 1,4 pada 77-80. Pilar, relung kaca, dan balok
-lantai (>= 0,4 m) adalah geometri; panel batu, tirai, dan kamar menyala lewat bahan.
+Precision (lib/camera): 3.9 pixels/m at 4K at 65 s, 2.7 at 67, 1.4 at 77-80. Piers, glass recesses and floor
+beams (>= 0.4 m) are geometry; stone panels, curtains and lit rooms are done in the materials.
 
-Mesin tumbuh: bangunan tumbuh dari bawah ke atas TANPA meregang. Tinggi z dipetakan ke
-    z' = integral 0..z dari clamp((f - x) / w, 0, 1) dx
-yaitu di bawah f - w bangunan sudah utuh, dalam pita w lantai baru mengembang, di atas f belum ada. f dikunci per bingkai
-supaya puncaknya persis tinggi versi kotak abu-abu (skala Z era.span 'grow') di setiap bingkai.
+Growth engine: the building grows from bottom to top WITHOUT stretching. Height z is mapped to
+    z' = integral 0..z of clamp((f - x) / w, 0, 1) dx
+that is, below f - w the building is already complete, in the band w new floors are unfolding, above f nothing exists yet. f is keyed per
+frame so that the top is exactly the grey-box version's height (era.span 'grow' Z scale) at every frame.
 """
 import math
 import numpy as np
@@ -24,16 +24,16 @@ LT = 3.6
 lin = DM.lin
 
 
-# ================================================================================================= bahan
+# ================================================================================================= materials
 
-HANGAT = (1.0, 0.60, 0.27)          # lampu kamar
+HANGAT = (1.0, 0.60, 0.27)          # room lamp
 DINGIN = (0.80, 0.90, 1.0)
-AMBAR = (1.0, 0.43, 0.065)           # lis cahaya mahkota menara (foto senja)
-SEJUK = (0.66, 1.0, 0.76)           # muka jam: putih sedikit kehijauan
+AMBAR = (1.0, 0.43, 0.065)           # light trim on the tower crowns (dusk photo)
+SEJUK = (0.66, 1.0, 0.76)           # clock face: slightly greenish white
 
 
 def malam(t, peak=1.0):
-    """Node Value 0 (dtk 72) -> peak (dtk 78), kunci sama dengan greybox.city."""
+    """Value node 0 (72 s) -> peak (78 s), same keys as greybox.city."""
     from greybox.city import _night_socket
     return t._once(('malam', peak), lambda: _night_socket(t.nt, peak))
 
@@ -45,8 +45,8 @@ def _attr(t, name, instancer=False):
 
 
 def _batu(t, cols, rough=0.8, panel=(2.4, 1.2), kotor=1.0, metal=0.0, sorot_c=(1.0, 0.72, 0.42)):
-    """Kulit bangunan berpanel: warna per panel (memudar di jauh), belang besar, alir hujan, dan cahaya sorot
-    (atribut titik 'sorot', 0-1) yang menyala malam."""
+    """Panelled building skin: colour per panel (fades out far away), large blotches, rain streaks, and floodlight
+    (point attribute 'sorot' (floodlight), 0-1) that comes on at night."""
     P = t.Pw(); uv = t.wall_uv(P, t.Nw()); u, v, _ = t.sep(uv)
     col = t.m('FLOOR', t.m('DIVIDE', u, panel[0])); row = t.m('FLOOR', t.m('DIVIDE', v, panel[1]))
     wn = t.white(t.comb(col, row, 3.7)); r1, r2, _ = t.sep(wn.outputs['Color'])
@@ -62,26 +62,26 @@ def _batu(t, cols, rough=0.8, panel=(2.4, 1.2), kotor=1.0, metal=0.0, sorot_c=(1
 
 
 def _kaca(t, dasar=(0.115, 0.185, 0.170), gain=0.095, sewa=1.0, tirai=0.34):
-    """Kaca fasad per kamar (instans, lantai): tirai di siang hari, lampu yang menyala satu per satu di dtk 72-78.
-    Atribut instans: col_var (benih kamar), huni (peluang menyala, 0-1)."""
+    """Facade glass per (instance, floor) room: curtains by day, lamps lighting up one by one at 72-78 s.
+    Instance attributes: col_var (room seed), huni (chance of being lit, 0-1)."""
     x, y, z = t.sep(t.P())
     lantai = t.m('FLOOR', t.mad(z, 1.0 / LT, 1e-3))
     v = _attr(t, 'col_var', True); hu = _attr(t, 'huni', True)
     w1 = t.white(t.comb(t.mul(v, 997.0), lantai, 3.1)); r1, r2, r3 = t.sep(w1.outputs['Color'])
     w2 = t.white(t.comb(t.mul(v, 613.0), lantai, 17.3)); q1, q2, q3 = t.sep(w2.outputs['Color'])
-    # tiap lantai punya kepadatan sendiri (koridor, lantai layanan): sama untuk seluruh menara
+    # each floor has its own density (corridors, service floors): the same for the whole tower
     zw = t.sep(t.Pw())[2]
     fl = t.white(t.comb(t.m('FLOOR', t.m('DIVIDE', zw, LT)), 5.0, 1.0)).outputs[0]
     p = t.mul(t.mul(hu, sewa), t.mad(t.m('POWER', fl, 1.6), 1.7, 0.18))
     on = t.m('LESS_THAN', r1, p)
     n = malam(t); d = t.mul(q1, 0.72)
     nyala = t.mul(on, t.mr(t.m('SUBTRACT', n, d), 0.0, 0.16, smooth=True))
-    # terang tiap kamar: kebanyakan redup (lampu meja, tirai tertutup), sedikit yang terang
+    # brightness of each room: mostly dim (desk lamp, curtains closed), a few bright
     terang = t.mad(t.m('POWER', r3, 5.0), 1.35, 0.17)
     zf = t.m('SUBTRACT', t.mad(z, 1.0 / LT, 0.0), lantai)
     isi = t.mr(zf, 0.30, 0.95, 0.75, 1.25)
     ec = t.mix(r2, HANGAT, (1.0, 0.76, 0.48)); ec = t.mix(t.m('GREATER_THAN', q2, 0.90), ec, DINGIN)
-    redup = t.mul(n, 0.012)                                                # pantulan ruang dalam yang gelap
+    redup = t.mul(n, 0.012)                                                # reflection of the dark interior
     es = t.add(t.mul(t.mul(t.mul(nyala, terang), isi), gain), t.mul(redup, t.mad(q3, 1.0, 0.2)))
     tr = t.mul(t.m('LESS_THAN', q3, tirai), t.mad(q2, 0.5, 0.35))
     c = t.mix(tr, t.cmul(lin(dasar), t.mad(r2, 0.7, 0.62)), lin((0.60, 0.56, 0.48)))
@@ -89,7 +89,7 @@ def _kaca(t, dasar=(0.115, 0.185, 0.170), gain=0.095, sewa=1.0, tirai=0.34):
 
 
 def _lobi(t):
-    """Kaca besar arkade podium dan toko: hangat rata, sebagian terang."""
+    """Large glass of the podium arcade and shops: evenly warm, some lit."""
     x, y, z = t.sep(t.P())
     v = _attr(t, 'col_var', True); hu = _attr(t, 'huni', True)
     r1, r2, r3 = t.sep(t.white(t.comb(t.mul(v, 991.0), t.m('FLOOR', t.m('DIVIDE', z, LT)), 1.0)).outputs['Color'])
@@ -119,7 +119,7 @@ def _sabit(t):
 
 
 def _jam(t):
-    """Muka jam: kaca susu putih; malam putih sedikit kehijauan, tengah lebih terang, tepi meredup, sambungan jejari halus."""
+    """Clock face: milky white glass; at night slightly greenish white, brighter in the middle, dimming at the edge, fine radial joints."""
     r = _attr(t, 'rjam')
     n = t.noise(t.Pw(), 0.16, detail=2).outputs[0]
     e = t.mul(malam(t), t.mul(t.mr(r, 0.0, 1.0, 0.082, 0.056), t.mad(n, 0.24, 0.88)))
@@ -135,7 +135,7 @@ def _polos(col, rough, metal=0.0, spec=0.4, amt=0.25, scale=0.12, emit=None, pea
 
 
 def _atap(t):
-    """Atap datar: beton abu-abu berdebu, petak lapisan kedap, noda."""
+    """Flat roof: dusty grey concrete, waterproofing patches, stains."""
     x, y, _ = t.sep(t.Pw())
     a = t.noise(t.Pw(), 0.05, detail=4, rough=0.65).outputs[0]
     q = t.white(t.comb(t.m('FLOOR', t.mul(x, 0.085)), t.m('FLOOR', t.mul(y, 0.11)), 2.0)).outputs[0]
@@ -144,7 +144,7 @@ def _atap(t):
 
 
 def _tenda(t):
-    """Membran putih tegang di atap menara."""
+    """Taut white membrane on the tower roofs."""
     z = t.sep(t.P())[2]
     n = t.noise(t.Pw(), 0.14, detail=3).outputs[0]
     c = t.cmul(lin((0.86, 0.835, 0.775)), t.mul(t.mad(n, 0.24, 0.86), t.mr(z, 0.0, 3.0, 0.86, 1.0)))
@@ -184,7 +184,7 @@ _mats = {}
 
 
 def mat(name):
-    """Bahan lokal 'abraj_*' (tanpa sampel lampu: emisinya hanya dilihat, tidak dijadikan sumber cahaya)."""
+    """Local 'abraj_*' material (no light sampling: its emission is only seen, not used as a light source)."""
     m = _mats.get(name)
     if m is None or m.name not in bpy.data.materials:
         m = bpy.data.materials.new(name); m.use_nodes = True
@@ -195,14 +195,14 @@ def mat(name):
     return m
 
 
-# ================================================================================================= penampung mesh
+# ================================================================================================= mesh container
 
 class Bag:
-    """Titik dan muka dengan bahan, tanda halus, dan tanda tutup (atap yang mengikuti puncak selama tumbuh)."""
+    """Points and faces with materials, smooth flags, and cap flags (roofs that follow the top while growing)."""
 
     def __init__(self):
         self.v, self.f, self.m, self.s, self.c = [], [], [], [], []
-        self.at = {}                                                       # nama atribut titik -> {indeks: nilai}
+        self.at = {}                                                       # point attribute name -> {index: value}
 
     def add(self, V, F, m, smooth=False, tutup=False, at=None):
         b = len(self.v); self.v.extend(V); one = isinstance(m, str)
@@ -221,7 +221,7 @@ class Bag:
         self.add(V, F, m, at=at)
 
     def loft(self, secs, m, smooth=False, cap=True, tutup=False, at=None):
-        """secs = [ring3d]: cincin titik berjumlah sama (CCW dari atas), dari bawah ke atas. m: satu atau per ruas."""
+        """secs = [ring3d]: rings with the same point count (CCW seen from above), bottom to top. m: one or one per segment."""
         n = len(secs[0]); V = [p for s in secs for p in s]; F, M = [], []
         for k in range(len(secs) - 1):
             for i in range(n):
@@ -233,7 +233,7 @@ class Bag:
             self.f.append(tuple(range(b, b + n))); self.m.append(m if isinstance(m, str) else m[-1]); self.s.append(False); self.c.append(tutup)
 
     def lathe(self, prof, seg, m, cx=0.0, cy=0.0, smooth=True, phase=0.0, cap=True, wob=None):
-        """Benda putar [(r, z)] atau [(r, z, bahan)] (bahan ruas sesudah titik)."""
+        """Solid of revolution [(r, z)] or [(r, z, material)] (material of the segment after the point)."""
         secs, M, cur = [], [], m
         for k, p in enumerate(prof):
             r, z = p[0], p[1]; cur = p[2] if len(p) > 2 else cur
@@ -246,7 +246,7 @@ class Bag:
         self.loft(secs, M, smooth, cap)
 
     def plate(self, outline, y0, y1, m, mside=None):
-        """Pelat tegak: garis tepi [(x, z)] berlawanan jarum jam dilihat dari +y, muka depan di y1."""
+        """Upright slab: outline [(x, z)] counter-clockwise seen from +y, front face at y1."""
         n = len(outline)
         V = [(x, y1, z) for x, z in outline] + [(x, y0, z) for x, z in outline]
         F = [tuple(range(n))] + [((i + 1) % n, i, n + i, n + (i + 1) % n) for i in range(n)]
@@ -268,7 +268,7 @@ class Bag:
         me.polygons.foreach_set('material_index', [idx[n] for n in self.m])
         me.polygons.foreach_set('use_smooth', self.s)
         me.attributes.new('tutup', 'BOOLEAN', 'FACE').data.foreach_set('value', self.c)
-        z = [p[2] - off[2] for p in self.v]                                 # tepi bawah tiap muka (mesin tumbuh)
+        z = [p[2] - off[2] for p in self.v]                                 # bottom edge of each face (growth engine)
         me.attributes.new('dasar', 'FLOAT', 'FACE').data.foreach_set('value', [min(z[i] for i in f) for f in self.f])
         for k, d in self.at.items():
             a = np.zeros(len(self.v), np.float32); a[list(d)] = list(d.values())
@@ -280,10 +280,10 @@ class Bag:
         return sum(len(f) - 2 for f in self.f)
 
 
-# ================================================================================================= mesin tumbuh
+# ================================================================================================= growth engine
 
 class Purwa:
-    """Purwarupa bernama di koleksi 'abraj_purwa' (tidak ditautkan ke adegan); indeks = urutan nama."""
+    """Named prototype in the collection 'abraj_purwa' (prototypes; not linked to the scene); index = name order."""
 
     def __init__(self):
         old = bpy.data.collections.get('abraj_purwa')
@@ -300,7 +300,7 @@ class Purwa:
 
 
 class _G:
-    """Perangkai node Geometry Nodes."""
+    """Geometry Nodes wiring helper."""
 
     def __init__(self, name):
         self.ng = ng = bpy.data.node_groups.new(name, 'GeometryNodeTree')
@@ -333,19 +333,19 @@ class _G:
         return s.outputs
 
     def A(self, z):
-        """Antiturunan clamp((f - x) / w, 0, 1) di z."""
+        """Antiderivative of clamp((f - x) / w, 0, 1) at z."""
         q = self.m('MINIMUM', self.m('MAXIMUM', self.m('SUBTRACT', z, self.m('SUBTRACT', self.f, self.w)), 0.0), self.w)
         return self.m('SUBTRACT', self.m('MINIMUM', z, self.f), self.m('DIVIDE', self.m('MULTIPLY', q, q), self.m('MULTIPLY', self.w, 2.0)))
 
     def peta(self, z):
         if not hasattr(self, 'a0'): self.a0 = self.A(0.0)
         q = self.m('SUBTRACT', self.A(z), self.a0)
-        # bagian yang belum tumbuh terlipat di puncak: beri selisih 4 per mil supaya tutup atap tidak berimpit
+        # the parts not yet grown fold up at the top: offset by 4 per mille so the roof caps do not coincide
         return self.m('ADD', q, self.m('MULTIPLY', self.m('SUBTRACT', z, q), 0.004))
 
 
 def grup_mesh():
-    """Mesh: muka di atas depan tumbuh dihapus kecuali tutup atap; titik lain dipetakan ke tinggi tumbuhnya."""
+    """Mesh: faces above the growth front are removed except roof caps; other points are mapped to their grown height."""
     G = _G('abraj_tumbuh_mesh'); geo = G.gi.outputs[0]
     P = G.posz()
     cmpn = G.n('FunctionNodeCompare', data_type='FLOAT', operation='GREATER_THAN'); G.lk(G.attr('dasar', 'FLOAT'), cmpn.inputs[0]); G.lk(G.f, cmpn.inputs[1])
@@ -364,9 +364,9 @@ def _selesai(G, tumbuh, utuh):
 
 
 def grup_instans(coll):
-    """Titik (pid, rz, scl, tinggi, col_var, huni) -> instans purwarupa, posisi dan skala Z mengikuti pemetaan tumbuh.
-    Titik terurut menurut tinggi, jadi titik yang belum muncul selalu di ekor dan nomor instans lain tidak bergeser
-    (Cycles dengan Persistent Data dan motion blur)."""
+    """Points (pid, rz, scl, height, col_var, huni) -> prototype instances, position and Z scale following the growth mapping.
+    Points are sorted by height, so points not yet visible are always at the tail and other instance numbers do not shift
+    (Cycles with Persistent Data and motion blur)."""
     G = _G('abraj_tumbuh_instans'); geo = G.gi.outputs[0]
     m2p = G.n('GeometryNodeMeshToPoints'); G.lk(geo, m2p.inputs['Mesh'])
     P = G.posz()
@@ -391,7 +391,7 @@ def grup_instans(coll):
             G.lk(s.outputs[0], q.inputs[0]); G.lk(s.outputs[1], q.inputs[1]); G.lk(G.m('MULTIPLY', s.outputs[2], faktor), q.inputs[2]); sc = q.outputs[0]
         G.lk(sc, iop.inputs['Scale'])
         return iop.outputs[0]
-    # skala dihitung dari tinggi asli: simpan sebelum posisi dipindah
+    # scale is computed from the original height: store it before the positions are moved
     st = G.n('GeometryNodeStoreNamedAttribute', data_type='FLOAT', domain='POINT'); G.lk(de.outputs[0], st.inputs['Geometry'])
     st.inputs['Name'].default_value = 'k_tumbuh'; G.lk(k, st.inputs['Value'])
     cx = G.n('ShaderNodeCombineXYZ'); G.lk(P[0], cx.inputs[0]); G.lk(P[1], cx.inputs[1]); G.lk(z0, cx.inputs[2])
@@ -400,7 +400,7 @@ def grup_instans(coll):
 
 
 def depan(T, H, w):
-    """Depan tumbuh f supaya puncak bangunan setinggi H terpetakan ke T."""
+    """Growth front f such that the top of a building of height H is mapped to T."""
     if T >= H - 1e-3: return 1e5
     if T <= w / 2: return math.sqrt(max(2 * w * T, 0.0))
     f = T + w / 2
@@ -413,17 +413,17 @@ def _inp(mod, name):
 
 
 class Tahap:
-    """Satu tahap tumbuh: mesh biasa + titik instans dengan depan tumbuh yang sama. puncak(t) = tinggi di atas dasar."""
+    """One growth stage: ordinary mesh + instance points with the same growth front. puncak(t) (top) = height above the base."""
 
     def __init__(self, purwa, nama, x, y, z):
         self.p, self.nama, self.o, self.B, self.pts = purwa, nama, (x, y, z), Bag(), []
 
     def put(self, name, fn, x, y, z, rz, h, scl=(1.0, 1.0, 1.0), var=0.5, huni=0.0):
-        """h = tinggi sebenarnya (sesudah skala Z)."""
+        """h = actual height (after Z scale)."""
         self.pts.append((x, y, z, rz, scl, self.p.get(name, fn), h, 0.001 + 0.998 * var, huni))
 
     def emit(self, coll, grup, t_in, t_out, puncak, w):
-        """Buat objek dan kunci depan tumbuhnya dari dtk t_in sampai t_out."""
+        """Create the objects and key their growth front from t_in to t_out (s)."""
         obs = []; o = self.o
         if self.B.v:
             obs.append((bpy.data.objects.new(self.nama, self.B.mesh(self.nama, o)), grup[0]))
@@ -437,7 +437,7 @@ class Tahap:
             at.new('scl', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', [c for p in P for c in p[4]])
             obs.append((bpy.data.objects.new(nm, me), grup[1]))
         H = max([v[2] - o[2] for v in self.B.v] + [p[2] + p[6] - o[2] for p in self.pts])
-        ks = H / puncak(t_out)                                             # hiasan atap 1-3 m di atas massa kotak abu-abu ikut mulus
+        ks = H / puncak(t_out)                                             # roof ornaments 1-3 m above the grey-box massing come along smoothly
         assert 0.95 < ks < 1.05, (self.nama, H, puncak(t_out))
         for ob, ng in obs:
             ob.location = o; coll.objects.link(ob)
@@ -448,16 +448,16 @@ class Tahap:
                 s.value = depan(min(ks * puncak((f - 1) / era.FPS), H), H, w) if f < f1 else 1e5
                 s.keyframe_insert('value', frame=f)
             for fc in era._fcurves(ob.animation_data.action):
-                for i, kp in enumerate(fc.keyframe_points):               # kunci terakhir melompat ke 'utuh'
+                for i, kp in enumerate(fc.keyframe_points):               # the last key jumps to 'complete'
                     kp.interpolation = 'LINEAR' if kp.co[0] < f1 - 1 else 'CONSTANT'
             era.span(ob, t_in=t_in, mode_in='pop')
         return [ob for ob, _ in obs]
 
 
-# ================================================================================================= poligon
+# ================================================================================================= polygons
 
 def bersih(ring, eps=0.5):
-    """CCW, tanpa titik kembar dan titik segaris."""
+    """CCW, without duplicate or collinear points."""
     R = [tuple(p) for p in ring]
     if sum(R[i][0] * R[(i + 1) % len(R)][1] - R[(i + 1) % len(R)][0] * R[i][1] for i in range(len(R))) < 0:
         R.reverse()
@@ -474,7 +474,7 @@ def bersih(ring, eps=0.5):
 
 
 def geser(ring, d):
-    """Geser poligon CCW sejauh d ke luar (miter)."""
+    """Offset a CCW polygon outwards by d (miter)."""
     n = len(ring); out = []
     for i in range(n):
         a, b, c = ring[i - 1], ring[i], ring[(i + 1) % n]
@@ -499,7 +499,7 @@ def cincin(ring, z):
 
 
 def balut(B, ring, prof, m, dalam_=2.0, at=None):
-    """Lis mengelilingi poligon: prof [(geser keluar, z)] dari bawah ke atas; ditutup ke dalam sejauh dalam_."""
+    """Moulding around a polygon: prof [(outward offset, z)] from bottom to top; closed inwards by dalam_."""
     secs = [cincin(geser(ring, -dalam_), prof[0][1])] + [cincin(geser(ring, d), z) for d, z in prof] + [cincin(geser(ring, -dalam_), prof[-1][1])]
     if isinstance(m, (list, tuple)): m = [m[0]] + list(m) + [m[-1]]
     n = len(ring)
@@ -507,10 +507,10 @@ def balut(B, ring, prof, m, dalam_=2.0, at=None):
     B.loft(secs, m, cap=False, at=a)
 
 
-# ================================================================================================= purwarupa fasad
+# ================================================================================================= facade prototypes
 
 def petak(w, K, pw, sh, dp, wall='abraj_batu', balok='abraj_balok', kaca='abraj_kaca', sirip=1, bd=0.35):
-    """Petak fasad selebar w, K lantai: setengah pilar pw di kiri dan kanan, balok lantai setinggi sh, kaca di -dp."""
+    """Facade bay of width w, K floors: half a pier pw on the left and right, floor beam of height sh, glass at -dp."""
     B = Bag(); H = K * LT; a = w / 2 - pw
     for s in (-1, 1):
         x0, x1 = (s * w / 2, s * a) if s < 0 else (s * a, s * w / 2)
@@ -530,21 +530,21 @@ def petak(w, K, pw, sh, dp, wall='abraj_batu', balok='abraj_balok', kaca='abraj_
 
 
 def _lengkung(a, zs, r, n=6):
-    """Setengah lengkung lancip kanan: [(x, z)] dari (a, zs) ke (0, zs + r)."""
+    """Right half of a pointed arch: [(x, z)] from (a, zs) to (0, zs + r)."""
     c = max((r * r - a * a) / (2 * a), 0.0); R = a + c; th = math.asin(min(r / R, 1.0))
     return [(-c + R * math.cos(th * i / n), zs + R * math.sin(th * i / n)) for i in range(n)] + [(0.0, zs + r)]
 
 
 def relung(w, H, pw, zs, r, dp, wall='abraj_batu', kaca='abraj_kaca', z0=0.0, balok=0, mb='abraj_balok', hias=None, at=None):
-    """Petak berlengkung lancip: bukaan selebar w - 2 pw, kaki lengkung di zs, tinggi lengkung r; kaca di -dp."""
+    """Pointed-arch bay: opening of width w - 2 pw, arch springing at zs, arch rise r; glass at -dp."""
     B = Bag(); a = w / 2 - pw; half = _lengkung(a, zs, r)
-    full = [(x, z) for x, z in half] + [(-x, z) for x, z in reversed(half[:-1])]      # kanan -> puncak -> kiri
+    full = [(x, z) for x, z in half] + [(-x, z) for x, z in reversed(half[:-1])]      # right -> apex -> left
     for s in (-1, 1):
         x0, x1 = sorted((s * w / 2, s * a))
         B.add([(x0, 0, 0), (x1, 0, 0), (x1, 0, zs), (x0, 0, zs)], [(1, 0, 3, 2)], wall)
         xi = s * a; B.add([(xi, 0, z0), (xi, -dp, z0), (xi, -dp, zs), (xi, 0, zs)], [(0, 1, 2, 3) if s > 0 else (3, 2, 1, 0)], wall)
         xs = [w / 2] + [x for x, _ in half]; zz = [zs] + [z for _, z in half]
-        for i in range(len(xs) - 1):                                      # pasak antara lengkung dan tepi atas
+        for i in range(len(xs) - 1):                                      # wedges between the arch and the top edge
             p = [(s * xs[i], 0, zz[i]), (s * xs[i], 0, H), (s * xs[i + 1], 0, H), (s * xs[i + 1], 0, zz[i + 1])]
             if i == 0: p[0] = (s * w / 2, 0, zs)
             B.add(p, [(0, 1, 2, 3) if s > 0 else (3, 2, 1, 0)], wall)
@@ -558,7 +558,7 @@ def relung(w, H, pw, zs, r, dp, wall='abraj_batu', kaca='abraj_kaca', z0=0.0, ba
         B.add([(-a, -dp, z), (a, -dp, z), (a, -dp + 0.4, z), (-a, -dp + 0.4, z), (-a, -dp, z + 0.9), (a, -dp, z + 0.9), (a, -dp + 0.4, z + 0.9), (-a, -dp + 0.4, z + 0.9)],
               [(4, 5, 6, 7), (2, 3, 7, 6), (3, 2, 1, 0)], mb)
     B.box(-0.12, 0.12, -dp, -dp + 0.4, z0, zs + 0.8 * r, mb)
-    if hias:                                                                # bingkai lengkung menonjol
+    if hias:                                                                # projecting arch frame
         t = hias[1]; o = [(x * (1 + t / a), zs + (z - zs) * (1 + t / r)) for x, z in full]
         V = [(x, 0.0, z) for x, z in full] + [(x, hias[2], z) for x, z in full] + [(x, hias[2], z) for x, z in o] + [(x, 0.0, z) for x, z in o]
         F = [(i + 1 + j * n, i + j * n, i + (j + 1) * n, i + 1 + (j + 1) * n) for j in range(3) for i in range(n - 1)]
@@ -569,7 +569,7 @@ def relung(w, H, pw, zs, r, dp, wall='abraj_batu', kaca='abraj_kaca', z0=0.0, ba
 
 
 def tenda(S=12.0, H=7.0, n=8):
-    """Satu tenda: puncak di tengah, cekung, tepi bawah melengkung naik di tengah sisi."""
+    """One tent: peak in the middle, concave, lower edge curving up at the middle of each side."""
     B = Bag(); V = []
     for j in range(n + 1):
         for i in range(n + 1):
@@ -584,7 +584,7 @@ def tenda(S=12.0, H=7.0, n=8):
 
 
 def mesin(k):
-    """Peralatan atap: kotak pendingin, menara pendingin, rumah lift."""
+    """Rooftop equipment: chiller boxes, cooling towers, lift rooms."""
     B = Bag()
     if k == 0:
         B.box(-3.5, 3.5, -1.8, 1.8, 0.4, 3.0, 'abraj_mesin')
@@ -600,7 +600,7 @@ def mesin(k):
 
 
 def kubah_kaca(W=8.0, D=12.0):
-    """Atap cahaya: tabung kaca berusuk di atas dek podium."""
+    """Skylight: ribbed glass tube on the podium deck."""
     B = Bag(); n = 8; R = W / 2
     for j in range(6):
         y0, y1 = -D / 2 + D * j / 6, -D / 2 + D * (j + 1) / 6
@@ -616,12 +616,12 @@ def kubah_kaca(W=8.0, D=12.0):
 
 
 def bintang(n, R, r, ph=0.0):
-    """Garis tepi bintang n sudut, CCW."""
+    """Outline of an n-pointed star, CCW."""
     return [((R if i % 2 == 0 else r) * math.cos(ph + math.pi * i / n), (R if i % 2 == 0 else r) * math.sin(ph + math.pi * i / n)) for i in range(2 * n)]
 
 
 def bingkai(B, luar, isi, y0, y1, m, cx=0.0, cz=0.0):
-    """Cincin pelat di antara dua garis tepi (jumlah titik sama), muka di y1."""
+    """Slab ring between two outlines (same point count), face at y1."""
     n = len(luar); V = []
     for y, L in ((y0, luar), (y1, luar), (y1, isi), (y0, isi)):
         V += [(cx + p[0], y, cz + p[1]) for p in L]
@@ -633,7 +633,7 @@ def lingkar(r, n=48):
 
 
 def pita(w=8.0, H=9.0):
-    """Petak pita hias di bawah balkon jam: enamel hijau tua, kisi geometris (bintang delapan, ketupat, garis). Bukan huruf."""
+    """Ornamental band bay under the clock balcony: dark green enamel, geometric lattice (eight-pointed stars, lozenges, lines). Not letters."""
     B = Bag()
     B.add([(-w / 2, -0.5, 0), (w / 2, -0.5, 0), (w / 2, -0.5, H), (-w / 2, -0.5, H)], [(1, 0, 3, 2)], 'abraj_enamel')
     for z in (0.0, H - 0.9):
@@ -642,7 +642,7 @@ def pita(w=8.0, H=9.0):
     b8 = lambda k: bintang(8, R * k, R * 0.76 * k, math.pi / 8)
     bingkai(B, b8(1.0), b8(0.80), -0.5, -0.15, 'abraj_kisi', cz=m)
     B.plate([(x, m + z) for x, z in bintang(8, R * 0.50, R * 0.30)], -0.5, -0.12, 'abraj_ornamen', 'abraj_emas')
-    for s in (-1, 1):                                                       # belah ketupat di sambungan antar petak
+    for s in (-1, 1):                                                       # lozenges at the joints between bays
         k = [(s * w / 2, m - 2.3), (s * (w / 2 - 0.85), m), (s * w / 2, m + 2.3)]
         B.plate(k if s < 0 else k[::-1], -0.5, -0.15, 'abraj_kisi')
     return B
@@ -658,7 +658,7 @@ def balustrade(w=4.0, H=3.4):
 
 
 def konsol(w=2.2, secs=((0.0, 0.0), (1.4, 3.0), (2.8, 7.0), (4.4, 11.0))):
-    """Konsol bertingkat (seperti muqarnas) di bawah balkon: tiap tingkat menjorok, bercelah gelap di sampingnya."""
+    """Stepped corbel (like muqarnas) under the balcony: each tier juts out, with dark slots beside it."""
     B = Bag(); hw = w * 0.34
     for i in range(len(secs) - 1):
         o0, z0 = secs[i]; o1, z1 = secs[i + 1]; zm = z0 + 0.62 * (z1 - z0)
@@ -674,7 +674,7 @@ def konsol(w=2.2, secs=((0.0, 0.0), (1.4, 3.0), (2.8, 7.0), (4.4, 11.0))):
 
 
 def paviliun(R=3.0, H=9.0, atap='abraj_perunggu', tiang='abraj_batu', seg=8):
-    """Paviliun mahkota bersegi delapan: alas, delapan tiang, lis, kubah runcing bertajuk emas."""
+    """Octagonal crown pavilion: base, eight columns, moulding, gold-tipped pointed dome."""
     B = Bag(); hs = 0.46 * H; ph = math.pi / 8
     B.lathe([(R * 1.06, 0.0), (R * 1.06, 0.7), (R * 0.95, 0.7)], seg, tiang, smooth=False, phase=ph)
     B.lathe([(R * 0.62, 0.6), (R * 0.62, hs)], seg, 'abraj_gelap', smooth=False, phase=ph, cap=False)

@@ -1,10 +1,10 @@
-"""Pembaca data OSM yang sudah diunduh (source/data/fetch_osm.py). Python murni, bisa dipakai di Blender.
+"""Reader for the already downloaded OSM data (source/data/fetch_osm.py). Pure Python, usable inside Blender.
 
     from lib import osm
     osm.core()                      # dict: nodes{id:(x,y,tags)}, ways{id:(node_ids,tags)}, rels{id:(members,tags)}
-    osm.way_xy(wid)                 # [(x, y)] koordinat adegan
-    osm.multipolygon_outers(rid)    # [[(x, y), ...], ...] cincin luar relasi, sudah disambung
-    osm.overpass('osm_buildings')   # elemen JSON Overpass apa adanya
+    osm.way_xy(wid)                 # [(x, y)] scene coordinates
+    osm.multipolygon_outers(rid)    # [[(x, y), ...], ...] outer rings of the relation, already stitched
+    osm.overpass('osm_buildings')   # Overpass JSON elements as they are
 Data © OpenStreetMap contributors, ODbL.
 """
 import json, os
@@ -60,7 +60,7 @@ def overpass(name):
     return json.load(open(os.path.join(ROOT, 'cache', name + '.json')))['elements']
 
 def element_xy(e):
-    """Cincin XY dari elemen Overpass `out geom` (way, atau outer pertama relasi)."""
+    """XY ring of an Overpass `out geom` element (way, or the first outer of a relation)."""
     g = e.get('geometry') or []
     if not g and e.get('type') == 'relation':
         for m in e.get('members', []):

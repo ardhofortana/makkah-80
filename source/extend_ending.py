@@ -1,10 +1,10 @@
-"""Perpanjang adegan yang sudah jadi dari 80 ke 85 detik: orbit penutup ke kiri (lib/camera.py _orbit).
+"""Extend the finished scene from 80 to 85 seconds: the closing orbit to the left (lib/camera.py _orbit).
 
     blender -b adegan.blend --python source/extend_ending.py -- --out adegan85.blend
 
-Tidak ada yang dirakit ulang: semua objek dan kunci sampai dtk 80 tetap, jadi bingkai 1-1921 yang sudah dirender menyambung
-persis. Yang ditambahkan: kunci kamera, matahari dan langit, jam di Menara Jam, gerak jamaah, kawanan burung senja, angin kiswah, dan bagian kota yang
-baru masuk bingkai (detail/city.py ekstra_orbit; tidak dibuat bila modul city tidak ada di adegan).
+Nothing is rebuilt: all objects and keys up to 80 s stay, so the already rendered frames 1-1921 join
+exactly. What is added: keys for the camera, sun and sky, the clock on the Clock Tower, crowd motion, the dusk flock, kiswah wind, and the
+parts of the city that newly enter the frame (detail/city.py ekstra_orbit; not made when the city module is not in the scene).
 """
 import math, os, sys, time
 import bpy
@@ -20,7 +20,7 @@ sc = bpy.context.scene; mulai = time.time()
 
 
 def kurva(id_, akhir):
-    """Semua kurva aksi id_ yang data_path-nya berakhir dengan `akhir`."""
+    """All curves of id_'s action whose data_path ends with `akhir` [suffix]."""
     ad = id_.animation_data
     return [c for c in era._fcurves(ad.action) if c.data_path.endswith(akhir)] if ad and ad.action else []
 
@@ -35,7 +35,7 @@ def kamera():
 
 
 def matahari():
-    """Sama dengan build_animatic.world_and_sun, tiap 1/4 detik; nilai lain (kekuatan langit, exposure) sudah tetap sejak dtk 79."""
+    """Same as build_animatic.world_and_sun, every 1/4 second; the other values (sky strength, exposure) have been constant since 79 s."""
     lo = next(o for o in sc.objects if o.type == 'LIGHT' and o.data.type == 'SUN'); nt = sc.world.node_tree
     sky = next(n for n in nt.nodes if n.type == 'TEX_SKY'); sund = nt.nodes['Combine XYZ']
     for k in range(1, int(4 * (T1 - T0)) + 1):
@@ -50,7 +50,7 @@ def matahari():
 
 
 def jarum_jam():
-    """Jarum meneruskan perlambatannya: 17:51 (dtk 80) -> +2 menit per 2,5 dtk, tetap di dalam +-25 menit dari jam film."""
+    """The hands continue their slow-down: 17:51 (80 s) -> +2 minutes per 2.5 s, staying within +-25 minutes of the film clock."""
     n = 0
     for ob in sc.objects:
         if not ob.name.startswith('abraj_jarum_'): continue
@@ -62,16 +62,16 @@ def jarum_jam():
 
 
 def jamaah():
-    """Input awan titik jamaah: waktu tawaf diteruskan dengan laju terakhir, posisi kamera (pilihan LOD) mengikuti orbit."""
+    """Inputs of the crowd point clouds: tawaf time continues at its last rate, camera position (LOD choice) follows the orbit."""
     n = 0
     for ob in [o for o in sc.objects if o.name.startswith('crowd_') and o.modifiers.get('crowd_gn') and o.animation_data]:
         nama = {i.identifier: i.name for i in ob.modifiers['crowd_gn'].node_group.interface.items_tree if getattr(i, 'in_out', '') == 'INPUT'}
         for fc in era._fcurves(ob.animation_data.action):
             k = next((v for i, v in nama.items() if 'properties.inputs' in fc.data_path and i in fc.data_path.replace(']', '.').replace('"', '.').split('.')), None)
-            if k in ('T dense', 'T free'):                     # kunci linear sampai F0: teruskan lajunya
+            if k in ('T dense', 'T free'):                     # linear keys up to F0: continue at the same rate
                 a, b = fc.keyframe_points[-2].co, fc.keyframe_points[-1].co; v = b[1] + (b[1] - a[1]) / (b[0] - a[0]) * (F1 + 2 - F0)
                 fc.keyframe_points.insert(F1 + 2, v, options={'FAST'}).interpolation = 'LINEAR'
-            elif k in ('T dense c', 'T free c'):               # tangga CONSTANT di f - 0,5 (detail/crowd.py kunci_tengah)
+            elif k in ('T dense c', 'T free c'):               # CONSTANT steps at f - 0.5 (detail/crowd.py kunci_tengah)
                 P = fc.keyframe_points; b = P[-1].co[1]; laju = (b - P[-2].co[1]) if P[-1].co[0] > F0 - 1 else 0.0
                 if laju:
                     for f in range(F0 + 1, F1 + 2): P.insert(f - .5, b + laju * (f - F0), options={'FAST'}).interpolation = 'CONSTANT'
@@ -84,21 +84,21 @@ def jamaah():
     return n
 
 
-# Kawanan Senja sesudah dtk 80: berbelok dari arah tenggara ke barat daya dan terbang menjauh ke matahari terbenam, naik pelan.
-# Titik di dtk 80 = nilai jalur lama di detik itu, jadi jalur sampai dtk 80 tidak berubah.
+# Senja [dusk] flock after 80 s: turns from the southeast to the southwest and flies off towards the sunset, climbing slowly.
+# The point at 80 s = the value of the old path at that second, so the path up to 80 s does not change.
 SENJA_LANJUT = dict(v=[(82.0, 11.5), (90, 12.0)], h=[(80.4, 125.0), (81.2, 140.0), (83.0, 196.0), (84.2, 224.0), (85.0, 234.0), (90, 238.0)],
                     vz=[(81.0, -.4), (82.5, 1.0), (90, 1.0)])
 
 
-# Jalur pusat kawanan di layar (x, y pecahan bingkai dari kiri atas; jarak m): melambat di kanan Menara Jam, lalu mengecil.
+# Path of the flock centre on screen (x, y as frame fractions from the top left; distance m): slows right of the Clock Tower, then shrinks.
 SENJA_LAYAR = [(81.0, .50, .300, 35.5), (82.2, .45, .295, 44.0), (83.6, .465, .260, 64.0), (85.0, .50, .225, 92.0)]
 
 
 def rencana_senja():
-    """Burung kawanan Senja sampai dtk 85: (burung dengan posisi dan rot dari terbangnya sendiri, geseran kawanan (N, 3)).
-    Kamera mengorbit 137 m/dtk sedangkan kawanan hanya ~35 m darinya; tanpa geseran burung terlempar mundur ke kanan. Jadi
-    sesudah dtk 80 pusat kawanan mengikuti SENJA_LAYAR (kecepatan awal = kecepatan di layar pada dtk 80); arah badan, kemiringan,
-    dan susunan burung tetap dari terbangnya sendiri."""
+    """Birds of the Senja [dusk] flock up to 85 s: (birds with position and rot from their own flight, flock shift (N, 3)).
+    The camera orbits at 137 m/s while the flock is only ~35 m from it; without a shift the birds are flung back to the right. So
+    after 80 s the flock centre follows SENJA_LAYAR [screen path] (initial velocity = velocity on screen at 80 s); body direction, bank,
+    and the arrangement of the birds still come from their own flight."""
     import numpy as np
     from greybox import pigeons as gb
     gb.NF = F1 + 2; jadwal = [dict(f, t1=T1) if f['name'] == 'Senja' else f for f in gb.schedule()]; gb.schedule = lambda: jadwal
@@ -145,9 +145,9 @@ for ob in sc.objects:
         for c in kurva(ob, 'location'):
             if c.keyframe_points[-1].co[0] >= F0 - 1: c.extrapolation = 'LINEAR'; na += 1
 sc.frame_end = F1
-print(f'[perpanjang] kunci f{F0}-f{F1}: {nj} jarum jam, {nc} kurva jamaah, {na} kurva angin, {nk} burung; {time.time() - mulai:.0f} dtk', flush=True)
+print(f'[perpanjang] keys f{F0}-f{F1}: {nj} clock hands, {nc} crowd curves, {na} wind curves, {nk} birds; {time.time() - mulai:.0f} s', flush=True)
 if 'city' in bpy.data.collections and '--tanpa-kota' not in A:
     sc.frame_set(1); from detail import city; city.ekstra_orbit(sc)
 sc.frame_set(F0)
 bpy.ops.wm.save_as_mainfile(filepath=OUT, compress=True)
-print(f'[perpanjang] tersimpan {OUT}, {time.time() - mulai:.0f} dtk', flush=True)
+print(f'[perpanjang] saved {OUT}, {time.time() - mulai:.0f} s', flush=True)

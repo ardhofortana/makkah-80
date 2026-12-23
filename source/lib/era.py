@@ -1,19 +1,19 @@
-"""Waktu film dan mesin era untuk kotak abu-abu.
+"""Film time and era engine for the grey-box.
 
-Setiap objek menyimpan properti `t_in` / `t_out` (detik film) dan dianimasikan dengan kunci:
-    grow : skala Z 0 -> 1 mulai t_in selama `dur_in` (asal objek harus di dasar)
-    rise : naik dari bawah tanah (lokasi Z -tinggi -> 0)
-    pop  : hanya muncul/hilang
-dan saat keluar:
-    sink : skala Z 1 -> 0 mulai t_out selama `dur_out`
-    drop : turun ke bawah tanah
-    pop  : hilang
+Every object stores the properties `t_in` / `t_out` (film time, s) and is animated with keys:
+    grow : Z scale 0 -> 1 from t_in over `dur_in` (object origin must be at the base)
+    rise : rises from below ground (location Z -height -> 0)
+    pop  : only appears/disappears
+and on exit:
+    sink : Z scale 1 -> 0 from t_out over `dur_out`
+    drop : goes down below ground
+    pop  : disappears
 """
 import bpy
 
 FPS = 24
 DURATION = 80.0
-FRAME_END = int(DURATION * FPS)          # 1920; frame 1 = detik 0
+FRAME_END = int(DURATION * FPS)          # 1920; frame 1 = 0 s
 
 def frame(t):
     return 1 + round(t * FPS)
@@ -48,7 +48,7 @@ def _fcurves(action):
     return out
 
 def span(obj, t_in=None, t_out=None, mode_in='grow', mode_out='sink', dur_in=1.0, dur_out=1.0, height=None):
-    """Pasang masa hidup objek. t_in None = sudah ada sejak awal; t_out None = ada sampai akhir."""
+    """Set an object's lifetime. t_in None = there from the start; t_out None = stays until the end."""
     obj['t_in'] = -1.0 if t_in is None else float(t_in)
     obj['t_out'] = 999.0 if t_out is None else float(t_out)
     h = height if height is not None else max(obj.dimensions.z, 1.0)

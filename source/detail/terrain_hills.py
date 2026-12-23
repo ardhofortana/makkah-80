@@ -1,15 +1,15 @@
-"""Bukit, dasar lembah, dan lantai Saudi untuk seluruh film (tahap 5). Dipanggil detail/terrain_detail.py.
+"""Hills, valley floor and Saudi floor for the whole film (stage 5). Called by detail/terrain_detail.py.
 
-Isi berkas (semua deterministik; bagian numpy bisa dijalankan tanpa Blender):
-1. Derau dasar (_hash, _perlin, _blok) yang juga dipakai terrain_detail.
-2. masks(): raster tapak kota (kapling hijaz, bangunan dan jalan OSM, isian city, Abraj, masjid). Di tapak itu medan tetap
-   = lib.terrain.height (rumah dan jalan modul lain berdiri di sana); relief batu hanya di antaranya.
-3. erosion(): alur air (gully) dari simulasi aliran sederhana di atas DEM, hanya bagian frekuensi tingginya yang dipakai,
-   jadi siluet besar DEM tetap.
-4. Heights: medan modern + topi bukit lama + relief batu; dipakai mesh, bongkah, dan teras.
-5. build_medan(): mesh bertingkat (sel 0,6 m di lereng dekat kamera sampai 80 m di cakrawala) tanpa celah antartingkat.
-6. Bahan medan (batuan, talus, pasir wadi, tanah kota, tanah gusuran per waktu).
-7. lantai_saudi(): lantai batu di sekitar bangunan Saudi, pengganti lantai_marmer; teras dan dinding penahan modern.
+File contents (all deterministic; the numpy parts can run without Blender):
+1. Base noise (_hash, _perlin, _blok), also used by terrain_detail.
+2. masks(): city footprint raster (hijaz plots, OSM buildings and roads, city infill, Abraj, mosque). In that footprint the terrain stays
+   = lib.terrain.height (other modules' houses and roads stand there); rock relief only in between.
+3. erosion(): water channels (gullies) from a simple flow simulation over the DEM; only its high-frequency part is used,
+   so the large DEM silhouette stays.
+4. Heights: modern terrain + old hill caps + rock relief; used by the mesh, boulders and terraces.
+5. build_medan(): multi-level mesh (0.6 m cells on slopes near the camera up to 80 m at the horizon) without gaps between levels.
+6. Terrain material (rock, talus, wadi sand, city ground, cleared ground by time).
+7. lantai_saudi(): stone floor around the Saudi buildings, replacing lantai_marmer; modern terraces and retaining walls.
 Data (c) OpenStreetMap contributors, ODbL.
 """
 import hashlib, math, os, time
@@ -23,7 +23,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 BAKE = os.path.join(ROOT, 'cache', 'bake', 'terrain_detail')
 
 
-# ============================================================================== derau
+# ============================================================================== noise
 
 def _hash(ix, iy, seed):
     a = np.asarray(ix).astype(np.int64).astype(np.uint64)
@@ -35,7 +35,7 @@ def _hash(ix, iy, seed):
 
 
 def _perlin(x, y, lam, seed):
-    """Derau gradien 2D, kira-kira -1..1, panjang gelombang lam (m)."""
+    """2D gradient noise, roughly -1..1, wavelength lam (m)."""
     u = np.asarray(x, float) / lam + 0.37 * seed; v = np.asarray(y, float) / lam - 0.71 * seed
     i = np.floor(u); j = np.floor(v); fu = u - i; fv = v - j
 
@@ -53,7 +53,7 @@ def _ss(e0, e1, x):
 
 
 def _blur(a, k):
-    """Rata-rata kotak (2k+1)^2 sel, tepi diulang."""
+    """Box mean over (2k+1)^2 cells, edges repeated."""
     out = a.astype(np.float32)
     for ax in (0, 1):
         pad = [(k + 1, k) if q == ax else (0, 0) for q in (0, 1)]
@@ -65,8 +65,8 @@ def _blur(a, k):
 
 
 def _blok(x, y, lam, seed, tilt=0.55, ang=0.0, aniso=1.0):
-    """Relief blok batu bersendi: sel Voronoi, tiap sel bidang miring dengan tinggi acak. Kembali (tinggi -1..1 kali
-    lam, celah 0..1 di batas sel). ang/aniso: arah dan kepipihan kekar (sendi) batuan."""
+    """Jointed rock block relief: Voronoi cells, each a tilted plane with random height. Returns (height -1..1 times
+    lam, gap 0..1 at cell boundaries). ang/aniso: direction and flattening of the rock joints."""
     c, s = math.cos(ang), math.sin(ang)
     u = (x * c + y * s) / (lam * aniso); v = (-x * s + y * c) / lam
     i0 = np.floor(u); j0 = np.floor(v)
@@ -87,10 +87,10 @@ def _blok(x, y, lam, seed, tilt=0.55, ang=0.0, aniso=1.0):
     return 0.5 * r + gx * ex + gy * ey, gap
 
 
-# ============================================================================== grid bantu
+# ============================================================================== helper grid
 
 class Grid:
-    """Raster persegi float32 di pusat dunia: sel `cell` m, ±half m, baris j naik bersama y, titik di pusat sel."""
+    """Square float32 raster at the world centre: cell `cell` m, ±half m, row j increases with y, point at cell centre."""
 
     def __init__(self, half, cell, a=None, fill=0.0):
         self.half, self.cell = float(half), float(cell)
@@ -102,7 +102,7 @@ class Grid:
         return Grid(self.half, self.cell, a)
 
     def at(self, x, y, fill=0.0):
-        """Bilinear; `fill` di luar raster."""
+        """Bilinear; `fill` outside the raster."""
         u = (np.asarray(x) + self.half) / self.cell - 0.5; v = (np.asarray(y) + self.half) / self.cell - 0.5
         i0 = np.clip(np.floor(u).astype(int), 0, self.n - 2); j0 = np.clip(np.floor(v).astype(int), 0, self.n - 2)
         fu = np.clip(u - i0, 0, 1); fv = np.clip(v - j0, 0, 1); A = self.a
@@ -112,12 +112,12 @@ class Grid:
         return np.where(out, fill, o)
 
     def cubic(self, x, y, fill=0.0):
-        """Catmull-Rom (tanpa lipatan di garis sel)."""
+        """Catmull-Rom (no creases at cell lines)."""
         return np.where((np.abs(x) > self.half) | (np.abs(y) > self.half), fill,
                         _cubic(self.a, (np.asarray(x) + self.half) / self.cell - 0.5, (np.asarray(y) + self.half) / self.cell - 0.5))
 
     def poly(self, ring, val=1.0, grow=0.0):
-        """Isi poligon (genap-ganjil); grow > 0 menambah pita selebar grow di sekelilingnya."""
+        """Fill a polygon (even-odd); grow > 0 adds a band of width grow around it."""
         r = np.asarray(ring, float)
         f = lambda v: int(math.floor((v + self.half) / self.cell))
         g = grow + self.cell
@@ -169,7 +169,7 @@ def _cubic(A, u, v):
 
 
 def _dist(m, cell, rmax):
-    """Jarak chamfer (m) ke sel bernilai benar, dijepit rmax. m bool."""
+    """Chamfer distance (m) to true cells, clamped to rmax. m bool."""
     d = np.where(m, 0.0, rmax).astype(np.float32); a, b = cell, cell * 1.414
     for _ in range(int(math.ceil(rmax / cell))):
         e = d.copy()
@@ -197,7 +197,7 @@ def _sig(*files, extra=''):
 
 
 def _cached(name, sig, fn):
-    """Hasil numpy {nama: array} disimpan di cache/bake/terrain_detail/<name>.npz, dipakai ulang bila sidiknya sama."""
+    """numpy result {name: array} saved to cache/bake/terrain_detail/<name>.npz, reused if its fingerprint is the same."""
     p = os.path.join(BAKE, name + '.npz')
     if os.path.exists(p):
         d = np.load(p)
@@ -210,14 +210,14 @@ def _cached(name, sig, fn):
     return out
 
 
-# ============================================================================== tapak kota
+# ============================================================================== city footprint
 
 M_HALF, M_CELL = 3200.0, 4.0
 
 
 def masks(lots=None):
-    """Grid jarak (m) ke tapak: 'lama' (kapling hijaz), 'baru' (bangunan OSM + isian city + Abraj + masjid),
-    'jalan' (jalan modern, sampai tepi trotoar). Dijepit 40 m. Dari tata letak greybox, jadi sama dengan yang dibangun."""
+    """Grid of distances (m) to footprints: 'lama' (old: hijaz plots), 'baru' (new: OSM buildings + city infill + Abraj + mosque),
+    'jalan' (modern roads, up to the pavement edge). Clamped at 40 m. From the greybox layout, so it matches what is built."""
     sig = _sig('source/greybox/hijaz.py', 'source/greybox/city.py', 'source/lib/citytime.py', 'source/lib/plan.py',
                'cache/terrain_scene.npz', 'cache/osm_buildings.json', 'cache/osm_roads.json', extra=f'v3 {M_HALF} {M_CELL}')
 
@@ -251,7 +251,7 @@ def masks(lots=None):
     return {k: Grid(M_HALF, M_CELL, v) for k, v in d.items()}
 
 
-# ============================================================================== alur air
+# ============================================================================== water channels
 
 E_HALF, E_CELL = 1800.0, 5.0
 
@@ -262,7 +262,7 @@ def _dem(cap=True):
 
 
 def dem_at(A, x, y, cubic=True):
-    """A (grid seperti terrain.grid) di titik (x, y): Catmull-Rom atau bilinear (= terrain.height)."""
+    """A (grid like terrain.grid) at points (x, y): Catmull-Rom or bilinear (= terrain.height)."""
     z, x0, y0, dx = terrain.grid()
     u = (np.asarray(x, float) - x0) / dx; v = (y0 - np.asarray(y, float)) / dx
     if cubic:
@@ -274,7 +274,7 @@ def dem_at(A, x, y, cubic=True):
 
 
 def _geser(a, dj, di):
-    """a digeser: nilai tetangga (j + dj, i + di), tepi diulang."""
+    """a shifted: value of neighbour (j + dj, i + di), edges repeated."""
     P = np.pad(a, 1, mode='edge'); n0, n1 = a.shape
     return P[1 + dj:1 + dj + n0, 1 + di:1 + di + n1]
 
@@ -283,8 +283,8 @@ _ARAH = [(dj, di) for dj in (-1, 0, 1) for di in (-1, 0, 1) if di or dj]
 
 
 def _aliran(z, cell, A, langkah):
-    """Aliran banyak arah (bobot kemiringan^1,6; tanpa pola 45 derajat D8). A = luas tangkapan awal (dilanjutkan
-    `langkah` kali). Kembali (A, tinggi rata-rata penerima, kemiringan terbesar)."""
+    """Multiple flow direction (slope weight^1.6; no 45 degree D8 pattern). A = initial catchment area (propagated
+    `langkah` [steps] times). Returns (A, mean receiver height, largest slope)."""
     W, S = [], np.zeros(z.shape, np.float32)
     for dj, di in _ARAH:
         s = np.maximum(z - _geser(z, dj, di), 0) / (cell * math.hypot(di, dj)); S = np.maximum(S, s); W.append(s ** 1.6)
@@ -296,8 +296,8 @@ def _aliran(z, cell, A, langkah):
 
 
 def erosion():
-    """'alur': relief alur air frekuensi tinggi (m, + punggung, - alur); 'air': 0-1 dasar alur; 'kipas': 0-1 endapan di
-    kaki lereng (kipas rombakan)."""
+    """'alur': high-frequency channel relief (m, + ridge, - channel); 'air': 0-1 channel bed; 'kipas': 0-1 deposit at
+    the slope foot (debris fan)."""
     sig = _sig('cache/terrain_scene.npz', extra=f'erosi v6 {E_HALF} {E_CELL}')
 
     def make():
@@ -314,9 +314,9 @@ def erosion():
             F = 0.030 * keras * np.minimum(A, 900.0) ** 0.5 * _ss(0.06, 0.25, s)
             z = ((z + F * zr) / (1 + F)).astype(np.float32)
             lap = sum(_geser(z, *d) for d in ((1, 0), (-1, 0), (0, 1), (0, -1))) / 4 - z
-            z = z + (0.02 + 0.14 * _ss(0.65, 1.05, s)) * lap        # lereng > ±42 derajat longsor
+            z = z + (0.02 + 0.14 * _ss(0.65, 1.05, s)) * lap        # slopes > ±42 degrees slide
         diff = z - base
-        hp = diff - _blur(_blur(diff, 7), 7)                   # buang komponen > ±70 m
+        hp = diff - _blur(_blur(diff, 7), 7)                   # remove components > ±70 m
         air = _ss(20.0, 160.0, A) * _ss(0.05, 0.2, sl)
         fan = _blur(_blur(_ss(50.0, 400.0, A).astype(np.float32), 3), 3)
         kipas = np.clip(fan * 3.0, 0, 1) * (1 - _ss(0.16, 0.34, sl)) * _ss(0.02, 0.07, sl)
@@ -325,14 +325,14 @@ def erosion():
     return {k: Grid(E_HALF, E_CELL, v) for k, v in d.items()}
 
 
-# ============================================================================== tinggi medan
+# ============================================================================== terrain height
 
-# koridor matahari pagi: cakrawala Ka'bah di azimut 108-134 menentukan detik sinar pertama (BRIEF 11); relief di sana kecil
+# morning sun corridor: the Ka'bah horizon at azimuth 108-134 sets the second of first light (BRIEF 11); relief there is small
 SUN_AZ, SUN_R = (106.0, 111.0, 131.0, 136.0), (120.0, 900.0)
 
 
 class Heights:
-    """Fungsi tinggi medan. main(): medan modern (bukit Bulbul/Omar sudah dipotong) + relief; cap(nama): bukit lama."""
+    """Terrain height function. main(): modern terrain (Bulbul/Omar hills already cut) + relief; cap(name): old hill."""
 
     def __init__(self):
         terrain.grid()
@@ -340,7 +340,7 @@ class Heights:
         self.z = terrain.grid()[0]; self.caps = terrain.CAPS
         self.old = _dem()
         z, x0, y0, dx = terrain.grid()
-        # tinggi di atas dasar lembah terdekat (= greybox.city.relief): bukit batu vs dasar lembah
+        # height above the nearest valley floor (= greybox.city.relief): rocky hill vs valley floor
         lo = self.old.copy()
         for ax in (0, 1):
             b = lo.copy(); s = 1
@@ -350,10 +350,10 @@ class Heights:
         self.rel = self.old - lo
         gy, gx = np.gradient(_blur(self.old, 1), dx); self.slope = np.degrees(np.arctan(np.hypot(gx, gy))).astype(np.float32)
         gy, gx = np.gradient(z, dx); self.slope_m = np.degrees(np.arctan(np.hypot(gx, gy))).astype(np.float32)
-        self.curv = (self.old - _blur(self.old, 3)).astype(np.float32)      # + punggung, - ceruk (m, ±35 m)
+        self.curv = (self.old - _blur(self.old, 3)).astype(np.float32)      # + ridge, - hollow (m, ±35 m)
 
     def fields(self, x, y):
-        """Bidang bahan dan relief di (x, y): bebas (0 di tapak kota, 1 bebas), lereng, batu, talus, pasir, air."""
+        """Material and relief fields at (x, y): bebas (free: 0 in city footprint, 1 free), slope, rock, talus, sand, water."""
         x = np.asarray(x, float); y = np.asarray(y, float); r = np.hypot(x, y)
         dl, db, dj = (self.M[k].at(x, y, 40.0) for k in ('lama', 'baru', 'jalan'))
         rel = dem_at(self.rel, x, y, False)
@@ -364,7 +364,7 @@ class Heights:
         cv = dem_at(self.curv, x, y, False)
         air = self.E['air'].at(x, y); kipas = self.E['kipas'].at(x, y)
         hill = np.maximum(_ss(9.0, 19.0, S + 3.0 * n2), _ss(14.0, 34.0, rel) * _ss(4.0, 11.0, S))
-        # singkapan: lereng curam, punggung, dan pita derau; ceruk dan alur = talus
+        # outcrops: steep slopes, ridges and noise bands; hollows and channels = talus
         o = _ss(0.30, 0.62, 0.036 * (S - 14.0) + 0.05 * cv + 0.30 * n1 + 0.26 * n2 + 0.12 * n3 + 0.18 - 0.35 * air)
         batu = hill * o
         talus = hill * (1 - o)
@@ -373,13 +373,13 @@ class Heights:
                     d_lama=dl, d_baru=db, d_jalan=dj)
 
     def relief(self, x, y, h, F):
-        """Relief batuan (m) di atas DEM lama; oktaf yang lebih halus dari jarak titik h dibuang."""
+        """Rock relief (m) above the old DEM; octaves finer than the point spacing h are dropped."""
         def w(lam):
             return np.clip((lam / np.maximum(h, 1e-3) - 2.0) / 1.2, 0, 1)
         hill, batu, talus = F['hill'], F['batu'], F['talus']
         a = self.E['alur'].cubic(x, y); d = 9.0 * np.tanh(a / 9.0) * hill; kecil = np.zeros(x.shape)
         wx = x + 2.4 * _perlin(x, y, 17.0, SEED + 80); wy = y + 2.4 * _perlin(x, y, 17.0, SEED + 81)
-        # punggung bergerigi: bongkah besar +-55 m hanya di bukit yang tinggi, terkuat di punggung
+        # serrated ridge: large boulders +-55 m only on high hills, strongest on the ridge
         for k, (lam, amp, an) in enumerate(((56.0, 0.115, 1.6), (26.0, 0.14, 1.7), (10.5, 0.17, 1.5), (4.6, 0.20, 1.35), (2.1, 0.20, 1.2))):
             m = (w(lam) > 0) & (batu > 0.02)
             if m.any():
@@ -392,17 +392,17 @@ class Heights:
                 if lam < 6.0:
                     kecil = kecil + e
         for lam, amp in ((14.0, 0.55), (5.5, 0.26), (2.4, 0.15), (1.1, 0.09)):
-            q = 1 - np.abs(_perlin(x, y, lam, SEED + int(lam * 10)))              # rombakan: gundukan bulat tajam di lembahnya
+            q = 1 - np.abs(_perlin(x, y, lam, SEED + int(lam * 10)))              # scree: sharp rounded mounds in the valleys
             e = (q - 0.62) * amp * w(lam) * (talus + 0.35 * batu); d = d + e
             if lam < 6.0:
                 kecil = kecil + e
         d = d + (0.10 * _perlin(x, y, 27.0, SEED + 85) + 0.05 * _perlin(x, y, 7.0, SEED + 86)) * (1 - hill) - 0.02 * (1 - hill)
-        # koridor matahari pagi
+        # morning sun corridor
         az = np.degrees(np.arctan2(x, y)) % 360.0
         k = _ss(SUN_AZ[0], SUN_AZ[1], az) * (1 - _ss(SUN_AZ[2], SUN_AZ[3], az)) * _ss(SUN_R[0], SUN_R[0] + 30, F['r']) \
             * (1 - _ss(SUN_R[1], SUN_R[1] + 200, F['r']))
         d = d * (1 - 0.8 * k) - 0.25 * k * hill
-        # di tapak kota (rumah, bangunan, jalan berdiri di DEM): hanya batu kecil yang sedikit menonjol, tidak pernah berlubang
+        # in city footprints (houses, buildings, roads stand on the DEM): only small, slightly protruding stones, never holes
         kecil = np.clip(kecil, -0.08, 0.7) * np.minimum(1.0, 0.25 + 0.15 * F['d_jalan'])
         return d * F['bebas'] + kecil * (1 - F['bebas'])
 
@@ -410,38 +410,38 @@ class Heights:
         return {k: np.maximum(dem_at(c, x, y, False), 0.0) for k, c in self.caps.items()}
 
     def main(self, x, y, h, F=None, d=None):
-        """(z modern, z bukit lama per topi, F, d). z bukit lama = z + topi + relief, menyelam ke bawah medan di tepinya."""
+        """(modern z, old-hill z per cap, F, d). Old-hill z = z + cap + relief, dipping below the terrain at its edge."""
         F = F or self.fields(x, y)
         d = self.relief(x, y, h, F) if d is None else d
         bil = dem_at(self.z, x, y, False)
         cub = dem_at(self.z, x, y, True)
         z0 = bil + (cub - bil) * F['bebas'] * F['hill']
         cap = self.capsum(x, y); cs = sum(cap.values())
-        # tanah modern di bawah topi: rata/teras, tanpa relief alami; di tepi (topi < 0,5 m) sama persis dengan medan alami
+        # modern ground under the cap: flat/terraced, no natural relief; at the edge (cap < 0.5 m) identical to the natural terrain
         g = _ss(0.6, 7.0, cs)
         graded = 0.12 * _perlin(x, y, 21.0, SEED + 95) + 0.05 * _perlin(x, y, 4.0, SEED + 96) * np.clip(4.0 / np.maximum(h, 0.1) - 1.5, 0, 1)
         zc = {k: z0 + d + c - 0.35 for k, c in cap.items()}
         zm = z0 + d * (1 - g) + graded * g
         for k, c in cap.items():
             zm = np.where(c > 0.35, np.minimum(zm, zc[k] - 0.6 * _ss(0.35, 1.6, c)), zm)
-        # di bawah tanah_detail dan lantai halaman (z 0): sedikit lebih rendah
+        # below tanah_detail and the courtyard floor (z 0): slightly lower
         near = 1 - _ss(128.0, 176.0, F['r'] + 7.0 * _perlin(x, y, 40.0, SEED + 97))
         flat = bil < 0.25
         zm = np.where(flat, np.minimum(zm, bil - 0.03) * near + zm * (1 - near), zm)
         return zm, zc, F, d
 
 
-# ============================================================================== mesh bertingkat
+# ============================================================================== multi-level mesh
 
-U = 0.625                      # satuan kisi (sel terhalus, m)
-TILE = 80.0                    # ubin
-T_HALF = 8960.0                # setengah lebar medan
-LEVELS = [1, 2, 4, 8, 16, 32, 64, 128]     # ukuran sel dalam satuan U (0,625 ... 80 m)
-K_PX = 300.0                   # sel sasaran = jarak terdekat kamera / K_PX (±11 px di 4K 35 mm)
+U = 0.625                      # lattice unit (finest cell, m)
+TILE = 80.0                    # tile
+T_HALF = 8960.0                # half width of the terrain
+LEVELS = [1, 2, 4, 8, 16, 32, 64, 128]     # cell sizes in U units (0.625 ... 80 m)
+K_PX = 300.0                   # target cell = nearest camera distance / K_PX (±11 px in 4K 35 mm)
 
 
 def _tiles(H, half=T_HALF, k_px=K_PX):
-    """Tingkat sel per ubin (nt, nt): menurut jarak kamera terdekat saat ubin itu ada di bingkai, kasar di lembah datar."""
+    """Cell level per tile (nt, nt): by nearest camera distance while that tile is in frame, coarse in flat valleys."""
     nt = int(round(2 * half / TILE)); c = -half + TILE * (np.arange(nt) + 0.5)
     X, Y = np.meshgrid(c, c); x, y = X.ravel(), Y.ravel()
     z = dem_at(H.old, np.clip(x, -8990, 8990), np.clip(y, -8990, 8990), False)
@@ -462,9 +462,9 @@ def _tiles(H, half=T_HALF, k_px=K_PX):
     slope = np.maximum(F['S'], np.maximum(dem_at(H.slope, x + 30, y, False), dem_at(H.slope, x - 30, y, False)))
     rock = _ss(6.0, 13.0, slope)
     cell = np.where(rock < 0.05, np.maximum(cell * 3.0, 2.5), cell * (2.2 - 1.2 * rock))
-    cell = np.where(R < 95.0, 5.0, cell)                                   # di bawah pelataran dan lantai halaman
+    cell = np.where(R < 95.0, 5.0, cell)                                   # under the open ground and courtyard floor
     lv = np.clip(np.floor(np.log2(np.maximum(cell, U) / U) + 0.35), 0, len(LEVELS) - 1).astype(int).reshape(nt, nt)
-    for _ in range(8):                                                      # beda tetangga paling banyak 2 tingkat
+    for _ in range(8):                                                      # neighbours differ by at most 2 levels
         P = np.pad(lv, 1, mode='edge')
         m = np.minimum.reduce([P[1:-1, :-2], P[1:-1, 2:], P[:-2, 1:-1], P[2:, 1:-1]]) + 2
         lv = np.minimum(lv, m)
@@ -472,8 +472,8 @@ def _tiles(H, half=T_HALF, k_px=K_PX):
 
 
 def lattice(lv, nt, half):
-    """Titik unik dan muka (segi empat + segi banyak di batas tingkat, tanpa sambungan T). Kembali
-    (kx, ky bilangan bulat satuan U dari pojok, h per titik, loops, loop_start)."""
+    """Unique points and faces (quads + n-gons at level boundaries, no T-junctions). Returns
+    (kx, ky integers in U units from the corner, h per point, loops, loop_start)."""
     N = int(TILE / U); W = nt * N + 1; keys, hs, quads, tl = [], [], [], []
     for L, c in enumerate(LEVELS):
         J, I = np.nonzero(lv == L)
@@ -493,13 +493,13 @@ def lattice(lv, nt, half):
         m = (n + 1) ** 2; c = LEVELS[L]
         ids = inv[off:off + len(I) * m].reshape(len(I), m); off += len(I) * m
         fine = {s: P[J + 1 + dj, I + 1 + di] < L for s, dj, di in (('S', -1, 0), ('E', 0, 1), ('N', 1, 0), ('W', 0, -1))}
-        full = ids[:, q]                                                    # (ubin, sel, 4)
+        full = ids[:, q]                                                    # (tile, cell, 4)
         keep = np.ones((len(I), n * n), bool); col = np.arange(n * n) % n; row = np.arange(n * n) // n
         side = dict(S=row == 0, E=col == n - 1, N=row == n - 1, W=col == 0)
         for s in 'SENW':
             keep &= ~(fine[s][:, None] & side[s][None])
         Lq.append(full[keep])
-        for k, cidx in zip(*np.nonzero(~keep)):                             # sel di sebelah ubin yang lebih halus
+        for k, cidx in zip(*np.nonzero(~keep)):                             # cells next to a finer tile
             i0, j0 = int(I[k]) * N + int(col[cidx]) * c, int(J[k]) * N + int(row[cidx]) * c
             ring = []
             for s, (ax, ay), (bx, by) in (('S', (0, 0), (1, 0)), ('E', (1, 0), (1, 1)), ('N', (1, 1), (0, 1)), ('W', (0, 1), (0, 0))):
@@ -520,14 +520,14 @@ def lattice(lv, nt, half):
 
 
 def medan_points(H, k_px=K_PX):
-    """Titik mesh medan dengan tinggi dan bidangnya."""
+    """Terrain mesh points with their heights and fields."""
     lv, nt, half = _tiles(H, k_px=k_px)
     kx, ky, h, loops, start = lattice(lv, nt, half)
     x = -half + kx * U; y = -half + ky * U
-    j = 0.27 * h * (np.maximum(np.abs(x), np.abs(y)) < half - 1)            # titik digeser acak: tidak tampak kisi
+    j = 0.27 * h * (np.maximum(np.abs(x), np.abs(y)) < half - 1)            # points jittered randomly: the lattice does not show
     x = x + j * (2 * _hash(kx, ky, SEED + 50) - 1); y = y + j * (2 * _hash(kx, ky, SEED + 51) - 1)
     out = []
-    for a in range(0, len(x), 400000):                                      # hemat memori
+    for a in range(0, len(x), 400000):                                      # save memory
         s = slice(a, a + 400000)
         zm, zc, F, _ = H.main(x[s], y[s], h[s])
         out.append((zm, zc, F))
@@ -536,14 +536,14 @@ def medan_points(H, k_px=K_PX):
     return dict(x=x, y=y, h=h, zm=zm, zc=zc, F=F, loops=loops, start=start, lv=lv)
 
 
-# ============================================================================== waktu tanah kota
+# ============================================================================== city ground timing
 
 W_HALF, W_CELL = 3200.0, 20.0
 
 
 def waktu():
-    """Grid detik film: 'bersih' (rumah lama dibongkar, citytime.trad_out; 999 bila tidak pernah ada rumah) dan 'kota'
-    (tanah kota modern jadi). Dihaluskan supaya batasnya tidak bertangga."""
+    """Film-second grid: 'bersih' (cleared: old houses demolished, citytime.trad_out; 999 if there was never a house) and 'kota'
+    (modern city ground in place). Smoothed so that its boundary is not stair-stepped."""
     sig = _sig('source/lib/citytime.py', 'source/greybox/saudi.py', 'source/greybox/city.py', 'source/lib/plan.py',
                'cache/terrain_scene.npz', extra=f'waktu v2 {W_HALF} {W_CELL}')
 
@@ -563,10 +563,10 @@ def waktu():
     return {k: Grid(W_HALF, W_CELL, v) for k, v in d.items()}
 
 
-# ============================================================================== bahan
+# ============================================================================== materials
 
 def _T(m):
-    """Pembangun node detail.materials._T di atas bahan m (node lama dihapus)."""
+    """detail.materials._T node builder on material m (old nodes removed)."""
     from detail.materials import _T as T
     return T(m)
 
@@ -580,24 +580,24 @@ def attr(t, nm):
 
 
 def wadi(t, P):
-    """Pasir wadi dan tanah lembah: (warna, tinggi bump m). Dipakai medan dan tepi tanah_detail, jadi menyambung.
-    Rata-ratanya disamakan dengan tanah_detail (albedo linear 0,25 / 0,17 / 0,10)."""
-    a = t.noise(P, 0.021, detail=4, rough=0.6, dims='2D').outputs[0]          # bercak ±50 m
-    b = t.noise(P, 0.13, detail=4, rough=0.60, dims='2D').outputs[0]          # bercak ±8 m: padat / lepas
+    """Wadi sand and valley soil: (colour, bump height m). Used by the terrain and the tanah_detail edge, so they join.
+    Its average is matched to tanah_detail (linear albedo 0.25 / 0.17 / 0.10)."""
+    a = t.noise(P, 0.021, detail=4, rough=0.6, dims='2D').outputs[0]          # patches ±50 m
+    b = t.noise(P, 0.13, detail=4, rough=0.60, dims='2D').outputs[0]          # patches ±8 m: compact / loose
     c = t.noise(P, 1.3, detail=3, rough=0.6, dims='2D').outputs[0]
-    e = t.noise(P, 0.0072, detail=2, rough=0.45, dims='2D').outputs[0]        # garis kontur derau = jalan setapak berkelok
+    e = t.noise(P, 0.0072, detail=2, rough=0.45, dims='2D').outputs[0]        # noise contour lines = winding footpaths
     col = t.mix(t.ss(a, 0.38, 0.64), _lin((0.545, 0.447, 0.334)), _lin((0.505, 0.415, 0.312)))
-    col = t.mix(t.mul(t.ss(b, 0.50, 0.70), 0.40), col, _lin((0.585, 0.482, 0.362)))           # pasir lepas pucat
-    col = t.mix(t.mul(t.ss(b, 0.45, 0.30), 0.35), col, _lin((0.465, 0.385, 0.295)))         # kerikil dan tanah padat
+    col = t.mix(t.mul(t.ss(b, 0.50, 0.70), 0.40), col, _lin((0.585, 0.482, 0.362)))           # pale loose sand
+    col = t.mix(t.mul(t.ss(b, 0.45, 0.30), 0.35), col, _lin((0.465, 0.385, 0.295)))         # gravel and compact soil
     jl = t.ss(t.m('ABSOLUTE', t.m('SUBTRACT', t.add(e, t.mul(b, 0.012)), 0.506)), 0.0085, 0.0035)
-    col = t.mix(t.mul(jl, 0.45), col, _lin((0.585, 0.478, 0.362)))                          # jalur padat terinjak
+    col = t.mix(t.mul(jl, 0.45), col, _lin((0.585, 0.478, 0.362)))                          # trodden compact paths
     col = t.cmul(col, t.mad(c, 0.16, 0.92))
     h = t.add(t.mul(b, 0.055), t.mul(c, 0.014))
     return col, t.mul(h, t.mad(jl, -0.7, 1.0))
 
 
 def detik(t):
-    """Soket detik film: node Value dengan kunci linear 0 -> 80."""
+    """Film-second socket: Value node with linear keys 0 -> 80."""
     from lib import era
     ds = t.node('ShaderNodeValue', label='detik').outputs[0]
     for s_ in (0.0, 80.0):
@@ -610,8 +610,8 @@ def detik(t):
 
 
 def mat_medan():
-    """Batuan, talus, pasir, dan tanah kota dalam satu bahan. Atribut titik: 'jenis' (singkapan, talus, pasir),
-    'kota' (tapak lama, tapak modern, air), 'waktu' (detik bongkar, detik kota modern jadi). Node Value 'detik' = detik film."""
+    """Rock, talus, sand and city ground in one material. Point attributes: 'jenis' (type: outcrop, talus, sand),
+    'kota' (city: old footprint, modern footprint, water), 'waktu' (time: demolition second, modern city second). Value node 'detik' = film second."""
     import bpy
     nm = NAME + '_medan'
     m = bpy.data.materials.get(nm)
@@ -623,14 +623,14 @@ def mat_medan():
     kl, kb, air = t.sep(attr(t, 'kota').outputs['Vector'])
     tb, tk, _ = t.sep(attr(t, 'waktu').outputs['Vector'])
     ds = detik(t)
-    nL = t.noise(P, 0.017, detail=3, rough=0.55).outputs[0]                    # ±60 m: jenis batuan
+    nL = t.noise(P, 0.017, detail=3, rough=0.55).outputs[0]                    # ±60 m: rock type
     nM = t.noise(P, 0.30, detail=5, rough=0.64).outputs[0]                     # ±3 m
-    nS = t.noise(P, 2.1, detail=4, rough=0.66).outputs[0]                      # ±0,5 m
-    # foliasi gneis: serat miring (jurus ±U 25 T, kemiringan curam)
+    nS = t.noise(P, 2.1, detail=4, rough=0.66).outputs[0]                      # ±0.5 m
+    # gneiss foliation: inclined fibres (strike ±N 25 E, steep dip)
     q = t.v('MULTIPLY', t.v('DOT_PRODUCT', P, (0.86, -0.40, 0.32)), 1.0)
     pxy = t.comb(t.mul(q, 0.55), t.mul(t.v('DOT_PRODUCT', P, (0.42, 0.90, 0.0)), 0.05), t.mul(t.sep(P)[2], 0.10))
     fol = t.noise(pxy, 1.0, detail=4, rough=0.6, dist=0.6).outputs[0]
-    # sendi: blok bersegi ±5 m dan ±1,6 m; tiap sel bidang miring acak (faset), celah hanya terbuka di sebagian tempat
+    # joints: angular blocks ±5 m and ±1.6 m; each cell a randomly tilted plane (facet), gaps open only in some places
     Pj = t.v('ADD', P, t.v('SCALE', t.v('SUBTRACT', t.noise(P, 0.35, detail=3).outputs[1], 0.5), scale=2.6))
 
     def blok(k, L, miring):
@@ -643,16 +643,16 @@ def mat_medan():
     buka = t.ss(t.noise(P, 0.09, detail=3, rough=0.6).outputs[0], 0.50, 0.66)
     v1 = t.vor(q1, 1.0, 'DISTANCE_TO_EDGE').outputs['Distance']
     ck = t.mul(t.ss(v1, 0.030, 0.0), buka)
-    # ---- singkapan
+    # ---- outcrops
     f = t.add(t.mul(nM, 0.56), t.mul(fol, 0.30), t.mul(nS, 0.24), t.mul(r1a, 0.09), t.mul(r2a, 0.10), -0.145)
     rk = t.ramp(f, [(0.34, _lin((0.165, 0.140, 0.120))), (0.47, _lin((0.245, 0.208, 0.175))),
                     (0.58, _lin((0.335, 0.285, 0.235))), (0.72, _lin((0.460, 0.395, 0.325)))])
-    rk = t.mix(t.mul(t.ss(nL, 0.46, 0.62), 0.55), rk, t.cmul(rk, (1.02, 0.86, 0.74)))        # pernis cokelat kemerahan
-    rk = t.mix(t.mul(t.ss(nL, 0.46, 0.32), 0.45), rk, t.cmul(rk, (0.88, 0.95, 0.96)))        # diorit abu kehijauan
+    rk = t.mix(t.mul(t.ss(nL, 0.46, 0.62), 0.55), rk, t.cmul(rk, (1.02, 0.86, 0.74)))        # reddish brown varnish
+    rk = t.mix(t.mul(t.ss(nL, 0.46, 0.32), 0.45), rk, t.cmul(rk, (0.88, 0.95, 0.96)))        # greenish grey diorite
     nx, ny, nz = t.sep(t.Nw())
-    rk = t.mix(t.mul(t.ss(nz, 0.80, 0.97), t.mad(nM, 0.9, 0.05)), rk, _lin((0.47, 0.395, 0.305)))   # debu di muka datar
+    rk = t.mix(t.mul(t.ss(nz, 0.80, 0.97), t.mad(nM, 0.9, 0.05)), rk, _lin((0.47, 0.395, 0.305)))   # dust on flat faces
     rk = t.mix(t.mul(ck, 0.55), rk, _lin((0.085, 0.072, 0.062)))
-    # ---- talus: bongkah acak dalam rombakan halus
+    # ---- talus: random boulders in fine scree
     Pt = t.v('ADD', P, t.v('SCALE', t.v('SUBTRACT', t.noise(P, 1.1, detail=2).outputs[1], 0.5), scale=0.7))
     c1 = t.vor(Pt, 0.62, 'F1'); c2 = t.vor(P, 1.9, 'F1')
     r1, g1, _ = t.sep(c1.outputs['Color']); r2, g2, _ = t.sep(c2.outputs['Color'])
@@ -661,7 +661,7 @@ def mat_medan():
     tl = t.mix(t.ss(nM, 0.35, 0.65), _lin((0.375, 0.315, 0.250)), _lin((0.470, 0.395, 0.305)))
     tl = t.mix(t.mul(b2, 0.8), tl, t.ramp(r2, [(0.0, _lin((0.20, 0.17, 0.145))), (0.6, _lin((0.31, 0.265, 0.22))), (1.0, _lin((0.47, 0.41, 0.34)))]))
     tl = t.mix(t.mul(b1, 0.9), tl, t.ramp(r1, [(0.0, _lin((0.17, 0.145, 0.125))), (0.7, _lin((0.28, 0.24, 0.20))), (1.0, _lin((0.44, 0.38, 0.315)))]))
-    # ---- pasir dan tanah kota
+    # ---- sand and city ground
     sd, hs = wadi(t, P)
     nr = t.add(t.mul(t.m('SUBTRACT', nM, 0.5), 0.9), t.mul(t.m('SUBTRACT', nS, 0.5), 0.35))
     fb = t.ss(t.add(jb, nr), 0.38, 0.58); fs = t.ss(t.add(jp, t.mul(nr, 0.8)), 0.42, 0.72)
@@ -670,7 +670,7 @@ def mat_medan():
     col = t.mix(fs, col, sd)
     padat = t.mix(t.ss(nM, 0.32, 0.68), _lin((0.488, 0.401, 0.302)), _lin((0.532, 0.438, 0.328)))
     col = t.mix(t.mul(kl, t.mul(fs, 0.7)), col, padat)
-    # ---- tanah gusuran: pucat berdebu, puing, bekas roda; lalu tanah kota modern (beton, aspal berdebu)
+    # ---- cleared ground: pale and dusty, rubble, wheel ruts; then modern city ground (concrete, dusty asphalt)
     ps = t.v('MULTIPLY', P, (1.0, 1.0, 0.0))
     roda = t.noise(t.v('MULTIPLY', t.v('ADD', ps, t.v('SCALE', t.noise(ps, 0.03, detail=2, dims='2D').outputs[1], scale=26.0)),
                                        (0.035, 0.55, 1.0)), 1.0, detail=4, rough=0.6, dims='2D').outputs[0]
@@ -687,19 +687,19 @@ def mat_medan():
     fu = t.mul(kb, t.ss(t.m('SUBTRACT', ds, t.add(tk, t.mul(nr, 1.5))), 0.0, 1.0))
     fu = t.mul(fu, t.ss(t.add(jb, nr), 0.9, 0.5))
     col = t.mix(fu, col, ur)
-    # ---- relief bump
+    # ---- bump relief
     hr = t.add(t.mul(nM, 0.95), t.mul(nS, 0.24), t.mul(ck, -0.25), t.mul(fol, 0.30), h1, h2)
     ht = t.add(t.mul(nM, 0.35), t.mul(b1, 0.42), t.mul(b2, 0.16), t.mul(nS, 0.06))
     h = t.mixf(fs, t.mixf(fb, ht, hr), hs)
     h = t.mixf(t.m('MAXIMUM', fg, fu), h, t.add(t.mul(nM, 0.05), t.mul(puing, 0.05), t.mul(roda, 0.04)))
     nrm = t.bump(h, 1.0)
-    t.out(col, t.mixf(fb, 0.97, t.mad(nS, 0.18, 0.74)), nrm, spec=t.mixf(fb, 0.08, 0.16))   # debu: hampir tanpa kilau langit biru
+    t.out(col, t.mixf(fb, 0.97, t.mad(nS, 0.18, 0.74)), nrm, spec=t.mixf(fb, 0.08, 0.16))   # dust: almost no blue sky sheen
     m.diffuse_color = (*_lin((0.33, 0.28, 0.23)), 1)
     return m
 
 
 def mat_bongkah():
-    """Bongkah lereng: gneis yang sama dengan singkapan medan, rona per instans, debu di sisi atas."""
+    """Slope boulders: the same gneiss as the terrain outcrops, per-instance hue, dust on the top side."""
     import bpy
     nm = NAME + '_bongkah'; m = bpy.data.materials.get(nm)
     if m is not None:
@@ -717,7 +717,7 @@ def mat_bongkah():
 
 
 def mat_puing():
-    """Puing bongkaran: batu dinding cokelat, bata, plester pucat, beton; rona per instans."""
+    """Demolition rubble: brown wall stone, brick, pale plaster, concrete; per-instance hue."""
     import bpy
     nm = NAME + '_puing'; m = bpy.data.materials.get(nm)
     if m is not None:
@@ -734,7 +734,7 @@ def mat_puing():
     return m
 
 
-# ============================================================================== rakit medan
+# ============================================================================== assemble terrain
 
 def _mesh(name, V, loops, start, attrs, mat, coll, smooth=True):
     import bpy
@@ -754,14 +754,14 @@ def _mesh(name, V, loops, start, attrs, mat, coll, smooth=True):
 
 
 def _subset(loops, start, keep):
-    """Muka terpilih dari daftar loop: (indeks titik dipakai, loops baru, start baru)."""
+    """Selected faces from the loop list: (indices of used points, new loops, new starts)."""
     ln = np.diff(np.append(start, len(loops))); lk = np.repeat(keep, ln)
     L = loops[lk]; used = np.unique(L); S = np.concatenate([[0], np.cumsum(ln[keep])[:-1]])
     return used, np.searchsorted(used, L), S
 
 
 def sembunyikan(ob):
-    """Objek medan bersama (build_animatic) tidak dirender di seluruh film; objeknya tetap ada untuk modul lain."""
+    """Shared terrain objects (build_animatic) are not rendered anywhere in the film; they stay for other modules."""
     from lib import era
     if ob is None:
         return False
@@ -776,16 +776,16 @@ def sembunyikan(ob):
 
 
 def build_medan(coll, H):
-    """Medan modern + dua topi bukit lama, menggantikan medan_dekat, medan_jauh, bukit_bulbul, bukit_omar."""
+    """Modern terrain + two old hill caps, replacing medan_dekat, medan_jauh, bukit_bulbul, bukit_omar."""
     import bpy
     from lib import era
     t0 = time.time(); D = medan_points(H); F = D['F']; x, y = D['x'], D['y']
     W = waktu(); r = F['r']
     kl = 1 - _ss(2.0, 13.0, F['d_lama']); kb = 1 - _ss(2.0, 10.0, np.minimum(F['d_baru'], F['d_jalan']))
-    kb = np.where(r > M_HALF - 60, 0.6 * (1 - _ss(28.0, 55.0, F['rel'])), kb)          # kota jauh: dasar lembah
+    kb = np.where(r > M_HALF - 60, 0.6 * (1 - _ss(28.0, 55.0, F['rel'])), kb)          # distant city: valley floor
     wx, wy = x + 9 * _perlin(x, y, 26.0, SEED + 130), y + 9 * _perlin(x, y, 26.0, SEED + 131)
     tb, tk = W['bersih'].at(wx, wy, 80.0), W['kota'].at(wx, wy, 66.0)
-    tb = np.where(r < 175.0, np.maximum(tb, 55.4), tb)                  # tertutup tanah_detail sampai dtk 55
+    tb = np.where(r < 175.0, np.maximum(tb, 55.4), tb)                  # covered by tanah_detail until 55 s
     attrs = dict(jenis=np.stack([F['batu'], F['talus'], F['pasir']], 1), kota=np.stack([kl, kb, F['air']], 1),
                  waktu=np.stack([tb, tk, 0 * tb], 1))
     mat = mat_medan(); out = {}
@@ -805,18 +805,18 @@ def build_medan(coll, H):
     for nm in ['medan_dekat', 'medan_jauh', 'lantai_marmer'] + ['bukit_' + k for k in D['zc']]:
         sembunyikan(bpy.data.objects.get(nm))
     tri = int((ln - 2).sum())
-    print(f'[terrain_detail] medan {len(x)} titik / {tri} segitiga, tingkat {np.bincount(D["lv"].ravel()).tolist()}, '
-          f'{time.time() - t0:.0f} dtk', flush=True)
+    print(f'[terrain_detail] terrain {len(x)} points / {tri} triangles, levels {np.bincount(D["lv"].ravel()).tolist()}, '
+          f'{time.time() - t0:.0f} s', flush=True)
     return out
 
 
-# ============================================================================== lantai Saudi (pengganti lantai_marmer)
+# ============================================================================== Saudi floor (replaces lantai_marmer)
 
-P_HALF, P_CELL = 460.0, 1.0           # raster denah lantai, sumbu masjid (u, v) di sekitar plan.MASJID_C
-APRON = 13.0                          # lebar lantai di luar bangunan (m)
-PANEL = 6.0                           # petak yang dipasang sekaligus (m)
-Z_LANTAI = 0.012                      # di atas medan (0 di tapak masjid): di bawah lantai halaman (0,02-0,06) dan plaza OSM (0,25)
-STEP_H = 2.7                          # tinggi satu undak dinding penahan
+P_HALF, P_CELL = 460.0, 1.0           # floor plan raster, mosque axes (u, v) around plan.MASJID_C
+APRON = 13.0                          # floor width outside the buildings (m)
+PANEL = 6.0                           # bay laid at once (m)
+Z_LANTAI = 0.012                      # above the terrain (0 in the mosque footprint): below the courtyard floor (0.02-0.06) and OSM plazas (0.25)
+STEP_H = 2.7                          # height of one retaining wall step
 
 
 def _uv(x, y):
@@ -834,9 +834,9 @@ def _ring_uv(ring):
 
 
 def denah_lantai():
-    """Denah lantai batu di raster (u, v): 'isi' (derajat isi 0-1, batas di 0,5), 'tahap' (> 0 tahap pertama), 'waktu'
-    dan 'waktu2' (detik dipasang, tahap pertama dan kedua), 'jauh' (jarak ke lantai + halaman, m).
-    Isi = tapak masjid + 13 m, dan jalan di antara masjid dan gedung utara; bukan halaman (plan.COURT), bukan plaza OSM."""
+    """Stone floor plan on the (u, v) raster: 'isi' (fill degree 0-1, boundary at 0.5), 'tahap' (stage, > 0 first stage), 'waktu'
+    and 'waktu2' (second laid, first and second stage), 'jauh' (distance to floor + courtyard, m).
+    Fill = mosque footprint + 13 m, and the street between the mosque and the north buildings; not the courtyard (plan.COURT), not OSM plazas."""
     sig = _sig('source/greybox/saudi.py', 'source/lib/plan.py', 'cache/terrain_scene.npz', extra=f'lantai v7 {APRON} {P_HALF}')
 
     def make():
@@ -847,7 +847,7 @@ def denah_lantai():
                                                 (M['x'] + w / 2, M['y_marwah']), (M['x'] - w / 2, M['y_marwah'])])
         O, Cq = plan.OUTER, plan.COURT; box = lambda o: [(o['u0'], o['v0']), (o['u1'], o['v0']), (o['u1'], o['v1']), (o['u0'], o['v1'])]
         P = S.polar()
-        gal = [S._pt(th, P.val(th)['o1']) for th in P.ths]                      # tepi luar galeri pertama
+        gal = [S._pt(th, P.val(th)['o1']) for th in P.ths]                      # outer edge of the first gallery
         g1 = G(); g1.poly(_ring_uv(gal)); g1.poly(ms(M['width_1'])); g1.poly(box(O)); g1.poly(_ring_uv(S._annex()))
         gt = G(); gt.a = g1.a.copy(); gt.poly(r1); gt.poly(ms(M['width_3']))
         nu = G(); nu.poly(r2)
@@ -858,7 +858,7 @@ def denah_lantai():
             for r in osm.multipolygon_outers(rid):
                 pl.poly(_ring_uv(r))
         d1 = _dist(g1.a > 0.5, P_CELL, 60.0); dt = _dist(gt.a > 0.5, P_CELL, 60.0); dn = _dist(nu.a > 0.5, P_CELL, 60.0)
-        # selisih plaza OSM: lantai masuk 1,5 m di bawah tepinya
+        # OSM plaza cut-out: the floor reaches 1.5 m in under its edge
         dalam = _dist(pl.a < 0.5, P_CELL, 4.0) > 1.6
         X, Y = _xy(*np.meshgrid(gt.c, gt.c)); z = dem_at(terrain.grid()[0], X, Y, False)
         on = (dt < APRON) | ((dt + dn < 62.0) & (dt < 50.0) & (dn < 50.0))
@@ -866,7 +866,7 @@ def denah_lantai():
         isi = _blur(_blur(on.astype(np.float32), 3), 3); isi = np.where(dalam, 0.0, isi)
         U_, V_ = np.meshgrid(gt.c, gt.c)
         isi = np.where((U_ > Cq['u0']) & (U_ < Cq['u1']) & (V_ > Cq['v0']) & (V_ < Cq['v1']), 0.0, isi)
-        # waktu: menyusul ruas galeri pertama (dtk 55-57,6), sayap Fahd, lalu perluasan ketiga
+        # timing: follows the first gallery segments (55-57.6 s), the Fahd wing, then the third expansion
         th = (np.degrees(np.arctan2(Y - plan.MASJID_C[1], X - plan.MASJID_C[0])) - S.LO) % 360.0 + S.LO
         k = np.zeros(th.shape)
         for i, (_, a, b) in enumerate(S.SEGS1):
@@ -876,10 +876,10 @@ def denah_lantai():
         fahd = plan.FAHD['t0'] + 2.4 + 0.7 * np.clip(dt / APRON, 0, 1)
         utara = plan.NORTH_EXP['t0'] + 1.5 + 1.0 * np.clip((th - 60.0) / 120.0, 0, 1) + 0.4 * np.clip(dt / 40.0, 0, 1)
         timur = plan.MASA['t_wide'] + 1.6 + 0.6 * np.clip(dt / APRON, 0, 1)
-        # dua tahap dengan batas rapi (bukan tangga petak): di sekitar galeri pertama (dtk 55-58), lalu perluasan
+        # two stages with a tidy boundary (not a staircase of bays): around the first gallery (55-58 s), then the expansions
         tahap = _blur(_blur(APRON - d1, 2), 2)
         w2 = np.where(kf, fahd, np.where(X > 100.0, timur, utara))
-        # 'dalam' = lantai + halaman: jarak ke luar dihitung dari sini (tidak ada undak di halaman)
+        # 'dalam' (inside) = floor + courtyard: outward distance is measured from here (no steps in the courtyard)
         dl = (isi > 0.5) | ((U_ > Cq['u0'] - 1) & (U_ < Cq['u1'] + 1) & (V_ > Cq['v0'] - 1) & (V_ < Cq['v1'] + 1))
         return dict(isi=isi.astype(np.float32), waktu=w.astype(np.float32), waktu2=w2.astype(np.float32),
                     tahap=tahap.astype(np.float32), jauh=_dist(dl, P_CELL, 40.0))
@@ -888,7 +888,7 @@ def denah_lantai():
 
 
 def _clip(poly, f):
-    """Potong poligon cembung [(x, y, a, b, ...)] ke f >= 0 (f linear terhadap titik); titik potong diberi tanda."""
+    """Clip a convex polygon [(x, y, a, b, ...)] to f >= 0 (f linear in the point); cut points are flagged."""
     out = []; n = len(poly)
     for i in range(n):
         p, q = poly[i], poly[(i + 1) % n]; a, b = f(p), f(q)
@@ -900,8 +900,8 @@ def _clip(poly, f):
 
 
 def _potong(V, k, tanda=1.0):
-    """V (N, 3 titik, m: u, v, f...): segitiga dipotong ke semua f >= 0 pada kolom k (tanda membalik kolom terakhir).
-    Kembali (daftar poligon [(u, v)], ruas batas per kolom {kolom: [(a, b)]})."""
+    """V (N, 3 points, m: u, v, f...): triangles are clipped to all f >= 0 in columns k (a flag negates the last column).
+    Returns (list of polygons [(u, v)], boundary segments per column {column: [(a, b)]})."""
     polys, segs = [], {c: [] for c in k}
     for tri in V:
         p = [tuple(q) for q in tri]
@@ -920,11 +920,11 @@ def _potong(V, k, tanda=1.0):
 
 
 class _Acc:
-    """Pengumpul poligon lepas (tanpa titik bersama; shading datar) dengan atribut waktu per muka."""
+    """Collector of loose polygons (no shared points; flat shading) with time attributes per face."""
 
     def __init__(self):
         self.V, self.n, self.t, self.m, self.o = [], [], [], [], []
-        self.akhir = 999.0                     # detik muka berikutnya dihapus
+        self.akhir = 999.0                     # second the next face is removed
 
     def add(self, pts, t=0.0, m=0):
         self.V.extend(pts); self.n.append(len(pts)); self.t.append(t); self.m.append(m); self.o.append(self.akhir)
@@ -933,7 +933,7 @@ class _Acc:
         self.add([(a[0], a[1], z0a), (b[0], b[1], z0b), (b[0], b[1], z1b), (a[0], a[1], z1a)], t, m)
 
     def box(self, c, ax, hx, hy, z0, z1, t=0.0, m=0):
-        """Balok: pusat c (x, y), arah sumbu ax, setengah ukuran hx (sepanjang ax), hy."""
+        """Box: centre c (x, y), axis direction ax, half sizes hx (along ax), hy."""
         nx, ny = -ax[1], ax[0]
         q = [(c[0] + s * hx * ax[0] + r * hy * nx, c[1] + s * hx * ax[1] + r * hy * ny) for s, r in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         for i in range(4):
@@ -956,7 +956,7 @@ class _Acc:
 
 
 def _muncul(ob):
-    """Geometry Nodes: hanya muka dengan t_in <= detik film < t_out yang ada (lantai dipasang petak demi petak)."""
+    """Geometry Nodes: only faces with t_in <= film second < t_out exist (the floor is laid bay by bay)."""
     import bpy
     from lib import era
     nm = NAME + '_muncul'; ng = bpy.data.node_groups.get(nm)
@@ -982,17 +982,17 @@ def _muncul(ob):
 
 
 def lantai_saudi(coll, H):
-    """Lantai batu berpetak, tepi rapi dengan kansteen. Dinding penahan ke medan yang lebih tinggi: teras()."""
+    """Paved stone floor, tidy edge with kerb. Retaining walls up to higher terrain: teras()."""
     from lib import era
     t0 = time.time(); D = denah_lantai(); G = D['isi'].like(D['isi'].a - 0.5); K1 = D['tahap']; C_ = plan.COURT
     zg = lambda x, y: np.maximum(dem_at(H.z, x, y, False), 0.0)
     c = G.c[::2]; U_, V_ = np.meshgrid(c, c); A = np.stack([U_, V_, G.a[::2, ::2], K1.a[::2, ::2]], -1)
     ada = G.a[::2, ::2] > 0; q = ada[:-1, :-1] | ada[1:, :-1] | ada[:-1, 1:] | ada[1:, 1:]
-    j, i = np.nonzero(q); Q = np.stack([A[j, i], A[j, i + 1], A[j + 1, i + 1], A[j + 1, i]], 1)      # sel 2 m, 4 titik
+    j, i = np.nonzero(q); Q = np.stack([A[j, i], A[j, i + 1], A[j + 1, i + 1], A[j + 1, i]], 1)      # 2 m cell, 4 points
     acc, ka = _Acc(), _Acc()
 
     def pasang(W, u, v):
-        """Detik petak PANEL yang memuat (u, v)."""
+        """Second of the PANEL bay containing (u, v)."""
         p, r = np.floor(np.asarray(u) / PANEL), np.floor(np.asarray(v) / PANEL)
         return W.at((p + 0.5) * PANEL, (r + 0.5) * PANEL) + 0.30 * (_hash(p + 999, r + 999, SEED + 150) - 0.5)
 
@@ -1008,7 +1008,7 @@ def lantai_saudi(coll, H):
         for p in polys:
             u, v = np.array([e[0] for e in p]), np.array([e[1] for e in p]); x, y = _xy(u, v)
             acc.add(list(zip(x, y, tinggi(x, y))), float(pasang(W, u.mean(), v.mean())))
-        # kansteen di tepi luar (bukan di tepi halaman, bukan di dalam plaza OSM); di batas tahap hanya sampai tahap kedua
+        # kerb on the outer edge (not on the courtyard edge, not inside OSM plazas); at the stage boundary only until the second stage
         for kol, SG in segs.items():
             if kol == 3 and g < 0:
                 continue
@@ -1017,7 +1017,7 @@ def lantai_saudi(coll, H):
                 if C_['u0'] - 2 < mu < C_['u1'] + 2 and C_['v0'] - 2 < mv < C_['v1'] + 2:
                     continue
                 gu = float(G.at(mu + 1, mv) - G.at(mu - 1, mv)); gv = float(G.at(mu, mv + 1) - G.at(mu, mv - 1))
-                if kol == 2 and math.hypot(gu, gv) > 0.75:             # tepi tajam = batas plaza OSM
+                if kol == 2 and math.hypot(gu, gv) > 0.75:             # sharp edge = OSM plaza boundary
                     continue
                 (xa, ya), (xb, yb) = _xy(*p), _xy(*r); L = math.dist((xa, ya), (xb, yb))
                 if L < 0.02:
@@ -1027,22 +1027,22 @@ def lantai_saudi(coll, H):
                 ka.box(m, ((xb - xa) / L, (yb - ya) / L), L / 2 + 0.03, 0.22, zz - 0.5, zz + 0.20, float(pasang(W, mu, mv)) + 0.15)
     for ob in (acc.build('lantai_saudi', [mat_lantai()], coll), ka.build('kansteen_saudi', [mat_penahan()], coll)):
         _muncul(ob); era.span(ob, t_in=54.9, mode_in='pop')
-    print(f'[terrain_detail] lantai Saudi {len(acc.n)} muka, kansteen {len(ka.n)} muka, {time.time() - t0:.0f} dtk', flush=True)
+    print(f'[terrain_detail] Saudi floor {len(acc.n)} faces, kerb {len(ka.n)} faces, {time.time() - t0:.0f} s', flush=True)
     return D
 
 
-# ============================================================================== teras dan dinding penahan modern
+# ============================================================================== modern terraces and retaining walls
 
 def teras(coll, H, D):
-    """Undakan modern di kaki lereng: di tepi lantai Saudi dan di belakang bangunan dan jalan kota modern. Tiap undak =
-    bidang datar di ketinggian tetap dengan dinding penahan mengikuti kontur medan (isian di atas medan, tidak memotongnya)."""
+    """Modern steps at the slope foot: at the edge of the Saudi floor and behind modern city buildings and roads. Each step =
+    a flat surface at a fixed elevation with a retaining wall following the terrain contour (fill on top of the terrain, never cutting it)."""
     from lib import era
     t0 = time.time(); W = waktu(); n_all = 0
     zs = lambda x, y: dem_at(H.z, x, y, True)
     groups = {}
 
     def undak(X, Y, Z, M, step, tfun, mat_top):
-        """Grid titik X, Y (ny, nx), tinggi Z, bidang batas M (> 0 = boleh)."""
+        """Point grid X, Y (ny, nx), height Z, boundary field M (> 0 = allowed)."""
         nonlocal n_all
         q = (M[:-1, :-1] > 0) | (M[1:, :-1] > 0) | (M[:-1, 1:] > 0) | (M[1:, 1:] > 0)
         J, I = np.nonzero(q)
@@ -1068,7 +1068,7 @@ def teras(coll, H, D):
                             pr = 0.9 if depan else 0.35                       # parapet
                             acc.wall(p, s, p[2] - 0.8, s[2] - 0.8, top + pr, top + pr, 0.0, 0)
 
-    # 1. tepi lantai Saudi: dua undak di kaki bukit
+    # 1. Saudi floor edge: two steps at the hill foot
     g = 2.0; c = np.arange(-300.0, 340.0, g); X, Y = np.meshgrid(c + 0.0, c + 60.0)
     u, v = _uv(X, Y); isi = D['isi'].at(u, v) - 0.5
     d_l = D['jauh'].at(u, v, 40.0)
@@ -1077,12 +1077,12 @@ def teras(coll, H, D):
     Z = zs(X, Y)
     M = np.minimum.reduce([d_l - 0.4, 24.0 - d_l, dj - 2.0, dp - 1.0, np.where(db < 40, db, 40.0) - 2.0 + 6.0 * (d_l < 14.0), (Z - 0.45) * 3.0])
     undak(X, Y, np.maximum(Z, 0.02), M, STEP_H, lambda x, y: 57.0 if y < 60 else 67.5, 1)
-    # 2. kota modern: di antara bangunan dan lereng batu
+    # 2. modern city: between the buildings and the rocky slopes
     g = 3.0; R = 1500.0; c = np.arange(-R, R + g, g); X, Y = np.meshgrid(c, c); r = np.hypot(X, Y)
     Z = zs(X, Y); dj, db = H.M['jalan'].at(X, Y, 40.0), H.M['baru'].at(X, Y, 40.0); d = np.minimum(dj, db)
     S = dem_at(H.slope_m, X, Y, False); n = _perlin(X, Y, 70.0, SEED + 161) + 0.5 * _perlin(X, Y, 28.0, SEED + 162)
     M = np.minimum.reduce([dj - 1.5, db - 1.5, 11.0 + 10.0 * n - d, (S - 17.0) * 0.8, (43.0 - S) * 0.8, (n - 0.20) * 12.0,
-                           (R - 20 - r) * 0.1, (r - 430.0) * 0.1, d_far(D, X, Y) - 26.0])       # > 430 m: Abu Qubais dekat kamera dtk 64,5 tetap batu alami
+                           (R - 20 - r) * 0.1, (r - 430.0) * 0.1, d_far(D, X, Y) - 26.0])       # > 430 m: Abu Qubays near the camera at 64.5 s stays natural rock
     M = _blur(M.astype(np.float32), 1)
     undak(X, Y, Z, M, 2.6, lambda x, y: float(np.clip(W['kota'].at(x, y) + 0.4, 56.0, 69.5)), 1)
     mats = [mat_penahan(), mat_teras()]
@@ -1090,8 +1090,8 @@ def teras(coll, H, D):
         ob = acc.build(f'teras_{t:04.1f}', mats, coll)
         zmin = min(p[2] for p in acc.V); ob.data.transform(_tr(-zmin)); ob.location.z = zmin
         era.span(ob, t_in=t, mode_in='rise', dur_in=1.0, height=9.0)
-    print(f'[terrain_detail] teras {n_all} petak, {sum(len(a.n) for a in groups.values())} muka, {len(groups)} objek, '
-          f'{time.time() - t0:.0f} dtk', flush=True)
+    print(f'[terrain_detail] terraces {n_all} bays, {sum(len(a.n) for a in groups.values())} faces, {len(groups)} objects, '
+          f'{time.time() - t0:.0f} s', flush=True)
 
 
 def _tr(dz):
@@ -1105,7 +1105,7 @@ def d_far(D, X, Y):
 
 
 def plaza_mask():
-    """Jarak ke plaza OSM dan gedung utara (raster u, v)."""
+    """Distance to the OSM plazas and north buildings (u, v raster)."""
     G = Grid(P_HALF, P_CELL)
     for r in osm.multipolygon_outers('1472531')[1:3] + osm.multipolygon_outers('9331006') + osm.multipolygon_outers('9331009'):
         G.poly(_ring_uv(r))
@@ -1113,8 +1113,8 @@ def plaza_mask():
 
 
 def mat_lantai():
-    """Marmer dan granit pucat terpakai: petak 1,2 x 1,2 m dengan nat, jalur granit abu tiap 9,6 m, debu dan bekas pakai.
-    Albedo ±0,45 dan kekasaran 0,45-0,65: terang tetapi tidak menyilaukan di matahari sore."""
+    """Worn pale marble and granite: 1.2 x 1.2 m bays with grout, grey granite bands every 9.6 m, dust and wear.
+    Albedo ±0.45 and roughness 0.45-0.65: bright but not glaring in the afternoon sun."""
     import bpy
     nm = NAME + '_lantai'; m = bpy.data.materials.get(nm)
     if m is not None:
@@ -1130,8 +1130,8 @@ def mat_lantai():
     c = t.mix(rn, _lin((0.695, 0.685, 0.655)), _lin((0.755, 0.745, 0.715)))
     c = t.cmul(c, t.mad(pa, 0.09, 0.955))
     gar = lambda w: t.m('LESS_THAN', t.m('ABSOLUTE', t.m('SUBTRACT', t.m('FRACT', t.m('DIVIDE', w, 9.6)), 0.5)), 0.0625)
-    c = t.mix(t.mul(t.m('MAXIMUM', gar(u), gar(v)), 0.85), c, _lin((0.545, 0.530, 0.500)))         # jalur granit
-    c = t.mix(t.mul(t.ss(nL, 0.44, 0.66), 0.45), c, _lin((0.615, 0.565, 0.485)))                    # debu
+    c = t.mix(t.mul(t.m('MAXIMUM', gar(u), gar(v)), 0.85), c, _lin((0.545, 0.530, 0.500)))         # granite bands
+    c = t.mix(t.mul(t.ss(nL, 0.44, 0.66), 0.45), c, _lin((0.615, 0.565, 0.485)))                    # dust
     c = t.cmul(c, t.mad(nM, 0.16, 0.92))
     c = t.mix(t.mul(t.mul(nat, 0.6), dk), c, _lin((0.42, 0.395, 0.355)))
     h = t.mul(t.mul(nat, dk), -0.004)
@@ -1141,7 +1141,7 @@ def mat_lantai():
 
 
 def mat_penahan():
-    """Dinding penahan: sebagian beton semprot (shotcrete) abu, sebagian batu; noda aliran, siar dilatasi tiap 4 m."""
+    """Retaining walls: partly grey sprayed concrete (shotcrete), partly stone; run-off stains, expansion joints every 4 m."""
     import bpy
     nm = NAME + '_penahan'; m = bpy.data.materials.get(nm)
     if m is not None:
@@ -1163,7 +1163,7 @@ def mat_penahan():
 
 
 def mat_teras():
-    """Bidang datar undakan: tanah padat, kerikil, dan sebagian perkerasan beton berdebu."""
+    """Flat step surfaces: compact soil, gravel, and some dusty concrete paving."""
     import bpy
     nm = NAME + '_teras'; m = bpy.data.materials.get(nm)
     if m is not None:

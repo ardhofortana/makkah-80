@@ -1,69 +1,69 @@
-"""Merpati kualitas final (tahap 4; BRIEF bagian 9): model merpati batu, jadwal dan terbang persis kotak abu-abu.
+"""Final-quality pigeons (stage 4; BRIEF section 9): rock pigeon model, schedule and flight exactly as in the grey-box.
 
-Semua jalur, jadwal, jeda pengikut, guling, frekuensi kepak, dan pemilihan pose diambil apa adanya dari
-`greybox.pigeons.plan()` (berkas itu tidak diubah). Yang diganti hanya mesh dan bahan burung:
+All paths, schedule, follower delays, banking, wingbeat frequency, and pose selection are taken as they are from
+`greybox.pigeons.plan()` (that file is not changed). Only the bird mesh and material are replaced:
 
-- Badan gemuk, panjang 0,32 m (kepala bulat polos sampai ujung ekor), rentang sayap 0,66 m. Kepala dibuat oleh satu
-  fungsi kepala polos (`_kepala_polos`): bentuk bulat licin, sedikit meruncing, tanpa mata dan tanpa paruh.
-- Sayap tertutup (penampang airfoil, tebal di pangkal), tepi sekunder bergerigi (10 bulu sekunder), 7 bulu primer
-  terpisah di ujung (siluet berjari). Ekor kipas 12 bulu bertumpuk. Kaki merah muda terlipat ke belakang saat terbang.
-- Pose: Basis = luncur (6 derajat, terbentang), `kepak_0`..`kepak_7` dengan indeks yang sama seperti kotak abu-abu
-  (sudut dan lipatan sama: kepak turun lurus dengan ujung tertekuk ke atas, kepak naik dengan pergelangan terlipat dan
-  tangan tertinggal ke bawah). Kerangka sayap: bahu (angkat, sapu), pergelangan (lipat, tekuk, puntir), ujung (lentur);
-  bobot sudut halus per verteks, jadi permukaan tidak sobek.
-- Kunci bentuk tambahan (tidak mengubah urutan pose): `tepuk` (sayap bertepuk di atas punggung) menggantikan `kepak_0`
-  selama jendela lepas landas; `ekor_buka` (kipas ekor membuka saat berbelok, lepas landas, dan meluncur turun);
-  `kaki` (kaki turun saat duduk dan sesaat sesudah lepas landas); `duduk` (sayap terlipat, badan turun ke tanah;
-  dipakai selama burung kawanan Pagi masih di lantai, di bawah tepi bingkai, apa pun indeks kepaknya).
-- Kunci pose diinterpolasi LINEAR antarbingkai (kotak abu-abu: CONSTANT). Nilai di setiap bingkai bulat sama persis;
-  dengan motion blur setengah shutter, kabur sayap menutup ±0,25 bingkai = sepertiga putaran kepak pada 8,6 Hz,
-  sama seperti kamera sungguhan (CONSTANT membuat bayangan ganda antara dua pose yang berjauhan).
-- Bahan lokal `pigeons_bulu`: abu-abu kebiruan, kepala dan leher lebih gelap, kilau leher hijau-ungu tipis (warna
-  menurut sudut pandang + thin film), dua garis hitam di sayap, ujung primer gelap, pita hitam di ujung ekor, sayap
-  bawah pucat, kaki merah muda. Ragam per burung (deterministik): biasa, bercorak papan catur, gelap; terang +-.
+- Plump body, 0.32 m long (plain round head to tail tip), 0.66 m wingspan. The head is made by a single
+  plain-head function (`_kepala_polos`): a smooth round shape, slightly tapering, with no eyes and no beak.
+- Closed wings (airfoil section, thick at the root), scalloped secondary edge (10 secondary feathers), 7 separate
+  primary feathers at the tip (fingered silhouette). Fan tail of 12 overlapping feathers. Pink feet folded back in flight.
+- Poses: Basis = glide (6 degrees, spread), `kepak_0`..`kepak_7` [wingbeat] with the same indices as the grey-box
+  (same angles and folds: straight downstroke with the tip bent up, upstroke with the wrist folded and
+  the hand trailing downward). Wing skeleton: shoulder (raise, sweep), wrist (fold, bend, twist), tip (flex);
+  smooth per-vertex angle weights, so the surface does not tear.
+- Extra shape keys (they do not change the pose order): `tepuk` [clap] (wings clapping above the back) replaces `kepak_0`
+  during the take-off window; `ekor_buka` [tail open] (the tail fan opens when turning, taking off, and gliding down);
+  `kaki` [feet] (feet down while sitting and just after take-off); `duduk` [sit] (wings folded, body lowered to the ground;
+  used while the birds of the Pagi [morning] flock are still on the floor, below the frame edge, whatever the wingbeat index).
+- Pose keys are interpolated LINEAR between frames (grey-box: CONSTANT). Values at every whole frame are exactly the same;
+  with half-shutter motion blur, the wing blur covers ±0.25 frame = a third of a wingbeat cycle at 8.6 Hz,
+  like a real camera (CONSTANT makes a double image between two widely separated poses).
+- Local material `pigeons_bulu` [feathers]: blue-grey, darker head and neck, thin green-purple neck sheen (view-angle
+  colour + thin film), two black wing bars, dark primary tips, black band at the tail tip, pale
+  underwing, pink feet. Per-bird variety (deterministic): plain, chequered, dark; lightness +-.
 
-Setiap burung punya mesh sendiri (salinan templat dengan kunci bentuk sendiri, 2.720 segitiga): kunci bentuk tidak
-bisa dibagi antar-instance dengan waktu kepak berbeda. 67 ekor x 2.720 = ±182 ribu segitiga, ringan. Build < 1 dtk.
+Every bird has its own mesh (a template copy with its own shape keys, 2,720 triangles): shape keys cannot
+be shared between instances with different wingbeat timing. 67 birds x 2,720 = ±182 thousand triangles, light. Build < 1 s.
 """
 import math, re
 import numpy as np
 from greybox import pigeons as gb
 
 NAME = 'pigeons'
-SEED = 80672                     # ragam warna per burung (jalur tetap memakai gb.SEED)
+SEED = 80672                     # per-bird colour variety (paths still use gb.SEED)
 FPS = gb.FPS
 POSES = gb.POSES
 GLIDE = gb.GLIDE
 KEPAK_INTERP = 'LINEAR'
 
-# ---------------------------------------------------------------- ukuran (meter, kerangka burung: +X maju, +Y kiri, +Z atas)
+# ---------------------------------------------------------------- dimensions (metres, bird frame: +X forward, +Y left, +Z up)
 
-Y_HINGE, Z_HINGE = 0.024, 0.021          # engsel bahu (sejajar X)
+Y_HINGE, Z_HINGE = 0.024, 0.021          # shoulder hinge (parallel to X)
 X_SHOULDER = 0.046
-X_WRIST, S_WRIST = 0.070, 0.112          # pergelangan di tepi depan, jarak bentang dari engsel
-S_TIP = 0.200                            # sendi lentur ujung (bulu primer)
-S_MEMB = 0.285                           # ujung selaput sayap; bulu primer sampai ±0,306
+X_WRIST, S_WRIST = 0.070, 0.112          # wrist on the leading edge, span distance from the hinge
+S_TIP = 0.200                            # tip flex joint (primary feathers)
+S_MEMB = 0.285                           # wing membrane end; primary feathers reach ±0.306
 TAIL_PIVOT = np.array([-0.076, 0.0, 0.011])
-TAIL_SPREAD = (40.0, 120.0)              # sudut kipas ekor tertutup / terbuka (derajat, total)
+TAIL_SPREAD = (40.0, 120.0)              # tail fan angle closed / open (degrees, total)
 HIP = np.array([-0.004, 0.0130, -0.022])
-BODY_DROP = 0.05                         # badan turun saat duduk (asal burung 0,12 m di atas tanah, lihat greybox)
+BODY_DROP = 0.05                         # body lowers when sitting (bird origin 0.12 m above ground, see greybox)
 
-# Parameter sayap per pose: angkat bahu, sapu bahu (+ ke belakang), lipat pergelangan (+ ke belakang),
-# tekuk tangan (+ ujung naik), lentur ujung (+ naik), puntir tangan (+ tepi depan turun), sebaran primer (1 = biasa),
-# [pampatan bentang, hanya untuk duduk: bulu bertumpuk saat sayap terlipat]
+# Wing parameters per pose: shoulder raise, shoulder sweep (+ backward), wrist fold (+ backward),
+# bend the hand (+ tip up), tip flex (+ up), hand twist (+ leading edge down), primary spread (1 = normal),
+# [span compression, only for sitting: feathers stack when the wings are folded]
 PARAM_GLIDE = (GLIDE[0], 0.0, 0.0, 0.0, 4.0, 0.0, 0.85)
-PARAM_POSES = [                        # sudut/lipatan sama dengan gb.POSES; lipatan -> sudut pergelangan
-    (62.0, -4.0, 4.0, 14.0, 10.0, -4.0, 1.00),     # (62, 1.0)  puncak, awal kepak turun
+PARAM_POSES = [                        # angles/folds same as gb.POSES; fold -> wrist angle
+    (62.0, -4.0, 4.0, 14.0, 10.0, -4.0, 1.00),     # (62, 1.0)  top, start of downstroke
     (32.0, -2.0, 0.0, 10.0, 12.0, 2.0, 1.00),      # (32, 1.0)
-    (2.0, 0.0, 0.0, 8.0, 12.0, 6.0, 1.00),         # (2, 1.0)   tengah kepak turun, ujung tertekuk naik
+    (2.0, 0.0, 0.0, 8.0, 12.0, 6.0, 1.00),         # (2, 1.0)   mid downstroke, tip bent upward
     (-28.0, 2.0, 2.0, 6.0, 9.0, 6.0, 0.92),        # (-28, 1.0)
-    (-42.0, 4.0, 24.0, -6.0, 2.0, 2.0, 0.75),      # (-42, 0.95) dasar, mulai melipat
-    (-22.0, -6.0, 58.0, -22.0, -8.0, -10.0, 0.45),  # (-22, 0.7)  kepak naik, tangan tertinggal ke bawah
+    (-42.0, 4.0, 24.0, -6.0, 2.0, 2.0, 0.75),      # (-42, 0.95) bottom, starting to fold
+    (-22.0, -6.0, 58.0, -22.0, -8.0, -10.0, 0.45),  # (-22, 0.7)  upstroke, hand trailing downward
     (8.0, -10.0, 68.0, -28.0, -10.0, -12.0, 0.40),  # (8, 0.6)
     (40.0, -8.0, 52.0, -18.0, -4.0, -8.0, 0.60),    # (40, 0.75)
 ]
-PARAM_TEPUK = (93.0, 6.0, 8.0, 2.0, 4.0, -4.0, 0.9)          # sayap bertepuk di atas punggung (lepas landas)
-PARAM_DUDUK = (-10.0, 72.0, 20.0, -10.0, 0.0, 0.0, 0.30, 0.52)   # sayap terlipat (bentang dimampatkan) di sisi badan
+PARAM_TEPUK = (93.0, 6.0, 8.0, 2.0, 4.0, -4.0, 0.9)          # wings clapping above the back (take-off)
+PARAM_DUDUK = (-10.0, 72.0, 20.0, -10.0, 0.0, 0.0, 0.30, 0.52)   # wings folded (span compressed) at the sides of the body
 
 
 def _ss(x, a, b):
@@ -72,7 +72,7 @@ def _ss(x, a, b):
 
 
 def _pchip(xk, yk, x):
-    """Interpolasi kubik monoton (Fritsch-Carlson) tanpa scipy."""
+    """Monotone cubic interpolation (Fritsch-Carlson) without scipy."""
     xk = np.asarray(xk, float); yk = np.asarray(yk, float); x = np.asarray(x, float)
     h = np.diff(xk); d = np.diff(yk) / h
     m = np.zeros_like(yk)
@@ -87,10 +87,10 @@ def _pchip(xk, yk, x):
     return h00 * yk[i] + h10 * h[i] * m[i] + h01 * yk[i + 1] + h11 * h[i] * m[i + 1]
 
 
-# ---------------------------------------------------------------- geometri dasar
+# ---------------------------------------------------------------- basic geometry
 
 class _Mesh:
-    """Penampung geometri: verteks, muka, uv per verteks, bagian dan nilai acak per muka, kelompok verteks."""
+    """Geometry container: vertices, faces, uv per vertex, part and random value per face, vertex groups."""
     def __init__(self):
         self.V, self.F, self.UV, self.part, self.rnd, self.grp = [], [], [], [], [], []
 
@@ -104,14 +104,14 @@ class _Mesh:
 
 
 def _kepala_polos():
-    """Satu-satunya pembuat kepala: stasiun (x, setengah lebar, tinggi atas, tinggi bawah, z tengah) bentuk bulat licin
-    yang sedikit meruncing ke depan. Tanpa mata, tanpa paruh, tanpa lekuk wajah."""
+    """The only head maker: stations (x, half width, top height, bottom height, centre z) of a smooth round shape
+    that tapers slightly toward the front. No eyes, no beak, no facial contours."""
     return [(0.1460, 0.0, 0.0, 0.0, 0.0300), (0.1442, 0.0062, 0.0060, 0.0058, 0.0302),
             (0.1400, 0.0112, 0.0110, 0.0105, 0.0306), (0.1330, 0.0158, 0.0155, 0.0150, 0.0310),
             (0.1240, 0.0182, 0.0182, 0.0175, 0.0312), (0.1130, 0.0190, 0.0190, 0.0185, 0.0300)]
 
 
-# badan dari leher ke pangkal ekor (x, setengah lebar, tinggi atas, tinggi bawah, z tengah)
+# body from neck to tail base (x, half width, top height, bottom height, centre z)
 _BODY = [(0.1000, 0.0215, 0.0205, 0.0250, 0.0265), (0.0850, 0.0290, 0.0250, 0.0350, 0.0200),
          (0.0660, 0.0380, 0.0310, 0.0450, 0.0130), (0.0420, 0.0450, 0.0350, 0.0510, 0.0080),
          (0.0150, 0.0460, 0.0350, 0.0480, 0.0070), (-0.0130, 0.0425, 0.0320, 0.0400, 0.0070),
@@ -125,24 +125,24 @@ def _body(m):
     st = _kepala_polos() + _BODY
     st = sorted(st, key=lambda r: -r[0])
     xs = np.array([r[0] for r in st])
-    # stasiun padat: kepala dan ujung lebih rapat
+    # dense stations: tighter at the head and end
     xq = np.concatenate([xs[:6], np.linspace(0.104, -0.090, 17), [-0.0990, -0.1030]])
     xq = np.unique(np.round(xq, 5))[::-1]
     cols = [np.array([r[j] for r in st]) for j in range(1, 5)]
-    # interpolasi pada x menurun -> balik untuk pchip
+    # interpolation needs increasing x (x decreases here) -> flip for pchip
     W, HT, HB, ZC = [_pchip(xs[::-1], c[::-1], xq) for c in cols]
-    th = 2 * math.pi * np.arange(N_AROUND) / N_AROUND        # 0 = atas
+    th = 2 * math.pi * np.arange(N_AROUND) / N_AROUND        # 0 = top
     nose = m.add_verts([(xq[0], 0.0, ZC[0])], [(1.0, 0.0)], 'badan')
     rings = []
     for i in range(1, len(xq) - 1):
         s, c = np.sin(th), np.cos(th)
-        # penampang superelips (sedikit persegi di dada, bulat di kepala)
+        # superellipse section (slightly square at the chest, round at the head)
         e = 0.85 if xq[i] < 0.105 else 1.0
         y = W[i] * np.sign(s) * np.abs(s) ** e
         h = np.where(c > 0, HT[i], HB[i])
         z = ZC[i] + h * np.sign(c) * np.abs(c) ** e
         u = (xq[i] - xq[-1]) / (xq[0] - xq[-1])
-        v = np.minimum(th, 2 * math.pi - th) / math.pi            # 0 punggung, 0,5 sisi, 1 perut (simetris)
+        v = np.minimum(th, 2 * math.pi - th) / math.pi            # 0 back, 0.5 side, 1 belly (symmetric)
         P = np.stack([np.full(N_AROUND, xq[i]), y, z], 1)
         rings.append(m.add_verts(P, np.stack([np.full(N_AROUND, u), v], 1), 'badan'))
     tail = m.add_verts([(xq[-1], 0.0, ZC[-1])], [(0.0, 0.0)], 'badan')
@@ -157,10 +157,10 @@ def _body(m):
 
 
 def _wing_planform():
-    """Stasiun bentang selaput sayap: s, tepi depan x, tepi belakang x halus, gerigi tepi belakang (sekunder dan primer
-    dalam), tebal, lengkung."""
-    p_sec = 0.0122                                     # lebar satu bulu sekunder
-    s_sec = np.arange(0.0, 0.122 + 1e-9, p_sec / 2)     # dua stasiun per bulu: ujung bulu dan celah
+    """Wing membrane span stations: s, leading edge x, smooth trailing edge x, trailing edge notch (secondaries and inner
+    primaries), thickness, camber."""
+    p_sec = 0.0122                                     # width of one secondary feather
+    s_sec = np.arange(0.0, 0.122 + 1e-9, p_sec / 2)     # two stations per feather: feather tip and gap
     s_hand = np.array([0.136, 0.150, 0.164, 0.178, 0.192, 0.206, 0.220, 0.234, 0.248, 0.262, 0.274, S_MEMB])
     s = np.concatenate([s_sec, s_hand])
     le = _pchip([0, 0.05, 0.112, 0.16, 0.21, 0.25, S_MEMB], [0.054, 0.061, 0.068, 0.060, 0.044, 0.022, -0.004], s)
@@ -174,7 +174,7 @@ def _wing_planform():
 
 
 def _upper_z(x, s):
-    """Tinggi permukaan atas selaput di (x, s); bulu primer berbaring tepat di atasnya (di luar selaput: 0)."""
+    """Height of the membrane upper surface at (x, s); the primary feathers lie right above it (outside the membrane: 0)."""
     s_, le, te, notch, thick, camber = _wing_planform()
     sc = np.clip(s, 0, S_MEMB)
     l, t, cb, th = (np.interp(sc, s_, a) for a in (le, te, camber, thick))
@@ -183,20 +183,20 @@ def _upper_z(x, s):
     return np.where(out, 0.0, cb * 4 * c * (1 - c) + th * np.sqrt(c) * (1 - c) / 0.385)
 
 
-# penampang tertutup: (c sepanjang tali busur 0 depan..1 belakang, sisi +1 atas / -1 bawah)
+# closed section: (c along the chord 0 front..1 back, side +1 top / -1 bottom)
 _LOOP = [(1.0, 0), (0.90, 1), (0.64, 1), (0.30, 1), (0.09, 1), (0.0, 0), (0.12, -1), (0.48, -1), (0.88, -1)]
 
 
 def _wing(m, side):
-    """Satu sayap dalam koordinat datar (x, s, z), sisi kiri; sisi kanan dicerminkan nanti (side di kelompok)."""
+    """One wing in flat coordinates (x, s, z), left side; the right side is mirrored later (side in the group)."""
     s, le, te, notch, thick, camber = _wing_planform()
     n = len(_LOOP); grp = 'sayap_L' if side > 0 else 'sayap_R'
     idx = []
     for i in range(len(s)):
         P, UV = [], []
         for c, up in _LOOP:
-            x = le[i] + c * (te[i] - le[i]) + notch[i] * (c == 1.0)     # gerigi hanya di tepi belakang
-            td = np.sqrt(max(c, 0.0)) * (1 - c) / 0.385          # sebaran tebal, maks. di c = 1/3
+            x = le[i] + c * (te[i] - le[i]) + notch[i] * (c == 1.0)     # notches only on the trailing edge
+            td = np.sqrt(max(c, 0.0)) * (1 - c) / 0.385          # thickness distribution, max. at c = 1/3
             zc = camber[i] * 4 * c * (1 - c)
             z = zc + (thick[i] * td * (1.0 if up >= 0 else -0.30))
             if up == 0 and c == 0.0:
@@ -206,17 +206,17 @@ def _wing(m, side):
     for a, b in zip(idx[:-1], idx[1:]):
         for j in range(n):
             j1 = (j + 1) % n
-            part = 1 if j <= 5 else 2                    # atas + tepi depan / bawah
+            part = 1 if j <= 5 else 2                    # top + leading edge / bottom
             f = (a + j, b + j, b + j1, a + j1)
             m.add_face(f if side > 0 else f[::-1], part, 0.5)
-    # tutup ujung selaput (tipis, di bawah bulu primer)
+    # membrane tip cap (thin, under the primary feathers)
     last = idx[-1]
     m.add_face(tuple(last + j for j in range(n)) if side > 0 else tuple(last + j for j in reversed(range(n))), 1)
     return idx
 
 
-# bulu primer: (akar x, akar s, ujung x, ujung s), dari P10 (terluar) ke P4; akar di dalam selaput, hanya ±3 cm
-# ujungnya yang terpisah
+# primary feathers: (root x, root s, tip x, tip s), from P10 (outermost) to P4; roots inside the membrane, only ±3 cm
+# of their tips are separate
 _PRIM = [(0.030, 0.215, 0.000, 0.300), (0.024, 0.211, -0.010, 0.306), (0.016, 0.207, -0.021, 0.303),
          (0.007, 0.204, -0.032, 0.296), (-0.003, 0.201, -0.042, 0.285), (-0.013, 0.199, -0.051, 0.271),
          (-0.023, 0.197, -0.058, 0.254)]
@@ -230,10 +230,10 @@ def _primaries(m, side):
     rng = np.random.default_rng(17 + side)
     for k, (xr, sr, xt, st) in enumerate(_PRIM):
         d = np.array([xt - xr, st - sr]); L = np.linalg.norm(d); d /= L
-        nrm = np.array([d[1], -d[0]])                   # tegak lurus, mengarah ke depan (x+) untuk sayap kiri
+        nrm = np.array([d[1], -d[0]])                   # perpendicular, pointing forward (x+) for the left wing
         if nrm[0] < 0: nrm = -nrm
-        emarg = 1.0 - 0.35 * (k < 3) * _ss(_PRIM_L, 0.5, 0.75)   # tepi luar menyempit di P10-P8
-        z0 = 0.00020 * (6 - k)                          # bertumpuk tipis, luar di atas
+        emarg = 1.0 - 0.35 * (k < 3) * _ss(_PRIM_L, 0.5, 0.75)   # outer vane narrows on P10-P8
+        z0 = 0.00020 * (6 - k)                          # thinly stacked, outer on top
         P, UV = [], []
         for li, l in enumerate(_PRIM_L):
             c = np.array([xr, sr]) + d * L * l
@@ -258,11 +258,11 @@ _TAIL_W = np.array([0.020, 0.027, 0.031, 0.033, 0.033, 0.028, 0.012])
 
 
 def _tail(m):
-    """12 bulu ekor dalam posisi lurus ke belakang (sudut 0); kipas diputar per bulu oleh _pose_tail."""
+    """12 tail feathers in the straight-back position (angle 0); the fan is rotated per feather by _pose_tail."""
     rng = np.random.default_rng(31)
     out = []
     for k in range(12):
-        rank = abs(k - 5.5) - 0.5                        # 0 tengah .. 5 terluar
+        rank = abs(k - 5.5) - 0.5                        # 0 middle .. 5 outermost
         L = 0.100 - 0.0016 * rank
         z0 = -0.0005 * rank
         P, UV = [], []
@@ -283,17 +283,17 @@ def _tail(m):
 
 
 def _leg(m, side):
-    """Kaki terlipat (kerangka lokal: dari pinggul ke belakang-bawah), tabung lima sisi + tiga jari menggenggam."""
+    """Folded leg (local frame: from the hip back and down), five-sided tube + three gripping toes."""
     grp = 'kaki_L' if side > 0 else 'kaki_R'
     n = 5
     P, UV = [], []
-    rings = [(0.000, 0.0040), (0.022, 0.0032), (0.040, 0.0028), (0.045, 0.0025)]   # jarak dari pinggul, jari-jari
+    rings = [(0.000, 0.0040), (0.022, 0.0032), (0.040, 0.0028), (0.045, 0.0025)]   # distance from the hip, radius
     for l, r in rings:
         for j in range(n):
             a = 2 * math.pi * j / n
             P.append((-l, r * math.cos(a), r * math.sin(a))); UV.append((l / 0.045, j / n))
     toes = []
-    for ang in (-24.0, 0.0, 24.0):                    # jari depan dalam keadaan menggenggam (ke belakang)
+    for ang in (-24.0, 0.0, 24.0):                    # front toes in a gripping posture (backward)
         t0 = len(P)
         dirn = np.array([-math.cos(math.radians(ang)), math.sin(math.radians(ang)) * 0.6, -0.25])
         dirn /= np.linalg.norm(dirn)
@@ -325,10 +325,10 @@ def _leg(m, side):
     return i0, len(P)
 
 
-# ---------------------------------------------------------------- templat dan pose
+# ---------------------------------------------------------------- template and poses
 
 def _rot(P, pivot, ang, axes):
-    """Putar P (n,3) di sekitar pivot, sudut per verteks (radian), pada bidang sumbu axes=(i, j): i' = i cos - j sin."""
+    """Rotate P (n,3) about pivot, angle per vertex (radians), in the axis plane axes=(i, j): i' = i cos - j sin."""
     i, j = axes
     Q = P.copy()
     di = P[:, i] - pivot[i]; dj = P[:, j] - pivot[j]
@@ -339,7 +339,7 @@ def _rot(P, pivot, ang, axes):
 
 
 class Template:
-    """Geometri istirahat (sayap datar dalam koordinat (x, s, z)) dan fungsi pose."""
+    """Rest geometry (flat wings in (x, s, z) coordinates) and the pose function."""
     def __init__(self):
         m = _Mesh()
         _body(m)
@@ -356,16 +356,16 @@ class Template:
         self.F = m.F
         self.UV = np.array(m.UV, float)
         self.part = np.array(m.part, float); self.rnd = np.array(m.rnd, float)
-        # kaki dalam kerangka lokal pinggul (tungkai sepanjang -X), diputar dan dipindah oleh _leg_coords
+        # leg in the hip-local frame (shank along -X), rotated and moved by _leg_coords
         self.legR = {s_: self.R[self.leg[s_]].copy() for s_ in (1, -1)}
 
-    # ---- sayap
+    # ---- wings
     def _wing_coords(self, side, prm):
         elev, sweep, flex, hbend, tbend, twist, spread = prm[:7]
         squash = prm[7] if len(prm) > 7 else 1.0
         wi = self.wing[side]; pi_, plist = self.prim[side]
-        P = self.R[np.concatenate([wi, pi_])].copy()           # (x, s, z) datar
-        # sebaran primer: putar tiap bulu di sekitar akarnya (bidang x-s)
+        P = self.R[np.concatenate([wi, pi_])].copy()           # (x, s, z) flat
+        # primary spread: rotate each feather about its root (x-s plane)
         nW = len(wi)
         ang_mean = np.mean([math.atan2(-(xt - xr), st - sr) for xr, sr, xt, st in _PRIM])
         for (i0, root), (xr, sr, xt, st) in zip(plist, _PRIM):
@@ -389,26 +389,26 @@ class Template:
         out = np.stack([P[:, 0], side * (Y_HINGE + P[:, 1]), Z_HINGE + P[:, 2]], 1)
         return np.concatenate([wi, pi_]), out
 
-    # ---- ekor
+    # ---- tail
     def _tail_coords(self, spread_deg, pitch_deg):
         ids, out = [], []
         for i0, k in self.tail_feathers:
             n = 3 * len(_TAIL_L)
             P = self.R[i0:i0 + n].copy()
             a = math.radians((k - 5.5) / 5.5 * spread_deg / 2)
-            # kipas: putar di sekitar sumbu Z melalui pangkal; cekung sedikit di tepi
+            # fan: rotate about the Z axis through the base; slightly cupped at the edges
             P = _rot(P, np.zeros(3), np.full(n, a), (0, 1))
             P[:, 2] += -0.0015 * abs(k - 5.5) / 5.5 * (-P[:, 0] / 0.1)
             P = _rot(P, np.zeros(3), np.full(n, math.radians(-pitch_deg)), (2, 0))
             ids.append(np.arange(i0, i0 + n)); out.append(P + TAIL_PIVOT)
         return np.concatenate(ids), np.concatenate(out)
 
-    # ---- kaki
+    # ---- legs
     def _leg_coords(self, down):
-        """Kaki: lokal pinggul di 0, tungkai sepanjang -X. Terlipat ke belakang-bawah (10 derajat); turun hampir
-        tegak dengan jari diputar ke depan."""
+        """Leg: hip-local at 0, shank along -X. Folded back and down (10 degrees); lowered almost
+        upright with the toes turned forward."""
         ids, out = [], []
-        th = math.radians(10.0 + (95.7 - 10.0) * down)          # putaran -X lokal di bidang x-z
+        th = math.radians(10.0 + (95.7 - 10.0) * down)          # local -X rotation in the x-z plane
         for side in (1, -1):
             P = self.legR[side].copy()
             if down > 0:
@@ -420,7 +420,7 @@ class Template:
         return np.concatenate(ids), np.concatenate(out)
 
     def coords(self, wing=PARAM_GLIDE, tail=0.0, legs=0.0, drop=0.0):
-        """Posisi semua verteks: parameter sayap, bukaan ekor 0..1, kaki turun 0..1, badan turun (m)."""
+        """Positions of all vertices: wing parameters, tail opening 0..1, legs down 0..1, body lowered (m)."""
         P = self.R.copy()
         for side in (1, -1):
             ids, Q = self._wing_coords(side, wing); P[ids] = Q
@@ -442,7 +442,7 @@ def template():
 
 
 def shape_sets():
-    """(nama, koordinat) dalam urutan kunci bentuk: Basis (luncur), kepak_0..7, tepuk, ekor_buka, kaki, duduk."""
+    """(name, coordinates) in shape key order: Basis (glide), kepak_0..7, tepuk, ekor_buka, kaki, duduk."""
     T = template()
     base = T.coords(PARAM_GLIDE)
     out = [('Basis', base)]
@@ -454,16 +454,16 @@ def shape_sets():
     duduk = T.coords(PARAM_DUDUK, drop=BODY_DROP)
     kaki = T.coords(PARAM_GLIDE, legs=1.0)
     legs = np.concatenate([T.leg[1], T.leg[-1]])
-    duduk[legs] = base[legs] - np.array([0, 0, BODY_DROP])       # kaki ditangani kunci `kaki`; turunkan saja
+    duduk[legs] = base[legs] - np.array([0, 0, BODY_DROP])       # legs are handled by the `kaki` key; just lower them
     out.append(('duduk', duduk))
     return out
 
 
-# ---------------------------------------------------------------- bahan
+# ---------------------------------------------------------------- material
 
 def _material():
-    """Bahan `pigeons_bulu`: masker dari atribut muka `pigeons_bagian` (0 badan, 1 sayap atas, 2 sayap bawah,
-    3 primer, 4 ekor, 5 kaki), uv per bagian, dan properti objek `pigeons_ragam` / `pigeons_terang`."""
+    """Material `pigeons_bulu`: masks from the face attribute `pigeons_bagian` (0 body, 1 upper wing, 2 lower wing,
+    3 primaries, 4 tail, 5 feet), uv per part, and the object properties `pigeons_ragam` / `pigeons_terang`."""
     import bpy
     name = 'pigeons_bulu'
     if name in bpy.data.materials:
@@ -538,7 +538,7 @@ def _material():
     noise = N.new('ShaderNodeTexNoise'); noise.inputs['Scale'].default_value = 180.0; noise.inputs['Detail'].default_value = 3.0
     nz = noise.outputs['Fac']
 
-    # --- badan: punggung abu-abu kebiruan, kepala dan leher lebih gelap, kilau leher hijau-ungu
+    # --- body: blue-grey back, darker head and neck, green-purple neck sheen
     C_BACK = srgb((0.44, 0.46, 0.47)); C_HEAD = srgb((0.26, 0.28, 0.29)); C_BELLY = srgb((0.46, 0.48, 0.49))
     m_head = ss(u, 0.60, 0.72)
     m_neck = math_('MULTIPLY', math_('MULTIPLY', band(u, 0.54, 0.68, 0.76, 0.88), ss(v, 0.05, 0.50)), _cmp(0))
@@ -547,9 +547,9 @@ def _material():
     iri = mix(ss(facing, 0.2, 0.8), srgb((0.22, 0.37, 0.27)), srgb((0.37, 0.23, 0.39)))
     body = mix(math_('MULTIPLY', m_neck, 0.30), body, iri)
     rump = math_('MULTIPLY', band(u, 0.10, 0.16, 0.26, 0.32), math_('SUBTRACT', 1.0, ss(v, 0.12, 0.25)))
-    body = mix(math_('MULTIPLY', rump, 0.45), body, srgb((0.68, 0.69, 0.71)))      # tungging pucat (samar)
+    body = mix(math_('MULTIPLY', rump, 0.45), body, srgb((0.68, 0.69, 0.71)))      # pale rump (faint)
 
-    # --- sayap atas: penutup pucat, dua garis hitam, tangan gelap, tepi sekunder gelap, corak papan catur (ragam 1)
+    # --- upper wing: pale coverts, two black bars, dark hand, dark secondary edge, chequer pattern (variety 1)
     C_COV = srgb((0.50, 0.52, 0.53)); C_HAND = srgb((0.32, 0.33, 0.35)); C_BAR = srgb((0.05, 0.05, 0.055))
     wing = mix(ss(u, 0.42, 0.62), C_COV, C_HAND)
     inner = math_('SUBTRACT', 1.0, ss(u, 0.36, 0.48))
@@ -564,16 +564,16 @@ def _material():
                   math_('MULTIPLY', math_('SUBTRACT', 1.0, ss(v, 0.46, 0.52)), math_('SUBTRACT', 1.0, ss(u, 0.55, 0.65))))
     is_check = band(ragam, 0.5, 0.55, 1.45, 1.5)
     wing = mix(math_('MULTIPLY', check, math_('MULTIPLY', is_check, 0.85)), wing, srgb((0.12, 0.12, 0.14)))
-    # --- sayap bawah pucat
+    # --- pale underwing
     wlow = mix(ss(u, 0.55, 0.85), srgb((0.68, 0.69, 0.69)), srgb((0.47, 0.48, 0.49)))
-    # --- primer: abu-abu gelap ke ujung hampir hitam; sisi bawah lebih terang
+    # --- primaries: dark grey to an almost black tip; underside lighter
     prim = mix(ss(u, 0.25, 0.80), C_HAND, srgb((0.12, 0.12, 0.12)))
     prim = mix(back, prim, mix(ss(u, 0.5, 0.9), srgb((0.48, 0.49, 0.51)), srgb((0.27, 0.28, 0.30))))
-    # --- ekor: abu-abu, pita hitam di ujung
+    # --- tail: grey, black band at the tip
     tail = mix(back, srgb((0.41, 0.43, 0.45)), srgb((0.49, 0.51, 0.52)))
     tail = mix(band(u, 0.70, 0.74, 0.955, 0.985), tail, C_BAR)
     tail = mix(ss(u, 0.975, 0.995), tail, srgb((0.30, 0.31, 0.33)))
-    # --- kaki merah muda
+    # --- pink feet
     C_LEG = srgb((0.74, 0.46, 0.48))
 
     col = body
@@ -581,11 +581,11 @@ def _material():
     col = mix(_cmp(2), col, wlow)
     col = mix(_cmp(3), col, prim)
     col = mix(_cmp(4), col, tail)
-    # variasi per bulu dan bintik halus
+    # per-feather variation and fine speckle
     var = math_('ADD', 0.93, math_('MULTIPLY', rnd, 0.14))
     var = math_('MULTIPLY', var, math_('ADD', 0.94, math_('MULTIPLY', nz, 0.12)))
     col = mulc(col, var)
-    # ragam 2 = gelap (melanistik), terang per burung
+    # variety 2 = dark (melanistic), per-bird lightness
     is_dark = ss(ragam, 1.5, 1.55)
     col = mix(math_('MULTIPLY', is_dark, 0.9), col, mulc(col, (0.22, 0.23, 0.24, 1.0)))
     col = mulc(col, terang)
@@ -596,10 +596,10 @@ def _material():
     L.new(rough, bsdf.inputs['Roughness'])
     for k, val in (('Specular IOR Level', 0.35), ('Sheen Weight', 0.35), ('Sheen Roughness', 0.45)):
         if k in bsdf.inputs: bsdf.inputs[k].default_value = val
-    if 'Thin Film Thickness' in bsdf.inputs:              # kilau leher: lapisan tipis hanya di masker leher
+    if 'Thin Film Thickness' in bsdf.inputs:              # neck sheen: thin film only on the neck mask
         L.new(math_('MULTIPLY', m_neck, 420.0), bsdf.inputs['Thin Film Thickness'])
         bsdf.inputs['Thin Film IOR'].default_value = 1.5
-    # tonjolan halus: bintik dan sisik bulu penutup
+    # fine bumps: speckle and covert feather scales
     bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.06; bump.inputs['Distance'].default_value = 0.0005
     L.new(math_('ADD', nz, math_('MULTIPLY', vor.outputs['Distance'], 0.5)), bump.inputs['Height'])
     L.new(bump.outputs['Normal'], bsdf.inputs['Normal'])
@@ -609,7 +609,7 @@ def _material():
 # ---------------------------------------------------------------- Blender
 
 def _template_object(name='pigeons_templat'):
-    """Mesh templat dengan semua kunci bentuk, uv, dan atribut muka."""
+    """Template mesh with all shape keys, uv, and face attributes."""
     import bpy
     T = template()
     sets = shape_sets()
@@ -628,12 +628,12 @@ def _template_object(name='pigeons_templat'):
     for nm, co in sets[1:]:
         sk = ob.shape_key_add(name=nm, from_mix=False)
         sk.data.foreach_set('co', co.astype(np.float32).ravel())
-        sk.value = 0.0                                  # Blender 5 memberi nilai awal 1,0
+        sk.value = 0.0                                  # Blender 5 gives an initial value of 1.0
     return ob
 
 
 def _morphs(n):
-    """Ragam warna per burung (deterministik): 0 biasa (garis sayap), 1 papan catur, 2 gelap; terang 0,86-1,08."""
+    """Per-bird colour variety (deterministic): 0 plain (wing bars), 1 chequered, 2 dark; lightness 0.86-1.08."""
     rng = np.random.default_rng(SEED)
     r = rng.uniform(size=n)
     ragam = np.where(r < 0.66, 0.0, np.where(r < 0.88, 1.0, 2.0))
@@ -647,26 +647,26 @@ def _smooth(x, n=5):
 
 
 def extra_keys(b):
-    """Nilai per bingkai kunci tambahan untuk satu burung dari gb.plan(): tepuk, ekor_buka, kaki, duduk, dan nilai kepak.
-    Pose (b['pose']) tidak diubah; `tepuk` hanya menggantikan tampilan kepak_0 selama jendela lepas landas, dan burung
-    yang masih di tanah tampil duduk (sayap terlipat) apa pun indeks kepaknya (hanya kawanan Pagi, di bawah bingkai)."""
+    """Per-frame values of the extra keys for one bird from gb.plan(): tepuk, ekor_buka, kaki, duduk, and the wingbeat values.
+    The pose (b['pose']) is not changed; `tepuk` only replaces the look of kepak_0 during the take-off window, and birds
+    still on the ground show as sitting (wings folded) whatever their wingbeat index (only the Pagi flock, below the frame)."""
     t = b['k'] / FPS; t_rel = t - b['t0']
     pose = b['pose']; sp = b['speed']
-    # duduk = masih di tanah (kawanan dengan `ground`; kotak abu-abu menjepit z di ground + 0,12). Goyangan formasi
-    # membuat laju burung yang duduk berkedip di sekitar 1 m/s, jadi tanah dipakai, bukan laju.
+    # sitting = still on the ground (flocks with `ground`; the grey-box clamps z at ground + 0.12). The formation wobble
+    # makes a sitting bird's speed flicker around 1 m/s, so the ground is used, not the speed.
     ground = gb.FLIGHTS[b['flock']].get('ground')
     sit = (b['P'][:, 2] < ground + 0.12 + 0.03) if ground is not None else np.zeros(len(t), bool)
     tko = (t_rel < b['takeoff']) & ~sit
     kepak = np.stack([(pose == i).astype(float) for i in range(len(POSES))], 1)
     tepuk = (tko & (pose == 0)).astype(float)
     kepak[:, 0] *= (1.0 - tepuk)
-    kepak[sit] = 0.0                                   # burung di tanah tampil terlipat, bukan mengepak
+    kepak[sit] = 0.0                                   # birds on the ground show folded, not flapping
     bank = np.abs(b['rot'][:, 0])
     vz = np.gradient(b['P'][:, 2], 1.0 / FPS)
     tail = np.maximum.reduce([np.clip(bank / math.radians(28.0), 0, 1),
                               0.75 * tko, 0.5 * ((pose == -1) & (vz < -0.5)), np.clip((6.0 - sp) / 5.0, 0, 1)])
     tail = np.where(sit, 0.15, _smooth(tail, 5))
-    # kaki turun saat duduk, terangkat dalam ±0,3 dtk setelah lepas landas
+    # feet down while sitting, raised within ±0.3 s after take-off
     since = np.full(len(t), 99.0); last = None
     for i in range(len(t)):
         if sit[i]: last = t[i]
@@ -688,11 +688,11 @@ def build(scene):
     names = [kb.name for kb in tpl.data.shape_keys.key_blocks][1:]
     for bi, b in enumerate(birds):
         me = tpl.data.copy(); me.name = b['name']
-        if me.shape_keys is None:                       # salinan mesh harus membawa kunci bentuknya sendiri
-            raise RuntimeError('salinan mesh merpati tanpa kunci bentuk')
+        if me.shape_keys is None:                       # the mesh copy must bring its own shape keys
+            raise RuntimeError('pigeon mesh copy without shape keys')
         ob = bpy.data.objects.new(b['name'], me); coll.objects.link(ob)
         ob.rotation_mode = 'XYZ'
-        fr = (b['k'] + 1).astype(float)        # bingkai Blender = k + 1
+        fr = (b['k'] + 1).astype(float)        # Blender frame = k + 1
         ob.location = b['P'][0]; ob.keyframe_insert('location', frame=fr[0])
         ob.rotation_euler = b['rot'][0]; ob.keyframe_insert('rotation_euler', frame=fr[0])
         for fc in era._fcurves(ob.animation_data.action):
@@ -707,7 +707,7 @@ def build(scene):
             mm = re.search(r"key_blocks\[[\"'](.+?)[\"']\]", fc.data_path)
             if mm and mm.group(1) in vals:
                 gb._set_curve(fc, fr, vals[mm.group(1)], KEPAK_INTERP)
-        # tumbuh/susut 0,3 dtk di tepi jendela, sama seperti kotak abu-abu
+        # grow/shrink 0.3 s at the window edges, same as the grey-box
         sk = [(b['t0'], 0.02), (b['t0'] + gb.RAMP, 1.0)] + ([(b['t1'] - gb.RAMP, 1.0), (b['t1'], 0.02)] if b['t1'] < 80.0 else [])
         for tt, v in sk:
             ob.scale = (v, v, v); ob.keyframe_insert('scale', frame=era.frame(tt))
@@ -717,5 +717,5 @@ def build(scene):
     bpy.data.objects.remove(tpl)
     coll['atlas'] = 'merpati'
     ntri = sum(len(p.vertices) - 2 for p in bpy.data.meshes[birds[0]['name']].polygons)
-    print(f'[pigeons] {len(birds)} ekor, {len({b["flock"] for b in birds})} kawanan, {ntri} segitiga/ekor, '
-          f'{time.time() - t_start:.1f} dtk', flush=True)
+    print(f'[pigeons] {len(birds)} birds, {len({b["flock"] for b in birds})} flocks, {ntri} triangles/bird, '
+          f'{time.time() - t_start:.1f} s', flush=True)

@@ -1,9 +1,9 @@
-"""Posisi matahari di Ka'bah (algoritme NOAA, teliti ~0,01 derajat untuk 1800-2100).
+"""Sun position at the Ka'bah (NOAA algorithm, accurate to ~0.01 degrees for 1800-2100).
 
-    python3 tools/sun.py          tabel terbit/terbenam sepanjang tahun
+    python3 tools/sun.py          table of sunrise/sunset through the year
 
     from sun import sunpos, local
-    elev, az = sunpos(local(datetime.date(2026, 12, 20), 17, 30))   # derajat; az dari utara searah jarum jam
+    elev, az = sunpos(local(datetime.date(2026, 12, 20), 17, 30))   # degrees; az clockwise from north
 """
 import math, datetime as dt
 LAT, LON, TZ = 21.42250, 39.82620, 3.0

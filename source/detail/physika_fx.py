@@ -1,40 +1,40 @@
-"""physika_fx: rumah tepi gelombang Umar runtuh pelan berdebu (dtk 8,0-8,4; BRIEF tabel tahun "8-10 | 638").
+"""physika_fx: houses at the edge of the Umar wave collapse slowly and dustily (8.0-8.4 s; BRIEF year table "8-10 | 638").
 
-Hanya ada di detail; berjalan setelah modul early (urutan --modules). Menyentuh HANYA objek physika='runtuh_debu'
-(rumah_umar_*) dan perabot jalan perabot_umar_* di dekatnya. Ka'bah, Hijr, Maqam, kiswah tidak pernah mendapat
-komponen physika / fraktur / badan rigid (disaring nama + koleksi kaaba/kiswah; jarak kepingan ke sana dicatat).
+Exists only in detail; runs after the early module (--modules order). Touches ONLY objects with physika='runtuh_debu' [collapse with dust]
+(rumah_umar_*) and the walking furnishings perabot_umar_* near them. Ka'bah, Hijr, Maqam, kiswah never get
+physika / fracture / rigid body components (filtered by name + the kaaba/kiswah collections; piece distance to them is logged).
 
-Alur (inti di physika_fx_core.py, bake di physika_fx_bake.py):
-  1. Kumpulkan 23 rumah + perabot, kelas kualitas per rumah dari kamera film (near/far/off), tanah di sekitar rumah
-     (heightfield dari tanah_detail) dan bangunan tetangga yang masih berdiri (penabrak pasif).
-  2. Hash semua masukan (mesh, matriks, parameter, kode bake, versi physika, kualitas) ->
-     cache/bake/physika_fx/<kualitas>-<hash>/. Bila belum ada: input.blend + params.json ditulis lalu Blender kedua
-     dijalankan (physika_fx_bake.py; 2 thread untuk draft, semua inti untuk final). Kunci berkas mencegah dua build
-     mem-bake hash yang sama bersamaan. Deterministik (seed 638).
-  3. Bake: tiap rumah digabung (boolean Manifold), dilubangi, dipecah Voronoi di dalam bahan; badan rigid + ikatan
-     Fixed yang bisa patah; kepingan diam sampai saat lepasnya: atap runtuh dari tengah ke rongga, kaki dinding amblas,
-     bagian atas melorot keluar/ke dalam menjadi gundukan rendah. v.smoke physika (debu) per rumah yang terlihat,
-     v.bake(). Gerak (lokasi + kuaternion per frame), mesh kepingan, urutan VDB debu disimpan di cache.
-  4. Pasang: rumah utuh memakai salinan bahan 'physika_fx_*' (koordinat objek/acak objek/acak pulau diganti atribut
-     pfx_rest/pfx_rnd/pfx_isl yang dibawa kepingan) sehingga tukar ke kepingan di frame t_collapse tidak meletup.
-     Perabot asli disembunyikan, diganti benda nyata yang sama sejak frame 1. Muka potong: bahan bata lumpur / batu
-     kering, rongga: lumpur (palet detail bila ada). Debu: objek Volume (urutan VDB, CLIP), warna tanah, dipecah noise
-     3D lembut, terbawa angin kabut (look.json), memudar 9,9-11,8 dtk, dan dimasker nol dalam 2 m dari Ka'bah/Hijr/
-     Maqam (penuh sejak 7 m). Runtuhan tenggelam gaya era 9,8-11,1 dtk; kepingan yang akan ditembus dinding Umar
-     (tumbuh 8,5-9,6) tenggelam lebih dulu. Lompatan sesaat dari kontak simulasi diredam (maks. 0,42 m dan 22 derajat
-     per frame) supaya runtuhan tetap lembut dan blur gerak bersih.
-Rentang badan rigid/asap hanya di dalam bake (frame 191-299); adegan film hanya berisi kunci transformasi.
-Render debu: scene.cycles.volume_biased = True (ray-marching; debu satu-satunya volume di film; null scattering
-bawaan 20-25x lebih lambat), langkah 0,8 m ruang dunia, clipping volume ikut pudar (debu < 0,025/m = kosong),
-presisi setengah. Haze rantai tampilan memakai Denoising Depth di piksel volume (pipeline/look/comp.py).
+Flow (core in physika_fx_core.py, bake in physika_fx_bake.py):
+  1. Collect 23 houses + furnishings, per-house quality class from the film camera (near/far/off), the ground around each house
+     (heightfield from tanah_detail) and neighbouring buildings still standing (passive colliders).
+  2. Hash all inputs (mesh, matrices, parameters, bake code, physika version, quality) ->
+     cache/bake/physika_fx/<quality>-<hash>/. If missing: input.blend + params.json are written and then a second Blender
+     is run (physika_fx_bake.py; 2 threads for draft, all cores for final). A file lock prevents two builds
+     from baking the same hash at once. Deterministic (seed 638).
+  3. Bake: each house is merged (boolean Manifold), hollowed, Voronoi-fractured inside the material; rigid bodies + breakable
+     Fixed bonds; pieces stay still until their release time: the roof falls from the centre into the cavity, the wall feet sink,
+     the upper parts slump outward/inward into a low mound. physika v.smoke (dust) per visible house,
+     v.bake(). Motion (location + quaternion per frame), piece meshes and the dust VDB sequence are stored in the cache.
+  4. Install: the intact house uses 'physika_fx_*' material copies (object coords/object random/island random replaced by the
+     pfx_rest/pfx_rnd/pfx_isl attributes carried by the pieces) so that the swap to pieces at frame t_collapse does not pop.
+     The original furnishings are hidden, replaced by identical real objects from frame 1. Cut faces: mudbrick / dry stone
+     material, cavity: mud (detail palette if present). Dust: Volume object (VDB sequence, CLIP), ground colour, broken up by soft
+     3D noise, carried by the fog wind (look.json), fading over 9.9-11.8 s, and masked to zero within 2 m of Ka'bah/Hijr/
+     Maqam (full from 7 m). The rubble sinks era-style over 9.8-11.1 s; pieces that the Umar wall would pass through
+     (grows 8.5-9.6) sink earlier. Momentary jumps from simulation contacts are damped (max. 0.42 m and 22 degrees
+     per frame) so that the collapse stays soft and motion blur clean.
+The rigid body/smoke range exists only inside the bake (frames 191-299); the film scene holds only transform keys.
+Dust rendering: scene.cycles.volume_biased = True (ray-marching; the dust is the only volume in the film; the default
+null scattering is 20-25x slower), 0.5 m world-space step, volume clipping cut-off (dust < 0.0025/m = empty),
+half precision. The look chain's haze uses Denoising Depth on volume pixels (pipeline/look/comp.py).
 
-Lingkungan:
-  PHYSIKA_FX_QUALITY=draft|final   (bawaan draft)
-  PHYSIKA_FX_BAKE=0                jangan bake bila cache tidak ada (rumah tetap turun era seperti kotak abu-abu)
-  PHYSIKA_FX_STRICT=1              galat dilempar (bawaan: dicatat, adegan dibiarkan seperti tanpa modul ini)
-  PHYSIKA_FX_CACHE=dir             akar cache lain;  PHYSIKA_FX_ONLY=nama,...  hanya rumah tertentu (uji)
-  PHYSIKA_FX_THREADS=n             batas thread bake (bawaan: draft 2, final semua inti); bukan bagian hash
-  PHYSIKA_FX_KEEP=1                simpan bake.blend physika di direktori cache (debug)
+Environment:
+  PHYSIKA_FX_QUALITY=draft|final   (default draft)
+  PHYSIKA_FX_BAKE=0                do not bake if the cache is missing (houses still go down era-style as in the grey-box)
+  PHYSIKA_FX_STRICT=1              errors are raised (default: logged, scene left as without this module)
+  PHYSIKA_FX_CACHE=dir             other cache root;  PHYSIKA_FX_ONLY=name,...  only certain houses (testing)
+  PHYSIKA_FX_THREADS=n             bake thread limit (default: draft 2, final all cores); not part of the hash
+  PHYSIKA_FX_KEEP=1                keep physika's bake.blend in the cache directory (debug)
 """
 import os
 import traceback
@@ -50,7 +50,7 @@ def build(scene):
     except Exception:
         if os.environ.get('PHYSIKA_FX_STRICT') == '1':
             raise
-        print('[physika_fx] GAGAL, adegan dibiarkan tanpa runtuhan physika:', flush=True)
+        print('[physika_fx] FAILED, scene left without the physika collapse:', flush=True)
         for line in traceback.format_exc().rstrip().splitlines():
             print('[physika_fx]   ' + line, flush=True)
         geo.coll(NAME)

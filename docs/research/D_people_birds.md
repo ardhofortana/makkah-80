@@ -5,7 +5,7 @@ Compiled 2026-12-20.
 
 **Certainty grades:** **A** = measured, and sources agree · **B** = documented but approximate or conflicting (range given) · **C** = reasoned estimate (method stated) · **NF** = not found.
 
-> **Limits of this research (please read).** In this session WebFetch was blocked for every host I tried (gkstill.com, arxiv.org, saudipedia.com, scirp.org), and the shared web-search budget ran out before I finished. Every number below comes from search-engine summaries and snippets of the cited pages, not from reading the full PDFs. The URLs are the pages those snippets came from. Before the simulation is locked, someone should check the starred (★) values against the primary PDFs: Dridi 2015, Koshak & Fouda 2008, Nagy 2010, Dial & Biewener 1993.
+> **Limits of this research (please read).** None of the sites that were tried could be opened (gkstill.com, arxiv.org, saudipedia.com, scirp.org), and the web search quota ran out before the work was finished. Every number below comes from search-engine summaries and snippets of the cited pages, not from reading the full PDFs. The URLs are the pages those snippets came from. Before the simulation is locked, someone should check the starred (★) values against the primary PDFs: Dridi 2015, Koshak & Fouda 2008, Nagy 2010, Dial & Biewener 1993.
 
 ---
 
@@ -68,8 +68,8 @@ Note on Koshak & Fouda: zones 6–7 were the slowest and most crowded. I could n
 **General fundamental diagrams, for reference:**
 - **Weidmann (1993):** v(ρ) = 1.34·[1 − exp(−1.913·(1/ρ − 1/5.4))], with ρ in p/m². This gives 1.30 m/s at 0.5 p/m², 1.06 at 1, 0.61 at 2, 0.33 at 3, 0.16 at 4, 0.04 at 5, and 0 at 5.4 p/m². **A** for the formula (https://arxiv.org/pdf/0901.0170). It predicts standstill below the densities at which Hajj crowds are observed still moving, so it is **too pessimistic for the mataf**. Reported jam densities range from 3.8 to 10 p/m² across studies.
 - **Aljohani 2015** (Hajj pilgrims on Ajyad Street, not the mataf): u ≤ 1.75·(1 − k/5.47). This gives 1.11 m/s at 2 p/m² and 0.47 at 4 p/m². **B.** https://etheses.bham.ac.uk/id/eprint/6070
-- **Helbing, Johansson & Al-Abideen 2007** (Jamarat, 2006): above a critical density, flow changes into stop-and-go waves and then "crowd turbulence". I did not verify the numerical thresholds this session. From memory, local densities approached ~10 p/m² (**C**, check https://arxiv.org/abs/physics/0701203).
-- **Level of service:** the HCM/FHWA values found were LOS A ≥ 12 m²/ped and ≥ 1.32 m/s; LOS E 0.75–1.4 m²/ped (0.7–1.3 p/m²) at 0.75–1.14 m/s; LOS F ≤ 0.75 m²/ped (>1.33 p/m²) with variable speed (https://www.fhwa.dot.gov/publications/research/safety/pedbike/98107/section3.cfm). I did not confirm Fruin's original A–F space thresholds this session (**NF**). From memory they run from A ≥ 3.3 m²/p to F < 0.5 m²/p (**C**).
+- **Helbing, Johansson & Al-Abideen 2007** (Jamarat, 2006): above a critical density, flow changes into stop-and-go waves and then "crowd turbulence". The numerical thresholds were not verified. From memory, local densities approached ~10 p/m² (**C**, check https://arxiv.org/abs/physics/0701203).
+- **Level of service:** the HCM/FHWA values found were LOS A ≥ 12 m²/ped and ≥ 1.32 m/s; LOS E 0.75–1.4 m²/ped (0.7–1.3 p/m²) at 0.75–1.14 m/s; LOS F ≤ 0.75 m²/ped (>1.33 p/m²) with variable speed (https://www.fhwa.dot.gov/publications/research/safety/pedbike/98107/section3.cfm). Fruin's original A–F space thresholds were not confirmed (**NF**). From memory they run from A ≥ 3.3 m²/p to F < 0.5 m²/p (**C**).
 
 **Suggested mataf lookup table for the crowd solver** (**C**). It is built from the measured mataf anchors above. Between anchors I interpolated; the Weidmann values were discarded above 3 p/m² because pilgrims are observed still moving at 7–8 p/m².
 
@@ -171,7 +171,7 @@ Few verified details were found (**mostly NF**). Verified anchors:
 - "Meccan merchants" and "the Meccan doctor's family" (https://ediscovery.qnl.qa/islandora/object/QNL:00056408 ; https://hyphenonline.com/2025/06/06/photography-hajj-vintage-saudi-arabia-mecca-history/).
 - 1873 Sébah / Osman Hamdi Bey costume plates for the Hejaz: an 'alim of Mecca, a resident of the environs, a guard of the Sharif, a married Muslim woman of Mecca (https://www.loc.gov/item/2004666941).
 
-Silhouette guidance (**C**, from general costume history; not verified this session — check against the plates above):
+Silhouette guidance (**C**, from general costume history; not verified, check against the plates above):
 - **Ottoman:** turban, or the fez after the 1820s–30s; long entari / cübbe robes.
 - **Egyptian:** gallabiya and turban; women in a black wrap with a long face veil.
 - **Maghrebi:** hooded burnous; white haik.
@@ -187,7 +187,7 @@ Silhouette guidance (**C**, from general costume history; not verified this sess
 - **Garment-level descriptions of Meccans** (jubba, 'aba, turban types, women's outdoor wrap and face veil) are **NF** in text form. They need to be read off the plates directly; the QDL scans are public domain.
 
 ### 3.4 1950s–1970s
-**NF** in this session. **C** placeholder:
+**NF.** **C** placeholder:
 - Hajj scenes are dominated by white ihram.
 - Saudi men in white thobe with white or red-checked ghutra and black iqal.
 - Women in black abaya and face veil, or in national dress.
@@ -249,4 +249,4 @@ Verify against dated photographs before use.
 
 ## 6. Sound reference (brief)
 - **Pigeons:** wing claps on take-off, a sharp applause-like crack, with clap runs in display (Audubon; BirdNote https://birdnote.org/node/15353). Cooing in courtship. **A.**
-- **Not found this session:** documented recordings or descriptions of wind, footsteps on marble vs sand or gravel, or the crowd murmur specific to the mosque (**NF**). **C** guidance: before 1950s paving, bare or sandalled feet on sand/gravel give a soft crunch. On today's marble, many barefoot or sandalled steps give a soft patter beneath a continuous murmur of talbiya and du'a. Wind is mostly audible on open upper levels at night. Keep human voices non-intelligible.
+- **Not found:** documented recordings or descriptions of wind, footsteps on marble vs sand or gravel, or the crowd murmur specific to the mosque (**NF**). **C** guidance: before 1950s paving, bare or sandalled feet on sand/gravel give a soft crunch. On today's marble, many barefoot or sandalled steps give a soft patter beneath a continuous murmur of talbiya and du'a. Wind is mostly audible on open upper levels at night. Keep human voices non-intelligible.

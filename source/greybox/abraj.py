@@ -1,12 +1,12 @@
-"""Abraj Al Bait kotak abu-abu (BRIEF bagian 2, 5, 7): podium, enam menara hotel, Menara Jam 601 m, muka jam, bulan sabit.
+"""Abraj Al Bait grey-box (BRIEF sections 2, 5, 7): podium, six hotel towers, 601 m Clock Tower, clock faces, crescent.
 
-Semua massa dari OSM: relasi 12896421 (tapak kompleks, dari osm.core) dan setiap `building:part` di dalamnya
-(+-163 bagian; Menara Jam +-49 bagian berpusat di (-66, -486), tinggi sampai 601 m). Setiap bagian diekstrusi dari
-min_height sampai height di atas medan tapak (Bulbul/Ajyad sudah rata, +-8 m).
-Tumbuh bertahap dtk 65-68 (plan.ABRAJ): podium -> menara hotel -> batang Menara Jam -> bagian jam -> menara puncak
--> bulan sabit. Malam dtk 72-78: jendela hangat, muka jam putih kehijauan, cincin dan puncak hijau, bulan sabit menyala.
-Muka jam: empat panel 43 x 43 m sedikit menonjol (BRIEF bagian 5), pusat JAM_Z di atas tanah (antara bagian OSM
-426-469 m dan perkiraan dari foto senja +-420 m). Tanpa angka atau tulisan (aturan 13).
+All massing from OSM: relation 12896421 (complex footprint, from osm.core) and every `building:part` inside it
+(+-163 parts; Clock Tower +-49 parts centred at (-66, -486), up to 601 m). Each part is extruded from
+min_height to height above the site terrain (Bulbul/Ajyad already flat, +-8 m).
+Grows in stages 65-68 s (plan.ABRAJ): podium -> hotel towers -> Clock Tower shaft -> clock section -> spire
+-> crescent. Night 72-78 s: warm windows, greenish-white clock faces, green rings and top, lit crescent.
+Clock faces: four slightly projecting 43 x 43 m panels (BRIEF section 5), centre JAM_Z above ground (between the OSM parts
+426-469 m and an estimate from the dusk photo +-420 m). No numbers or writing (rule 13).
 Data © OpenStreetMap contributors, ODbL.
 """
 import math
@@ -16,14 +16,14 @@ from lib import era, geo, osm, plan, terrain, citytime
 from lib.mats import M
 
 NAME = 'abraj'
-REL = '12896421'                 # أبراج الساعة, tapak kompleks
-CENTER = (-66.0, -486.0)         # Menara Jam
+REL = '12896421'                 # أبراج الساعة, complex footprint
+CENTER = (-66.0, -486.0)         # Clock Tower
 T0, T1 = plan.ABRAJ['t0'], plan.ABRAJ['t1']
-PODIUM_PLINTH = 30.0             # tapak kompleks diekstrusi setinggi ini (celah di antara bagian podium)
-JAM_Z = 440.0                    # pusat muka jam di atas tanah
-JAM = 43.0                       # sisi muka jam
-CINCIN = 47.0                    # bingkai hijau di belakang muka jam
-SABIT_R = (14.5, 12.6, 4.6)      # bulan sabit: jari-jari luar, dalam, geser pusat lingkaran dalam ke atas
+PODIUM_PLINTH = 30.0             # the complex footprint is extruded to this height (gaps between the podium parts)
+JAM_Z = 440.0                    # clock face centre above ground
+JAM = 43.0                       # clock face side
+CINCIN = 47.0                    # green frame behind the clock face
+SABIT_R = (14.5, 12.6, 4.6)      # crescent: outer radius, inner radius, upward shift of the inner circle's centre
 SHAFT_TOP, CLOCK_TOP, SPIRE_TOP = 416.6, 469.1, 577.1
 
 _cache = {}
@@ -34,7 +34,7 @@ def complex_rings():
     return _cache['rings']
 
 def parts():
-    """[(id, ring, min_h, h)] setiap building:part OSM di dalam tapak kompleks."""
+    """[(id, ring, min_h, h)] for every OSM building:part inside the complex footprint."""
     if 'parts' in _cache:
         return _cache['parts']
     rings = complex_rings()
@@ -68,7 +68,7 @@ def _centroid(ring):
     return (sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring))
 
 def _split_walls(ob, wall_mat):
-    """Tambah slot bahan fasad (jendela malam) untuk muka tegak; atap tetap bahan pertama."""
+    """Add a facade material slot (night windows) for vertical faces; the roof keeps the first material."""
     me = ob.data
     me.materials.append(wall_mat)
     for p in me.polygons:
@@ -76,12 +76,12 @@ def _split_walls(ob, wall_mat):
             p.material_index = len(me.materials) - 1
 
 def _stack(name, items, base_z, mat, wall_mat, coll):
-    """Gabung beberapa bagian (ring, z_bawah, z_atas) jadi satu objek; asal objek di base_z (dasar tahap)."""
+    """Join several parts (ring, z_bottom, z_top) into one object; object origin at base_z (stage base)."""
     obs = []
     for k, (ring, za, zb) in enumerate(items):
         obs.append(geo.prism(f'{name}_{k}', ring, zb - za, z0=za, mat=mat, collection=coll))
     ob = geo.join(obs, name)
-    # pindahkan asal ke dasar tahap tanpa menggeser geometri
+    # move the origin to the stage base without shifting the geometry
     dz = ob.location.z - base_z
     if abs(dz) > 1e-6:
         for v in ob.data.vertices:
@@ -104,17 +104,17 @@ def _emissive(name, base, color, peak, base_color=None):
     return m
 
 def _crescent(name, z, mat, coll):
-    """Bulan sabit tegak (tanduk ke atas) menghadap utara, tebal 2,5 m. Asal di ujung bawah."""
+    """Upright crescent (horns up) facing north, 2.5 m thick. Origin at the bottom end."""
     R, r, d = SABIT_R
     zi = (R * R - r * r + d * d) / (2 * d); xi = math.sqrt(max(R * R - zi * zi, 0.0))
-    a_out = math.atan2(zi, xi)                       # sudut tanduk pada lingkaran luar
+    a_out = math.atan2(zi, xi)                       # horn angle on the outer circle
     a_in = math.atan2(zi - d, xi)
     n = 24
     pts = []
-    for k in range(n + 1):                           # busur luar dari tanduk kanan turun ke tanduk kiri
+    for k in range(n + 1):                           # outer arc from the right horn down to the left horn
         a = a_out - (math.pi + 2 * a_out) * k / n
         pts.append((R * math.cos(a), R * math.sin(a)))
-    for k in range(1, n):                            # busur dalam kembali
+    for k in range(1, n):                            # inner arc back
         a = math.pi - a_in + (math.pi + 2 * a_in) * k / n
         pts.append((r * math.cos(a), d + r * math.sin(a)))
     bm = bmesh.new()
@@ -154,7 +154,7 @@ def build(scene):
                 clock.append((ring, g + mh, g + h))
             elif h <= SPIRE_TOP:
                 spire.append((ring, g + mh, g + h))
-            # bagian 577-601 m diganti bulan sabit
+            # the 577-601 m parts are replaced by the crescent
         elif mh >= 200:
             crowns.append((c, ring, g + mh, g + h))
         else:
@@ -162,10 +162,10 @@ def build(scene):
     for ring in complex_rings():
         podium.append((ring, g - 0.5, g + PODIUM_PLINTH))
 
-    # 1. podium 15 lantai (65,0-66,0)
+    # 1. 15-storey podium (65.0-66.0)
     ob = _stack('abraj_podium', podium, g - 0.5, stone, fasad, coll)
     era.span(ob, t_in=T0, mode_in='grow', dur_in=1.0)
-    # 2. enam menara hotel + mahkota (65,6-67,6), bertahap, tertinggi dulu
+    # 2. six hotel towers + crowns (65.6-67.6), staggered, tallest first
     hotels.sort(key=lambda it: (-(it[3] - it[2]), it[0][0]))
     for k, (c, ring, za, zb) in enumerate(hotels):
         items = [(ring, za, zb)]
@@ -174,13 +174,13 @@ def build(scene):
                 items.append((rr, ca, cb))
         ob = _stack(f'abraj_menara_{k}', items, za, stone, fasad, coll)
         era.span(ob, t_in=T0 + 0.6 + 0.12 * k, mode_in='grow', dur_in=1.4)
-    # 3. Menara Jam: batang (66,2-67,5), bagian jam (67,45-67,8), puncak (67,7-67,95), bulan sabit (67,9-68,0)
+    # 3. Clock Tower: shaft (66.2-67.5), clock section (67.45-67.8), spire (67.7-67.95), crescent (67.9-68.0)
     ob = _stack('abraj_jam_batang', shaft, min(it[1] for it in shaft), stone, fasad, coll)
     era.span(ob, t_in=T0 + 1.2, mode_in='grow', dur_in=1.3)
     z_clock = min(it[1] for it in clock)
     ob_c = _stack('abraj_jam_bagian', clock, z_clock, dark, None, coll)
     era.span(ob_c, t_in=T0 + 2.45, mode_in='grow', dur_in=0.35)
-    # muka jam: bingkai hijau + panel putih di empat sisi bagian jam
+    # clock faces: green frame + white panel on four sides of the clock section
     xs = [p[0] for it in clock for p in it[0]]; ys = [p[1] for it in clock for p in it[0]]
     x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
@@ -201,5 +201,5 @@ def build(scene):
     z_top = max(it[2] for it in spire) if spire else g + 577.0
     ob_m = _crescent('abraj_bulan_sabit', z_top, sabit, coll)
     era.span(ob_m, t_in=T0 + 2.9, mode_in='grow', dur_in=0.1)
-    print(f'[abraj] {len(P)} bagian OSM: podium {len(podium)}, hotel {len(hotels)}+{len(crowns)}, '
-          f'jam {len(shaft)}/{len(clock)}/{len(spire)}; puncak bulan sabit {ob_m.location.z + ob_m.dimensions.z - g:.0f} m di atas tanah', flush=True)
+    print(f'[abraj] {len(P)} OSM parts: podium {len(podium)}, hotel {len(hotels)}+{len(crowns)}, '
+          f'clock {len(shaft)}/{len(clock)}/{len(spire)}; crescent top {ob_m.location.z + ob_m.dimensions.z - g:.0f} m above ground', flush=True)

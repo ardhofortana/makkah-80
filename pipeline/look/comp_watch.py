@@ -1,11 +1,11 @@
-"""Komposit yang berjalan bersamaan dengan render GPU: mengolah frame begitu beauty-nya selesai.
+"""Compositing that runs alongside the GPU render: processes a frame as soon as its beauty is done.
 
-    python pipeline/look/comp_watch.py DIR --frames 1,2,3 --worker 0 --workers 2 --done DIR/.render_selesai
+    python pipeline/look/comp_watch.py DIR --frames 1,2,3 --worker 0 --workers 2 --done DIR/.render_done
 
-Worker k mengambil frame ke-k, k+n, ... dari daftar. Sebuah frame siap bila cam_FFFF.json sudah ada (render_pass
-menulisnya SETELAH beauty_FFFF.exr dipindah ke nama akhirnya) dan berumur > 2 dtk. Frame yang sudah punya
-comp/comp_FFFF.png dilewati, jadi skrip ini boleh diulang. Berhenti setelah semua frame bagiannya selesai, atau bila
-berkas --done ada dan frame yang tersisa tidak punya beauty (render gagal di frame itu): keluar 1.
+Worker k takes frames k, k+n, ... from the list. A frame is ready when cam_FFFF.json exists (render_pass
+writes it AFTER beauty_FFFF.exr has been moved to its final name) and is older than 2 s. Frames that already have
+comp/comp_FFFF.png are skipped, so this script may be run again. Stops when all its frames are done, or when
+the --done file exists and the remaining frames have no beauty (render failed at that frame): exits with 1.
 """
 import argparse, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -23,16 +23,16 @@ dn = None
 while True:
     todo = [f for f in mine if not os.path.exists(f'{out}/comp_{f:04d}.png')]
     if not todo:
-        print(f'[watch {A.worker}] selesai, {len(mine)} frame', flush=True)
+        print(f'[watch {A.worker}] done, {len(mine)} frames', flush=True)
         sys.exit(0)
     ready = [f for f in todo if os.path.exists(f'{A.dir}/cam_{f:04d}.json')
              and time.time() - os.path.getmtime(f'{A.dir}/cam_{f:04d}.json') > 2]
     if not ready:
         if os.path.exists(A.done):
-            # render sudah berhenti; beri satu putaran lagi untuk berkas yang baru saja ditulis
+            # the render has stopped; give one more round for files that were just written
             time.sleep(3)
             if not [f for f in todo if os.path.exists(f'{A.dir}/cam_{f:04d}.json')]:
-                print(f'[watch {A.worker}] render berhenti, {len(todo)} frame tanpa beauty: {todo[:8]}', flush=True)
+                print(f'[watch {A.worker}] render stopped, {len(todo)} frames without beauty: {todo[:8]}', flush=True)
                 sys.exit(1)
             continue
         time.sleep(3)

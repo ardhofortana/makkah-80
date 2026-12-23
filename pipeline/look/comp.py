@@ -1,11 +1,11 @@
-"""Komposit satu frame: beauty EXR -> OIDN -> langit senja -> isi cakrawala -> haze (berkas cahaya) -> cahaya kota di haze -> grade.
+"""Composite one frame: beauty EXR -> OIDN -> dusk sky -> horizon fill -> haze (light shafts) -> city light in haze -> grade.
 
     python pipeline/look/comp.py DIR --frames 181,1117 [--out DIR/comp] [--nohaze] [--nograde] [--report]
 
-DIR berisi beauty_FFFF.exr, cam_FFFF.json, dan sunmap_FFFF.{exr,json} dari source/render_pass.py.
-Parameter per detik film dari pipeline/look/look.json (bagian haze, sky, grade). Grade diadaptasi dari
-cinematic-city-blender (source/pipeline/comp.py, lisensi MIT): glow, vinyet, kontras di sekitar pivot, rona
-bayangan/terang, kurva filmic, butiran film.
+DIR holds beauty_FFFF.exr, cam_FFFF.json, and sunmap_FFFF.{exr,json} from source/render_pass.py.
+Parameters per film second come from pipeline/look/look.json (sections haze, sky, grade). The grade is adapted from
+cinematic-city-blender (source/pipeline/comp.py, MIT licence): glow, vignette, contrast around a pivot,
+shadow/highlight tint, filmic curve, film grain.
 """
 import argparse, json, os, sys, time
 import numpy as np
@@ -17,7 +17,7 @@ import atmos, sky as skylib
 LUM = np.array([.2126, .7152, .0722], np.float32)
 
 def blur(a, s):
-    """Gaussian lebar lewat perkecilan rata-rata."""
+    """Wide Gaussian through average downscaling."""
     k = max(1, int(s / 3)); h, w = a.shape[:2]
     if k > 1:
         H, W = h // k * k, w // k * k
@@ -31,9 +31,9 @@ def filmic(x):
     return g(np.maximum(x, 0) * 2.0) / g(11.2)
 
 def tone(x, hue=0.0, w0=1.5, w1=8.0, pudar=0.4):
-    """filmic per kanal, dan untuk warna terang yang jenuh (langit senja di dekat matahari) dicampur sebesar hue dengan
-    kurva yang mempertahankan rona: kurva pada kanal terbesar, rasio antarkanal tetap, lalu memudar ke putih jauh di atas
-    titik putih. Tanpa ini jingga (2,2 / 0,65 / 0,05) menjadi kuning polos karena merah mentok lebih dulu."""
+    """filmic per channel, and for bright saturated colours (dusk sky near the sun) blended by hue with
+    a curve that keeps the hue: the curve on the largest channel, channel ratios fixed, then fading to white far above
+    the white point. Without this, orange (2.2 / 0.65 / 0.05) becomes plain yellow because red clips first."""
     a = filmic(x)
     if hue <= 0: return a
     mx = np.maximum(x.max(-1, keepdims=True), 1e-6); n = filmic(mx); r = x / mx
@@ -66,15 +66,15 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
     ch = read_exr(f'{d}/beauty_{f:04d}.exr')
     c = chan(ch, 'Combined'); al = chan(ch, 'Denoising Albedo'); nr = chan(ch, 'Denoising Normal')
     mist = chan(ch, 'Mist')[..., 0]
-    # Sinar kamera yang terhambur atau diredam volume (debu physika) tidak menulis mist: debu terbaca 20 km atau
-    # langit. 'Denoising Depth' menyimpan jarak interaksi pertama dan sama dengan mist di permukaan. Langit tidak
-    # tersentuh: dd = 0 atau jauh lebih besar dari mist.
+    # Camera rays scattered or attenuated by a volume (physika dust) write no mist: the dust reads as 20 km or as
+    # sky. 'Denoising Depth' stores the distance of the first interaction and equals mist on surfaces. The sky is not
+    # touched: dd = 0 or far larger than mist.
     try:
         dd = chan(ch, 'Denoising Depth')[..., 0]
         vol = (dd > 0) & (mist * cam['mist'] > dd * 1.02 + 1.0)
-        # Kebalikannya: di figur yang sedang pudar (Mix Shader dengan Transparent) dan di balik tepi volume, sebagian
-        # piksel menulis mist ~0 padahal benda di sana 70-230 m jauhnya. Tanpa haze piksel itu menjadi bintik hitam di
-        # antara tetangganya (dtk 61, 4K). 'Denoising Depth' di piksel itu cocok dengan pass Depth, jadi dipakai juga.
+        # The opposite: on fading figures (Mix Shader with Transparent) and behind volume edges, some
+        # pixels write mist ~0 although the object there is 70-230 m away. Without haze those pixels become black specks among
+        # their neighbours (61 s, 4K). 'Denoising Depth' at those pixels matches the Depth pass, so it is used there too.
         dekat = (mist < 0.999) & (dd < 0.9 * cam['mist']) & (mist * cam['mist'] < dd * 0.8 - 1.0)
         mist = np.where(vol | dekat, dd / cam['mist'], mist).astype(np.float32)
     except KeyError:
@@ -87,17 +87,17 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
     t0 = time.time()
     x = np.minimum(c, 80); del c
     h, w = mist.shape
-    # Piksel tepi siluet (anti-aliasing) berisi campuran langit dan benda. Bila langit diredupkan dengan mengalikan
-    # piksel campuran, warna benda ikut teredam salah dan sisa langit terang tertinggal: garis terang di punggung bukit
-    # dan tepi atap. Piksel dalam 2 px dari langit murni mendapat cakupan langit (mist - min5)/(1 - min5). Bagian
-    # langit piksel (cakupan x radiance langit murni terdekat) diolah dengan mengurangkan selisihnya, tanpa membagi,
-    # supaya galat cakupan kecil tidak menjadi bintik. Langkah ini dikerjakan SEBELUM OIDN: pada render mentah, warna
-    # dan mist tepi tercampur dengan filter piksel yang sama, sedangkan OIDN mengubah profil warna tepi.
-    # Pita campuran bisa jauh lebih lebar dari anti-aliasing: bukit di latar yang buram oleh depth of field (fokus di
-    # Ka'bah) atau blur gerak memberi pita +-12 px di 4K (3 px di 960 px). Jarak benda penutup diambil dari pass Depth
-    # (satu sampel per piksel: benda atau langit; diubah ke jarak sepanjang sinar), dari piksel bersampel benda terdekat
-    # bila sampel piksel itu langit; cakupan langit = (mist - penutup) / (1 - penutup) di seluruh pita dekat langit.
-    # Tanpa pass Depth: jendela 5x5 seperti sebelumnya. Jarak haze piksel pita: campuran log benda penutup dan langit.
+    # Silhouette edge pixels (anti-aliasing) hold a mix of sky and object. If the sky is dimmed by multiplying
+    # the mixed pixel, the object colour is wrongly dimmed as well and a bright sky remainder is left: bright lines on hill ridges
+    # and roof edges. Pixels within 2 px of pure sky get a sky coverage of (mist - min5)/(1 - min5). The sky
+    # part of a pixel (coverage x radiance of the nearest pure sky) is processed by subtracting the difference, without dividing,
+    # so that small coverage errors do not become specks. This step is done BEFORE OIDN: in the raw render, edge colour
+    # and mist are mixed by the same pixel filter, whereas OIDN changes the edge colour profile.
+    # The mixed band can be far wider than anti-aliasing: a background hill blurred by depth of field (focus on the
+    # Ka'bah) or by motion blur gives a band of +-12 px at 4K (3 px at 960 px). The distance of the occluder is taken from the Depth pass
+    # (one sample per pixel: object or sky; converted to distance along the ray), from the nearest pixel with an object sample
+    # when the pixel's own sample is sky; sky coverage = (mist - occluder) / (1 - occluder) over the whole band near the sky.
+    # Without a Depth pass: a 5x5 window as before. Haze distance of band pixels: log blend of the occluder and the sky.
     pure = mist >= 0.999
     ramp = np.clip((mist - 0.6) / 0.399, 0, 1); ramp = ramp * ramp * (3 - 2 * ramp)
     if zp is not None and pure.any() and not pure.all():
@@ -107,13 +107,13 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
         zsky = zp >= 1e9
         fin = ~zsky & ~pure
         occ = np.where(fin, zp * sec / cam['mist'], 1.0).astype(np.float32); del sec
-        # hanya piksel yang punya sampel langit di dekatnya: campuran dua benda (tepi atap Ka'bah di depan bukit) juga
-        # memberi mist di antara keduanya, tetapi tanpa satu pun sampel langit
+        # only pixels that have a sky sample nearby: a mix of two objects (Ka'bah roof edge in front of a hill) also
+        # gives a mist between the two, but without a single sky sample
         near_sky = ni.maximum_filter(zsky | pure, size=2 * max(1, round(w / 640)) + 1) & ~pure
         q = near_sky & ~fin
         if fin.any() and q.any():
-            # sampel piksel ini langit: benda TERJAUH yang mungkin (jarak <= mist piksel ini) di jendela sekitarnya;
-            # bila tidak ada, benda bersampel terdekat
+            # this pixel's sample is sky: the FARTHEST possible object (distance <= this pixel's mist) in the surrounding window;
+            # if there is none, the nearest pixel with an object sample
             dpx, (iy, ix) = ni.distance_transform_edt(~fin, return_indices=True)
             qy, qx = np.nonzero(q)
             fb = np.where(dpx[qy, qx] <= max(2.0, w / 160), occ[iy[qy, qx], ix[qy, qx]], 1.0); del dpx, iy, ix
@@ -126,13 +126,13 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
         occ = np.minimum(occ, mist)
         cov = np.clip((mist - occ) / np.maximum(1 - occ, 1e-3), 0, 1)
         cov = np.where(near_sky, np.clip((cov - 0.02) / 0.98, 0, 1), 0.0)
-        # tidak lebih dari bagian sampel langit di sekitarnya (pita blur mulus: keduanya hampir sama; campuran tepi atap +
-        # bukit dengan satu-dua sampel langit di dekatnya tidak menjadi bintik gelap)
+        # no more than the share of sky samples around it (smooth blur band: the two are almost equal; a mix of roof edge +
+        # hill with one or two sky samples nearby does not become a dark speck)
         rs = 2 * max(1, round(w / 640)) + 1
         cov = np.minimum(cov, ni.uniform_filter((zsky | pure).astype(np.float32), size=rs) * 1.5 + 0.05)
         sky_mask = np.where(pure, 1.0, np.maximum(cov, ramp)).astype(np.float32)
-        # jarak haze piksel pita: campuran log antara benda penutup dan langit menurut cakupan (haze ~ 1 - e^(-sd),
-        # jadi interpolasi log mendekati campuran linear kedua bagian); tanpa ini bagian langit di pita kurang haze
+        # haze distance of band pixels: log blend between the occluder and the sky by coverage (haze ~ 1 - e^(-sd),
+        # so log interpolation approximates the linear mix of the two parts); without it the sky part in the band gets too little haze
         dh = np.maximum(occ, 1e-5) * cam['mist']
         dist = np.where(pure, mist * cam['mist'],
                         np.where(cov > 0, np.exp((1 - cov) * np.log(dh) + cov * np.log(cam['mist'])), mist * cam['mist']))
@@ -148,40 +148,40 @@ def comp(d, f, out, nohaze=False, nograde=False, report=False, dn=None):
     dirs = rays(cam, w, h)
     if pure.any() and not pure.all():
         iy, ix = ni.distance_transform_edt(~pure, return_indices=True)[1]
-        xs = x[iy, ix]                                                 # radiance langit murni terdekat
+        xs = x[iy, ix]                                                 # radiance of the nearest pure sky
         als = al[iy, ix]
         del iy, ix
     else:
         xs = x; als = al
     tw = skylib.twilight(dirs, cam['sun_alt'], cam['sun_az'], P_sky)
-    k = P_sky.get('sky_gain', 1.0)                                     # langit Blender terlalu terang di siang hari
-    k *= 1 - skylib.pengganti(cam['sun_alt'], P_sky)                   # bertahap, penuh sejak matahari 3 derajat (dtk 74,5)
+    k = P_sky.get('sky_gain', 1.0)                                     # the Blender sky is too bright in daytime
+    k *= 1 - skylib.pengganti(cam['sun_alt'], P_sky)                   # gradual, full from a sun altitude of 3 degrees (74.5 s)
     m = sky_mask[..., None]
     x = np.maximum(x - m * xs * (1 - k), 0) + m * tw
-    # pass albedo Cycles untuk latar = radiance langit render: ikut diganti, supaya panduan OIDN cocok dengan langit
-    # baru (tanpa ini pita tepi siluet yang lebar menjadi kekuningan)
+    # the Cycles albedo pass for the background = radiance of the rendered sky: replaced too, so the OIDN guide matches the new
+    # sky (without this the wide silhouette edge band turns yellowish)
     al = np.maximum(al - m * als * (1 - k), 0) + m * tw
     del xs, als
     x = (dn or OIDN()).beauty(x, np.clip(al, 0, 1), nr)
     kaki = skylib.kaki_langit(dirs, t, k, cam['sun_alt'], cam['sun_az'], P_sky)
-    x = skylib.horizon_fill(x, dirs, sky_mask, P_sky, kaki)                 # pita langit di bawah 0° (medan berakhir 9 km)
+    x = skylib.horizon_fill(x, dirs, sky_mask, P_sky, kaki)                 # sky strip below 0° (terrain ends at 9 km)
     Tp = np.ones_like(dist)
     if not nohaze:
         sun = atmos.sun_for(d, f)
         x, Tp = atmos.apply(x, dist, cam, sun, P_haze, P_sky, sky_mask)
-    if P_haze.get('city', 0) > 0 and em.max() > 0:                  # lampu kota menerangi haze di sekitarnya
+    if P_haze.get('city', 0) > 0 and em.max() > 0:                  # city lamps light the haze around them
         s = w / 1920
         glow = blur(np.minimum(em, 50), 10 * s) * .6 + blur(np.minimum(em, 50), 45 * s) * .4
         x = x + glow * P_haze['city'] * (1 - Tp * (1 - P_haze.get('city_min', 0.15)))[..., None]
     if report:
         l = x @ LUM; nonsky = sky_mask < .5
         lv = np.exp(np.log(np.maximum(l[nonsky] if nonsky.any() else l.ravel(), 1e-5)).mean())
-        print(f'[comp] t={t:.2f} f{f}: log-rata luminans (tanpa langit) {lv:.4f}; exposure untuk kunci 0,18: {0.18 / lv:.2f}; '
-              f'langit p50 {np.median(l[sky_mask > .9]) if (sky_mask > .9).any() else float("nan"):.4f}', flush=True)
+        print(f'[comp] t={t:.2f} f{f}: log-average luminance (without sky) {lv:.4f}; exposure for key 0.18: {0.18 / lv:.2f}; '
+              f'sky p50 {np.median(l[sky_mask > .9]) if (sky_mask > .9).any() else float("nan"):.4f}', flush=True)
     y = np.clip(x, 0, 1) ** (1 / 2.2) if nograde else grade(x, f, P_grade)
     os.makedirs(out, exist_ok=True)
     save_png(f'{out}/comp_{f:04d}.png', y, 16)
-    print(f'[comp] f{f:04d} t={t:.2f} {time.time() - t0:.0f} dtk', flush=True)
+    print(f'[comp] f{f:04d} t={t:.2f} {time.time() - t0:.0f} s', flush=True)
     return y
 
 if __name__ == '__main__':

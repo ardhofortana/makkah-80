@@ -1,85 +1,91 @@
-# Tahap 3: cahaya dan tampilan per babak
+# Stage 3: light and look per act
 
-Tujuan tahap 3: mengunci cahaya, haze, langit, dan warna setiap babak sebelum detail dibangun. Geometri masih kotak abu-abu dari tahap 2; yang dinilai adalah suasana, arah cahaya, kecerahan, dan pemisahan warna. Hasilnya 8 still, satu per babak, yang menjadi patokan tampilan untuk build dan render final.
+Stage 3 fixes the light, haze, sky and colour of every act before the detail is built. The geometry is still the grey-box of stage 2; what counts here is mood, direction of light, brightness and separation of colours. The result is 8 stills, one per act, which were the reference for the build and the final render.
 
-## Rantai tampilan
+The same chain was used for the final 4K film. Some values were tuned again after stage 3; these places are marked.
+
+## The look chain
 
 ```
 build_animatic.py ─► render_pass.py sunmap ─┐
-                  └► render_pass.py beauty ─┴─► pipeline/look/comp.py ─► PNG 16 bit
-                                                  OIDN → langit senja → haze → cahaya kota → grade
+                  └► render_pass.py beauty ─┴─► pipeline/look/comp.py ─► 16-bit PNG
+                                                  OIDN → dusk sky → haze → city light → grade
 ```
 
-| Langkah | Berkas | Isi |
+| Step | File | Contents |
 |---|---|---|
-| Matahari dan langit di adegan | `source/lib/sun.py` (`light`), `source/build_animatic.py` | Warna matahari dari suhu warna: ±5.900 K siang, ±3.000 K di 5°, ±2.000 K di cakrawala. Energi turun dengan massa udara (Kasten-Young). Langit Blender tetap 0,28; kubah senja (biru dengan cakrawala hangat ke arah matahari) menyala dari 6° ke −1°, supaya kota tetap terlihat saat senja |
-| Pass beauty | `source/render_pass.py beauty` | EXR 32 bit: Combined, Denoising Albedo/Normal, Depth, Mist (jarak sinar 0–20 km), Emission. `cam_FFFF.json` menyimpan kamera dan lampu matahari, jadi komposit tidak butuh Blender |
-| Peta bayangan matahari | `source/render_pass.py sunmap` | Kedalaman dari arah matahari (kamera ortografis, sisi 500–7.000 m mengikuti jarak bidik). Jamaah dan merpati tidak ikut. Dilewati bila matahari di bawah 0,5°. Untuk video: `--step 6` (satu peta tiap 6 frame), komposit mencampur dua peta yang mengapit; selisihnya ≤ 1/255. Di pratinjau film pertama, peta di setiap frame memakan 3,7 jam dari server |
-| Denoise | `pipeline/look/common.py` (`OIDN`) | OIDN dari Blender dengan albedo dan normal, setelah render tanpa denoise |
-| Langit senja | `pipeline/look/sky.py` | Pita jingga di cakrawala yang paling terang ke arah azimut matahari, lembayung di atasnya, biru senja, dan sabuk Venus samar di arah berlawanan. Kekuatannya mengikuti tinggi matahari: puncak di −1,5°, meredup ke −6° |
-| Haze | `pipeline/look/atmos.py` | Hamburan tunggal pada grid froxel kamera, irisan eksponensial 1,5 m–15 km, dengan peta bayangan matahari untuk berkas cahaya. Kerapatan menipis menurut tinggi di atas mataf, dengan derau besar yang bergeser angin. Cahaya langit untuk haze bergantung azimut: hangat ke arah matahari saat senja, biru kelabu di sisi lain |
-| Cahaya kota di haze | `pipeline/look/comp.py` | Pass Emission dikaburkan lebar dan ditambahkan sebanding kerapatan haze di depannya |
-| Grade | `pipeline/look/comp.py` (`grade`) | Glow, vinyet, eksposur, keseimbangan putih, saturasi, kontras di sekitar pivot, rona bayangan dan terang, kurva filmic, butiran film |
+| Sun and sky in the scene | `source/lib/sun.py` (`light`), `source/build_animatic.py` | Sun colour from colour temperature: ±5,600 K at noon, ±3,000 K at 5°, ±2,000 K at the horizon. Energy falls with air mass (Kasten-Young). The Blender sky stays at 0.28; a dusk dome (blue with a warm horizon towards the sun) comes on from 6° to −1°, so that the city stays visible at dusk |
+| Beauty pass | `source/render_pass.py beauty` | 32-bit EXR: Combined, Denoising Albedo/Normal, Depth, Mist (ray distance 0–20 km), Emission. `cam_FFFF.json` (one per frame, FFFF = frame number) stores the camera and the sun lamp, so compositing does not need Blender |
+| Sun shadow map | `source/render_pass.py sunmap` | Depth seen from the sun (orthographic camera, side 500–7,000 m depending on the aim distance). Crowd and pigeons are left out. Skipped when the sun is below 0.5°. For video: `--step 6` (one map every 6 frames), and compositing blends the two nearest maps; the difference is ≤ 1/255. In the first film preview, one map per frame took 3.7 hours of server time |
+| Denoising | `pipeline/look/common.py` (`OIDN`) | OIDN from Blender with albedo and normal, after a render without denoising |
+| Dusk sky | `pipeline/look/sky.py` | An orange band at the horizon, brightest towards the sun's azimuth, purple above it, dusk blue, and a faint Belt of Venus on the opposite side. Its strength follows the elevation of the sun: peak at −1.5°, fading towards −6° |
+| Haze | `pipeline/look/atmos.py` | Single scattering on a froxel grid of the camera, exponential slices from 1.5 m to 15 km, with the sun shadow map for light beams. The density gets thinner with height above the mataf, with large-scale noise moved by the wind. The sky light in the haze depends on azimuth: warm towards the sun at dusk, blue-grey on the other side |
+| City light in the haze | `pipeline/look/comp.py` | The Emission pass is blurred widely and added in proportion to the density of the haze in front of it |
+| Grade | `pipeline/look/comp.py` (`grade`) | Glow, vignette, exposure, white balance, saturation, contrast around a pivot, tint of shadows and highlights, filmic curve, film grain |
 
-`atmos.py`, pembaca EXR, OIDN, dan grade diadaptasi dari [cinematic-city-blender](https://github.com/Prithvi-Web/cinematic-city-blender) (lisensi MIT). Perubahan untuk skala Makkah dicatat di kepala setiap berkas.
+`pipeline/look/atmos.py`, the EXR reader, OIDN and the grade are adapted from [cinematic-city-blender](https://github.com/Prithvi-Web/cinematic-city-blender) (MIT licence). The changes for the scale of Makkah are noted at the top of each file.
 
-## Parameter per detik: `pipeline/look/look.json`
+## Parameters per second: `pipeline/look/look.json`
 
-Tiga bagian, masing-masing berisi kunci `{"t": detik, ...}`. Nilai di antara kunci diinterpolasi linear; eksposur, kerapatan haze, dan cahaya diinterpolasi dalam log supaya perubahan berlipat terasa rata.
+There are three parts, each with keys `{"t": second, ...}`. Values between keys are interpolated linearly; exposure, haze density and light are interpolated in log space, so that a change by a factor feels even.
 
-- **`haze`**: `dens` koefisien hambur di lantai mataf (1/m), `hs` tebal lapisan (m), `floor` sisa kerapatan di ketinggian, `sky` radiance langit untuk haze, `mie`/`g` bentuk hamburan debu, `city` cahaya lampu kota di haze.
-- **`sky`**: parameter cahaya senja (`sky.py`).
-- **`grade`**: `exposure` pengali linear, `wb`, `sat`, `contrast`, `shadow`/`high` rona, `vig`, `glow`, `grain`.
+- **`haze`**: `dens` scattering coefficient at the mataf floor (1/m), `hs` thickness of the layer (m), `floor` remaining density at height, `sky` sky radiance for the haze, `mie`/`g` shape of the dust scattering, `city` light of the city lamps in the haze.
+- **`sky`**: parameters of the dusk light (`pipeline/look/sky.py`).
+- **`grade`**: `exposure` linear multiplier, `wb`, `sat`, `contrast`, `shadow`/`high` tint, `vig`, `glow`, `grain`.
 
-**Kurva eksposur.** Diturunkan dari pengukuran: 33 frame kecil setiap 2,5 detik, rata-rata log luminans tanpa langit (`cache/look_exp/curve.json`), lalu dihaluskan. Siang dengan kunci ±0,18. Sore dan senja sengaja lebih gelap dari kunci itu, supaya terasa sebagai senja: eksposur ±12 di detik 80, padahal kunci 0,18 butuh ±43.
+**Exposure curve.** Derived from a measurement: 33 small frames, one every 2.5 seconds, average log luminance without the sky (`cache/look_exp/curve.json`), then smoothed. Daytime has a key of ±0.18. Afternoon and dusk are deliberately darker than that key, so that they feel like dusk: at second 80 the exposure was ±12, although a key of 0.18 would need ±43. The final `pipeline/look/look.json` uses 10 at second 80.
 
-**Arah warna:** pagi hangat; siang netral dengan bayangan sedikit biru; sore keemasan; senja dengan bayangan biru dan lampu hangat. Arahan atlas untuk detik 73–80: serambi hangat, halaman putih, jam hijau, dan garis lampu jalan harus terpisah; langit tidak boleh hitam penuh; putih tidak boleh menyala tanpa tekstur.
+**Colour direction:** warm morning; neutral midday with slightly blue shadows; golden afternoon; dusk with blue shadows and warm lamps. For seconds 73–80 the atlas asks that the warm portico, white courtyard, green clock and lines of street lamps stay separate; the sky must not be fully black; white must not burn out without texture.
 
-## Cara menjalankan
+## How to run it
 
 ```bash
 bash pipeline/look_test.sh
 ```
 
-Setelah mengubah `look.json`, cukup komposit ulang (sekitar 10 dtk per still):
+After a change to `pipeline/look/look.json` it is enough to composite again (about 10 s per still):
 
 ```bash
 KEEP=1 bash pipeline/look_test.sh
 ```
 
-Di server, `~/makkah/env.sh` (dari `server/setup.sh`) sudah mengatur `BLENDER` dan `PYTHON`, jadi perintah yang sama langsung jalan.
+On a render server prepared with `server/setup.sh`, the environment file it writes already sets `BLENDER` and `PYTHON`, so the same commands work directly.
 
-## Hasil: 8 still (20 Desember 2026)
+## Result: 8 stills (20 December 2026)
 
-1920 × 1080, 32 sampel + OIDN, Cycles CPU, ±3 menit per still di container sesi ini. Lembar kontak: `cache/look_v2/lembar_kontak.jpg`; perbandingan senja dengan foto acuan: `cache/look_v2/banding_senja.jpg`.
+1920 × 1080, 32 samples + OIDN, Cycles on the CPU, ±3 minutes per still on 4 CPU cores. The stills are in [`gallery/stage3_look/v2/`](../gallery/stage3_look/v2).
 
-| Babak | Detik | Jam | Matahari | Yang dikunci |
+The clock times and sun elevations of acts 1 and 2 are those of stage 3, when the film still started at 08:15. The finished film starts at 06:58 and joins the times below from second 20 (at 7.5 s the sun is now at about 9°, at 16 s at 26°; see [BRIEF.md, section 11](BRIEF.md#11-sun-and-light)).
+
+| Act | Second | Time | Sun | What was fixed |
 |---|---|---|---|---|
-| 1 | 7,5 | 08:41 | 21°, hangat ±4.700 K | Pagi hangat, bayangan panjang, kain putih turun di atas kain bergaris |
-| 2 | 16 | 09:26 | 29° | Kain merah, Ka'bah Ibnu Zubair; langit siang diredam supaya tidak putih menyala |
-| 3 | 28,7 | 10:51 | 40° | Kain hitam turun, merah terlihat di bawah kelim |
-| 4 | 35 | 11:40 | 44° | Kubah Utsmani terang tanpa putih menyala (eksposur ±0,7) |
-| 5 | 46,5 | 13:18 | 43° | Sudut tinggi, Ka'bah jelas di tengah halaman |
-| 6 | 55 | 14:35 | 34° | Marmer dan galeri putih tetap bertekstur (eksposur ±0,5) |
-| 7 | 67 | 16:20 | 16°, ±4.200 K | Sore keemasan, haze ringan di lembah |
-| 8 | 78,5 | 17:52 | −2,7° | Senja sipil: jingga di kanan atas, masjid hangat, jam hijau, lampu kota, langit tidak hitam |
+| 1 | 7.5 | 08:41 | 21°, warm ±4,700 K | Warm morning, long shadows, white cloth coming down over striped cloth |
+| 2 | 16 | 09:26 | 29° | Red cloth, Ibn al-Zubayr's Ka'bah; the day sky is held back so that it does not burn out |
+| 3 | 28.7 | 10:51 | 40° | Black cloth coming down, red visible below the hem |
+| 4 | 35 | 11:40 | 44° | Ottoman domes bright without burning out (exposure ±0.7) |
+| 5 | 46.5 | 13:18 | 43° | High angle, the Ka'bah clear in the middle of the courtyard |
+| 6 | 55 | 14:35 | 34° | White marble and galleries keep their texture (exposure ±0.5) |
+| 7 | 67 | 16:20 | 16°, ±4,200 K | Golden afternoon, light haze in the valley |
+| 8 | 78.5 | 17:52 | −2.7° | Civil twilight: orange at upper right, warm mosque, green clock, city lights, the sky not black |
 
-**Perbaikan dari putaran pertama:**
-- Atap Ka'bah tampak hitam pekat karena tutup kain berimpit dengan atap. Kain sekarang hanya menutup dinding.
-- Langit siang terlalu putih.
-- Sore kurang keemasan.
-- Senja terlalu ungu dan dingin; lampu masjid terlalu putih; bukit hampir hitam.
+The exposure at 35–70 s was tuned again when the detailed buildings were in; the values in `pipeline/look/look.json` are the final ones.
 
-**Masih berbeda dari foto senja.** Semuanya urusan geometri dan bahan, bukan cahaya, jadi dikerjakan di gelombang build:
-- Kota masih balok putih dengan jendela seragam; di foto kota berwarna krem dan cokelat dengan lampu jalan oranye.
-- Bukit belum bertekstur batu.
-- Galeri masjid belum punya lengkung dan lampu yang menyorot ke dalam.
-- ~~Langit hanya tampak sebagai pita tipis~~ **Diubah atas permintaan pengguna:** kamera akhir diturunkan ke 600 m dan didongakkan ke 10,5°; langit kini ±36% tinggi bingkai (`cache/look_v3/banding_kamera_akhir.jpg`).
+**Corrections from the first round:**
+- The roof of the Ka'bah looked pitch black because the cloth cover lay in the same plane as the roof. The cloth now covers only the walls.
+- The day sky was too white.
+- The afternoon was not golden enough.
+- Dusk was too purple and cold; the mosque lights were too white; the hills were almost black.
 
-## Kamera akhir baru (tinjauan tahap 3)
+**Differences from the dusk photograph at this stage** (reference image, not included). All were matters of geometry and material, not light, and were left to the build:
+- The city was still white blocks with uniform windows; in the photograph it is cream and brown with orange street lamps.
+- The hills had no rock texture yet.
+- The mosque galleries had no arches yet, and no lamps shining inwards.
+- The sky was only a thin strip. This was changed in the composition: the final camera was lowered to 600 m and tilted up to 10.5°, so that the sky now fills ±36% of the frame height ([before and after](../gallery/stage3_look/v3_final_camera/camera_before_after.jpg)).
 
-Still 1280 × 720, 24 sampel: detik 72,5, 75, dan 78,5 (`cache/look_v3/turun_ke_akhir.jpg`). Tujuh still lain tidak berubah (selisih 0 piksel).
+## The new final camera
 
-- **Isi cakrawala** (`sky.horizon_fill`, bawaan `fill_alt` 0,6° dan `fill_width` 1,2°, bisa diubah di bagian `sky` look.json): medan adegan berakhir di 9 km, jadi dari ratusan meter tampak pita langit Blender di bawah 0° dengan garis keras. Pita itu kini diisi warna langit tepat di atas cakrawala. Muncul setelah langit lebih lapang, terutama di detik 75.
-- Di detik 74–76 langit di sekitar matahari menjenuh ke kuning murni. Desaturasi sorotan disetel saat render final, setelah bahan dan kota detail masuk.
-- Catatan alat: pratinjau PNG 16-bit di sesi ini bisa menampilkan cincin palsu di langit karena konversi ke 8-bit; berkas aslinya halus. Periksa langit dari JPG atau dari konversi float.
+Stills of 1280 × 720, 24 samples, at seconds 72.5, 75 and 78.5 ([`gallery/stage3_look/v3_final_camera/`](../gallery/stage3_look/v3_final_camera)). The other seven stills did not change (difference 0 pixels).
+
+- **Filling the horizon** (`sky.horizon_fill`, defaults `fill_alt` 0.6° and `fill_width` 1.2°, adjustable in the `sky` part of `pipeline/look/look.json`): the terrain of the scene ends at 9 km, so from a height of hundreds of metres a strip of Blender sky with a hard edge appears below 0°. This strip is now filled with the colour of the sky just above the horizon. It only showed once there was more sky in the frame, most of all at second 75.
+- At seconds 74–76 the sky around the sun saturated to pure yellow. This was solved later with a tone curve that keeps the hue of bright, saturated colours (`tone` in `pipeline/look/comp.py`, `hue` in `pipeline/look/look.json`).
+- **A note on viewing:** some previews of 16-bit PNG files show false rings in the sky because of the conversion to 8 bit; the file itself is smooth. Check the sky in a JPG or in a conversion from float.

@@ -1,8 +1,8 @@
-"""Medan dari DEM (cache/dem_srtm.npz, dibuat source/data/fetch_dem.py).
+"""Terrain from the DEM (cache/dem_srtm.npz, made by source/data/fetch_dem.py).
 
-Grid tinggi (m di atas lantai mataf) dibuat oleh source/data/make_terrain.py: DEM - 277 m, koreksi bangunan kota,
-tapak Haram kini diratakan.
-Untuk kotak abu-abu saja; modul `terrain` gelombang 1 menggantinya dengan empat keadaan medan.
+The height grid (m above the mataf floor) is made by source/data/make_terrain.py: DEM - 277 m, correction for city buildings,
+present-day Haram footprint flattened.
+For the grey-box only; the wave-1 `terrain` module replaces it with four terrain states.
 """
 import math, os
 import numpy as np
@@ -11,7 +11,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 _grid = None
 
 def grid():
-    """(z_scene [ny,nx], x0, y0, dx): sel [0,0] di pojok barat laut. Dibuat source/data/make_terrain.py."""
+    """(z_scene [ny,nx], x0, y0, dx): cell [0,0] at the north-west corner. Made by source/data/make_terrain.py."""
     global _grid
     if _grid is None:
         d = np.load(os.path.join(ROOT, 'cache', 'terrain_scene.npz'))
@@ -23,8 +23,8 @@ def grid():
 CAPS = {}
 
 def cap_mesh(name, cap, step=10.0, mat=None, collection=None):
-    """Mesh bukit lama yang nanti diratakan: hanya sel dengan cap > 0,5 m, tinggi = medan modern + cap.
-    Asal objek di 0, jadi era 'drop' menurunkannya ke bawah medan."""
+    """Mesh of an old hill that is later levelled: only cells with cap > 0.5 m, height = modern terrain + cap.
+    Object origin at 0, so the 'drop' era lowers it below the terrain."""
     import bpy
     z, x0, y0, dx = grid(); c = CAPS[cap]
     s = max(1, int(round(step / dx)))
@@ -55,7 +55,7 @@ def cap_mesh(name, cap, step=10.0, mat=None, collection=None):
     return ob
 
 def height(x, y):
-    """Tinggi medan (m di atas mataf) di titik adegan; menerima skalar atau array."""
+    """Terrain height (m above the mataf) at a scene point; accepts scalars or arrays."""
     z, x0, y0, dx = grid()
     i = (np.asarray(x, float) - x0) / dx; j = (y0 - np.asarray(y, float)) / dx
     i0 = np.clip(np.floor(i).astype(int), 0, z.shape[1] - 2); j0 = np.clip(np.floor(j).astype(int), 0, z.shape[0] - 2)
@@ -64,7 +64,7 @@ def height(x, y):
     return float(h) if np.ndim(h) == 0 else h
 
 def build_mesh(name, half, step, hole=None, mat=None, collection=None):
-    """Mesh grid medan seluas +-half m dengan langkah step m. hole = setengah lebar kotak tengah yang dikosongkan."""
+    """Terrain grid mesh spanning +-half m with a step of step m. hole = half-width of the central square left empty."""
     import bpy
     n = int(2 * half / step) + 1
     xs = -half + step * np.arange(n)

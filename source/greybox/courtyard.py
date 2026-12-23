@@ -1,24 +1,24 @@
-"""Halaman terbuka masjid Abbasiyah-Utsmani kotak abu-abu (dtk 22-58): lantai, mataf, tiang lampu, jalur batu,
-bangunan halaman (docs/research/E_ottoman_mosque.md bagian "Isi halaman", Burckhardt +-1814; lib/plan.py).
+"""Grey-box open courtyard of the Abbasid-Ottoman mosque (22-58 s): floor, mataf, lamp posts, stone paths,
+courtyard buildings (docs/research/E_ottoman_mosque.md, the section on the courtyard contents, Burckhardt ±1814; lib/plan.py).
 
-Semua di dalam plan.COURT (muka serambi). Elips di sumbu masjid (plan.ROT), berpusat di Ka'bah (0, 0).
-  dtk 22-26   kerikil Abbasiyah di halaman, tumbuh per petak menyusul rumah modul early yang tenggelam (rumus
-              early._schedule: sektor al-Mansur 60-250 derajat dtk 22, al-Mahdi dtk 24, radial 46-116 m). Di dalam
-              elips pita (plan.MATAF_OTT, 41,5 x 39,5 m) lantai pasir bersama (build_animatic) tetap terlihat.
-  dtk 30,5    tata Utsmani: mataf marmer (22 x 20 m), lantai kedua (6 m), pita bangunan (13,5 m); 32 tiang lampu
-              bersepuh dengan rantai dan 7 lampu kaca per bentang; 7 jalur batu dari tepi halaman ke pita, ke arah
-              pintu plan.CAUSEWAYS; bangunan Maqam Ibrahim Utsmani (6 tiang, pagar besi, atap limas) + batunya.
-  dtk 30,5-36 bangunan halaman plan.COURT_BLDG tumbuh menurut t_in masing-masing, tenggelam di t_out.
-  dtk 55,0    semua lantai halaman hilang bersamaan dengan munculnya lantai marmer bersama (build_animatic);
-              tiang lampu tenggelam dtk 56,5-57.
-Tinggi: z 0 = lantai mataf (lib/coords; Ka'bah, Hijr, Maqam, jamaah berdiri di z 0) dan lantai pasir bersama
-(build_animatic) berpuncak di z 0,01, jadi mataf tidak bisa diturunkan di bawah z 0,01. Modul lain menganggap halaman
-di z +-0 (arcades: lantai serambi Abbasiyah 0, Utsmani 0,3; jamaah pelataran di z 0), maka halaman dibuat tipis di z 0,06
-dan mataf di z 0,02 (beda 4 cm, bukan 0,2 m). Jalur batu 0,23 m di atas kerikil (z 0,29, rata dengan lantai serambi
-Utsmani). Z_COURT = 0,22 memberi beda 0,2 m penuh bila arcades dan crowd ikut dinaikkan 0,2 m.
-plan.COURT_BLDG['rot'] dibaca sebagai bearing sumbu w (searah jarum jam dari utara), bukan derajat dari +X: dengan
-bacaan itu Maqam Hanafi sejajar dinding Hijr dan lengkung Bab al-Salam dalam menghadap tepat ke Ka'bah.
-Tangga beroda digeser keluar dari bangunan Maqam (tapak plan.COURT_BLDG menimpa Maqam OSM 473301379).
+All inside plan.COURT (portico face). Ellipses on the mosque axis (plan.ROT), centred on the Ka'bah (0, 0).
+  22-26 s     Abbasid gravel in the courtyard, growing bay by bay after the houses of module early that sink (formula
+              early._schedule: al-Mansur sector 60-250 degrees at 22 s, al-Mahdi at 24 s, radial 46-116 m). Inside
+              the strip ellipse (plan.MATAF_OTT, 41.5 x 39.5 m) the shared sand floor (build_animatic) stays visible.
+  30.5 s      Ottoman arrangement: marble mataf (22 x 20 m), second floor (6 m), building strip (13.5 m); 32 gilded
+              lamp posts with chains and 7 glass lamps per span; 7 stone paths from the courtyard edge to the strip, toward
+              the plan.CAUSEWAYS doors; the Ottoman Maqam Ibrahim building (6 columns, iron railing, pyramidal roof) + its stone.
+  30.5-36 s   the plan.COURT_BLDG courtyard buildings grow at their own t_in, sink at t_out.
+  55.0 s      all courtyard floors vanish as the shared marble floor appears (build_animatic);
+              the lamp posts sink at 56.5-57 s.
+Height: z 0 = mataf floor (lib/coords; the Ka'bah, Hijr, Maqam and crowd stand at z 0) and the shared sand floor
+(build_animatic) peaks at z 0.01, so the mataf cannot be lowered below z 0.01. Other modules take the courtyard
+to be at z ±0 (arcades: Abbasid portico floor 0, Ottoman 0.3; open-ground crowd at z 0), so the courtyard is made thin at z 0.06
+and the mataf at z 0.02 (a 4 cm step, not 0.2 m). The stone paths are 0.23 m above the gravel (z 0.29, flush with the Ottoman
+portico floor). Z_COURT = 0.22 gives the full 0.2 m step if arcades and crowd are raised by 0.2 m too.
+plan.COURT_BLDG['rot'] is read as the bearing of axis w (clockwise from north), not degrees from +X: with that
+reading the Maqam Hanafi is parallel to the Hijr wall and the inner Bab al-Salam arch faces the Ka'bah exactly.
+The wheeled stair is shifted out of the Maqam building (plan.COURT_BLDG footprint overlaps OSM Maqam 473301379).
 """
 import math
 import bpy, bmesh
@@ -28,26 +28,26 @@ from lib.mats import M, PALETTE
 NAME = 'halaman'
 
 MO, CB, CO, A = plan.MATAF_OTT, plan.COURT_BLDG, plan.COURT, plan.ABBASID
-Z_MATAF = 0.02            # puncak mataf marmer (lantai pasir bersama: z 0,01)
-Z_COURT = 0.06            # puncak lantai kedua, pita, kerikil (0,22 = mataf 0,2 m lebih rendah, lihat docstring)
+Z_MATAF = 0.02            # top of the marble mataf (shared sand floor: z 0.01)
+Z_COURT = 0.06            # top of the second floor, strip, gravel (0.22 = mataf 0.2 m lower, see docstring)
 H_CAUSE, W_CAUSE = 0.23, 3.5
 T_OTT = 30.5
-T_FLOOR_OUT = 55.0        # build_animatic: lantai_marmer muncul (pop) dtk 55
+T_FLOOR_OUT = 55.0        # build_animatic: lantai_marmer appears (pop) at 55 s
 T_POLE_IN, T_POLE_OUT = 30.6, 56.5
-T_MAQAM = (30.5, 56.0)    # kaaba.py: maqam_batu hilang dtk 30,5, maqam_kini tumbuh dtk 56-56,8
-T_STONE_OUT = 56.5        # batu tetap sampai silinder maqam_kini (r 0,75 m) cukup tinggi menutupinya
+T_MAQAM = (30.5, 56.0)    # kaaba.py: maqam_batu vanishes at 30.5 s, maqam_kini grows at 56-56.8 s
+T_STONE_OUT = 56.5        # the stone stays until the maqam_kini cylinder (r 0.75 m) is tall enough to cover it
 D_IN, D_OUT = 0.8, 0.6
-N_ANG, N_RAD = 160, 5     # sudut kutub cincin lantai, pembagian radial kerikil
-POLE_OFF, POLE_CLR = 0.35, 0.9   # tiang di luar tepi mataf; jarak bebas ke tapak bangunan
+N_ANG, N_RAD = 160, 5     # polar angles of the floor rings, radial divisions of the gravel
+POLE_OFF, POLE_CLR = 0.35, 0.9   # posts just outside the mataf edge; clearance to building footprints
 
-KX, KY = plan.to_local(0.0, 0.0)          # Ka'bah dalam sumbu masjid (lokal plan)
-CU0, CU1, CV0, CV1 = CO['u0'] - KX, CO['u1'] - KX, CO['v0'] - KY, CO['v1'] - KY   # halaman relatif Ka'bah
+KX, KY = plan.to_local(0.0, 0.0)          # Ka'bah in mosque axes (plan local)
+CU0, CU1, CV0, CV1 = CO['u0'] - KX, CO['u1'] - KX, CO['v0'] - KY, CO['v1'] - KY   # courtyard relative to the Ka'bah
 R_M = (MO['rx'], MO['ry'])
 R_P = (MO['rx'] + MO['pave2'], MO['ry'] + MO['pave2'])
 R_B = (R_P[0] + MO['band'], R_P[1] + MO['band'])
 
 
-# ---------------------------------------------------------------- geometri dasar (relatif Ka'bah, sumbu masjid)
+# ---------------------------------------------------------------- base geometry (relative to Ka'bah, mosque axes)
 
 def W(u, v):
     return plan.to_world(u, v, c=(0.0, 0.0))
@@ -111,14 +111,14 @@ def d_poly(p, poly):
 
 
 def d_polys(pa, pb):
-    """Jarak terdekat dua poligon (0 bila bertumpang)."""
+    """Shortest distance between two polygons (0 if overlapping)."""
     if any(_in_poly(p, pb) for p in pa) or any(_in_poly(p, pa) for p in pb):
         return 0.0
     return min(min(d_poly(p, pb) for p in pa), min(d_poly(p, pa) for p in pb))
 
 
 def clip_rect(poly, u0, u1, v0, v1):
-    """Sutherland-Hodgman: poligon (u, v) dipotong persegi panjang sejajar sumbu."""
+    """Sutherland-Hodgman: polygon (u, v) clipped by an axis-aligned rectangle."""
     for axis, lim, keep_gt in ((0, u0, True), (0, u1, False), (1, v0, True), (1, v1, False)):
         out = []
         for i in range(len(poly)):
@@ -136,7 +136,7 @@ def clip_rect(poly, u0, u1, v0, v1):
 
 
 class Frame:
-    """Bingkai bangunan: s sepanjang sumbu w, t sepanjang sumbu d. ang = derajat dari +X (CCW)."""
+    """Building frame: s along axis w, t along axis d. ang = degrees from +X (CCW)."""
     def __init__(self, cx, cy, ang):
         self.c = (cx, cy); a = math.radians(ang); self.ca, self.sa = math.cos(a), math.sin(a); self.ang = ang
 
@@ -154,10 +154,10 @@ def bearing_to_math(b):
     return 90.0 - b
 
 
-# ---------------------------------------------------------------- penampung mesh
+# ---------------------------------------------------------------- mesh collector
 
 class MB:
-    """Verteks/muka dunia dengan nama bahan per muka -> satu objek."""
+    """World vertices/faces with a material name per face -> one object."""
     def __init__(self):
         self.v, self.f, self.m = [], [], []
 
@@ -175,7 +175,7 @@ class MB:
         self.add(verts, faces, mat)
 
     def loft(self, rings, mat, cap0=True, cap1=True):
-        """rings = [(poly xy, z)] dengan jumlah titik sama; poligon satu titik = puncak."""
+        """rings = [(poly xy, z)] with equal point counts; a one-point polygon = apex."""
         verts, faces, idx = [], [], []
         for poly, z in rings:
             if len(poly) > 2 and _area(poly) < 0:
@@ -212,7 +212,7 @@ class MB:
         self.loft(R, mat)
 
     def side(self, F, profile, s0, s1, mat):
-        """Profil (t, z) di bidang tegak bingkai F, diekstrusi dari s0 ke s1."""
+        """Profile (t, z) in the vertical plane of frame F, extruded from s0 to s1."""
         n = len(profile)
         if _area(profile) < 0:
             profile = profile[::-1]
@@ -222,7 +222,7 @@ class MB:
         self.add(verts, faces, mat)
 
     def beam(self, p, q, w, h, mat):
-        """Balok ramping dari titik 3D p ke q (penampang w datar x h tegak)."""
+        """Slender bar from 3D point p to q (section w horizontal x h vertical)."""
         dx, dy = q[0] - p[0], q[1] - p[1]; ln = math.hypot(dx, dy)
         nx, ny = (-dy / ln * w / 2, dx / ln * w / 2) if ln > 1e-6 else (w / 2, 0.0)
         e = h / 2
@@ -234,7 +234,7 @@ class MB:
         self.add(verts, faces, mat)
 
     def hcyl(self, c, axis, r, half, mat, seg=10):
-        """Silinder mendatar (roda): pusat c (x, y, z), sumbu datar axis (satuan), setengah panjang half."""
+        """Horizontal cylinder (wheel): centre c (x, y, z), horizontal axis (unit), half length half."""
         ax, ay = axis; nx, ny = -ay, ax
         verts = []
         for sgn in (-1, 1):
@@ -246,7 +246,7 @@ class MB:
         self.add(verts, faces, mat)
 
     def band(self, a, b, outline, thick, mat):
-        """Pelat tegak dari titik dunia a ke b; outline [(s, z)] dengan s jarak dari a."""
+        """Upright slab from world point a to b; outline [(s, z)] with s the distance from a."""
         dx, dy = b[0] - a[0], b[1] - a[1]; ln = math.hypot(dx, dy)
         ux, uy = dx / ln, dy / ln; nx, ny = -uy * thick / 2, ux * thick / 2
         n = len(outline)
@@ -258,7 +258,7 @@ class MB:
 
 
 _local = {}
-LOCAL_MATS = {   # nama: (warna sRGB, kekasaran)
+LOCAL_MATS = {   # name: (sRGB colour, roughness)
     'gravel':     ((0.42, 0.38, 0.32), 0.95),
     'pave2':      ((0.80, 0.78, 0.72), 0.8),
     'band':       ((0.66, 0.60, 0.49), 0.85),
@@ -304,10 +304,10 @@ def _emit(name, mb, coll, t_in, t_out, mode_in='grow', mode_out='sink', d_in=D_I
     return ob
 
 
-# ---------------------------------------------------------------- lantai
+# ---------------------------------------------------------------- floor
 
 def t_gravel(x, y):
-    """Kerikil muncul setelah rumah modul early di titik ini tenggelam (salinan rumus early._schedule + D_ABB)."""
+    """Gravel appears after the early-module house at this point sinks (copy of formula early._schedule + D_ABB)."""
     u, v = plan.to_local(x, y)
     ang = math.degrees(math.atan2(v, u)) % 360
     t0 = A['t_mansur'] if 60 <= ang <= 250 else A['t_mahdi']
@@ -319,7 +319,7 @@ def floors(coll, ANG):
     n = len(ANG); tau = 2 * math.pi
     nxt = lambda k: ANG[(k + 1) % n] + (tau if k == n - 1 else 0.0)
     out = []
-    # kerikil: dari elips pita ke tepi halaman, per petak kutub, dikelompokkan per detik muncul
+    # gravel: from the strip ellipse to the courtyard edge, per polar bay, grouped by appearance second
     groups = {}
     for k in range(n):
         a0, a1 = ANG[k], nxt(k)
@@ -332,7 +332,7 @@ def floors(coll, ANG):
             groups.setdefault(t_gravel(cx, cy), MB()).prism(cell, 0.0, Z_COURT, 'gravel')
     for t in sorted(groups):
         out.append(_emit(f'halaman_kerikil_{t:05.2f}', groups[t], coll, t, T_FLOOR_OUT, 'pop', 'pop'))
-    # tata Utsmani: mataf marmer, lantai kedua, pita bangunan (cincin dengan sudut yang sama dengan kerikil)
+    # Ottoman arrangement: marble mataf, second floor, building strip (rings with the same angles as the gravel)
     mb = MB(); mb.prism([P(r_ell(R_M, a), a) for a in ANG], 0.0, Z_MATAF, 'marble')
     out.append(_emit('halaman_mataf_marmer', mb, coll, T_OTT, T_FLOOR_OUT, 'pop', 'pop'))
     for nm, r0, r1, mat, t in (('halaman_lantai_kedua', R_M, R_P, 'pave2', T_OTT + 0.1),
@@ -347,7 +347,7 @@ def floors(coll, ANG):
 
 
 def causeway_polys():
-    """7 jalur batu: garis Ka'bah -> pintu (plan.gate + wall_point), dari tepi halaman sampai tepi luar pita."""
+    """7 stone paths: line Ka'bah -> door (plan.gate + wall_point), from the courtyard edge to the outer edge of the strip."""
     res = []
     for key in plan.CAUSEWAYS:
         _, side, pos, _, _ = plan.gate(key)
@@ -368,14 +368,14 @@ def causeways(coll):
     return _emit('halaman_jalur_batu', mb, coll, T_OTT + 0.4, T_FLOOR_OUT, 'grow', 'pop', 0.5, 0.0)
 
 
-# ---------------------------------------------------------------- bangunan halaman
+# ---------------------------------------------------------------- courtyard buildings
 
 def maqam_xy():
     mq = osm.way_xy(473301379)
     return (sum(p[0] for p in mq) / len(mq), sum(p[1] for p in mq) / len(mq))
 
 
-MQ_R = 1.5                # jari-jari lingkar tiang Maqam
+MQ_R = 1.5                # radius of the Maqam's column circle
 MQ_PLINTH = 1.85
 
 
@@ -385,11 +385,11 @@ def maqam_poly():
 
 
 def bldg_frames():
-    """Bingkai tiap bangunan plan.COURT_BLDG (rot = bearing sumbu w). Tangga digeser keluar dari Maqam bila perlu."""
+    """Frame of each plan.COURT_BLDG building (rot = bearing of axis w). The stair is shifted out of the Maqam if needed."""
     fr = {}
     for k, d in CB.items():
         fr[k] = Frame(d['xy'][0], d['xy'][1], bearing_to_math(d['rot']))
-    # tangga: tapak plan menimpa bangunan Maqam (Maqam OSM 2,2 m dari pusat tangga): geser menjauh dari Maqam
+    # stair: the plan footprint overlaps the Maqam building (OSM Maqam 2.2 m from the stair centre): shift away from the Maqam
     d = CB['tangga']; mq = maqam_xy(); mpoly = maqam_poly()
     ux, uy = d['xy'][0] - mq[0], d['xy'][1] - mq[1]; L = math.hypot(ux, uy); ux, uy = ux / L, uy / L
     F = fr['tangga']; step = 0.0
@@ -401,8 +401,8 @@ def bldg_frames():
 
 
 def footprints():
-    """Tapak bangunan halaman {nama: (poligon xy dunia, t_in, t_out)}, untuk modul lain (mis. jamaah menghindarinya).
-    Tangga sudah digeser, Maqam Ibrahim Utsmani termasuk."""
+    """Courtyard building footprints {name: (world xy polygon, t_in, t_out)}, for other modules (e.g. crowds avoid them).
+    The stair is already shifted; the Ottoman Maqam Ibrahim is included."""
     fr = bldg_frames()
     out = {k: (footprint(k, fr[k]), CB[k]['t_in'], CB[k]['t_out']) for k in CB}
     out['maqam_ibrahim'] = (maqam_poly(), T_MAQAM[0], T_MAQAM[1])
@@ -418,27 +418,27 @@ def hanafi(mb, F, w, d):
     hw, hd = w / 2, d / 2
     mb.box(F, -hw, hw, -hd, hd, 0.0, 0.35, 'marble')
     S = [-hw + 0.4 + i * (w - 0.8) / 4 for i in range(5)]; T = [-hd + 0.4, 0.0, hd - 0.4]
-    posts = [(s, t) for s in S for t in T if t != 0.0 or s in (S[0], S[-1])]          # 12 tiang di keliling
+    posts = [(s, t) for s in S for t in T if t != 0.0 or s in (S[0], S[-1])]          # 12 columns around
     for s, t in posts:
         x, y = F.p(s, t)
         mb.cyl(x, y, 0.17, 0.35, 4.1, 'marble', seg=8)
         mb.cyl(x, y, 0.14, 4.55, 7.3, 'marble', seg=8)
-    mb.box(F, -hw - 0.15, hw + 0.15, -hd - 0.15, hd + 0.15, 4.1, 4.55, 'plaster')       # lantai atas
+    mb.box(F, -hw - 0.15, hw + 0.15, -hd - 0.15, hd + 0.15, 4.1, 4.55, 'plaster')       # upper floor
     for s0, s1, t0, t1 in ((-hw, hw, -hd, -hd + 0.1), (-hw, hw, hd - 0.1, hd), (-hw, -hw + 0.1, -hd, hd), (hw - 0.1, hw, -hd, hd)):
-        mb.box(F, s0, s1, t0, t1, 4.55, 5.4, 'plaster')                                   # langkan lantai atas
-    mb.box(F, -hw - 0.25, hw + 0.25, -hd - 0.25, hd + 0.25, 7.3, 7.7, 'plaster')       # atap datar
+        mb.box(F, s0, s1, t0, t1, 4.55, 5.4, 'plaster')                                   # upper floor balustrade
+    mb.box(F, -hw - 0.25, hw + 0.25, -hd - 0.25, hd + 0.25, 7.3, 7.7, 'plaster')       # flat roof
     e = 0.15
     for s0, s1, t0, t1 in ((-hw - 0.25, hw + 0.25, -hd - 0.25, -hd - 0.25 + e), (-hw - 0.25, hw + 0.25, hd + 0.25 - e, hd + 0.25),
                            (-hw - 0.25, -hw - 0.25 + e, -hd - 0.25, hd + 0.25), (hw + 0.25 - e, hw + 0.25, -hd - 0.25, hd + 0.25)):
-        mb.box(F, s0, s1, t0, t1, 7.7, 8.2, 'plaster')                                    # parapet kecil
-    for s, t in ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)):                    # bilik muazin di atap
+        mb.box(F, s0, s1, t0, t1, 7.7, 8.2, 'plaster')                                    # small parapet
+    for s, t in ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)):                    # muezzin booth on the roof
         x, y = F.p(s, t); mb.cyl(x, y, 0.09, 7.7, 9.3, 'marble', seg=6)
     mb.loft([(F.rect(-1.35, 1.35, -1.35, 1.35), 9.3), (F.rect(-1.0, 1.0, -1.0, 1.0), 9.75), ([F.p(0, 0)], 11.0)], 'dome_white')
     x, y = F.p(0, 0); mb.cyl(x, y, 0.07, 10.9, 11.6, 'gold', seg=6, r1=0.0)
 
 
 def pavilion(mb, F, w, d):
-    """Maqam Maliki / Hanbali: 4 tiang ramping, atap ringan melandai berujung runcing (seperti pagoda)."""
+    """Maqam Maliki / Hanbali: 4 slender columns, light sloping roof with pointed tip (pagoda-like)."""
     hw, hd = w / 2, d / 2
     mb.box(F, -hw, hw, -hd, hd, 0.0, 0.3, 'marble')
     for s, t in ((-hw + 0.35, -hd + 0.35), (hw - 0.35, -hd + 0.35), (hw - 0.35, hd - 0.35), (-hw + 0.35, hd - 0.35)):
@@ -447,7 +447,7 @@ def pavilion(mb, F, w, d):
     for s0, s1, t0, t1 in ((-hw + i, hw - i, -hd + i, -hd + i + 0.2), (-hw + i, hw - i, hd - i - 0.2, hd - i),
                            (-hw + i, -hw + i + 0.2, -hd + i, hd - i), (hw - i - 0.2, hw - i, -hd + i, hd - i)):
         mb.box(F, s0, s1, t0, t1, 3.4, 3.6, 'wood')
-    o = 0.5                                                                               # emper menjorok
+    o = 0.5                                                                               # projecting eaves
     mb.loft([(F.rect(-hw - o, hw + o, -hd - o, hd + o), 3.6), (F.rect(-hw - o + 0.1, hw + o - 0.1, -hd - o + 0.1, hd + o - 0.1), 3.72),
              (F.rect(-hw * 0.72, hw * 0.72, -hd * 0.72, hd * 0.72), 4.3), (F.rect(-hw * 0.28, hw * 0.28, -hd * 0.28, hd * 0.28), 5.6),
              ([F.p(0, 0)], 6.6)], 'wood')
@@ -455,7 +455,7 @@ def pavilion(mb, F, w, d):
 
 
 def zamzam(mb, F, w, d):
-    """Bangunan Zamzam persegi masif; Maqam Syafi'i sebagai bilik atas berkubah."""
+    """Massive square Zamzam building; Maqam Shafi'i as a domed upper chamber."""
     hw, hd = w / 2, d / 2
     mb.box(F, -hw, hw, -hd, hd, 0.0, 5.0, 'plaster')
     mb.box(F, -hw - 0.2, hw + 0.2, -hd - 0.2, hd + 0.2, 5.0, 5.3, 'stone_yellow')
@@ -485,8 +485,8 @@ def _arch_curve(s0, s1, zs, rise, n=8):
 
 
 def bab_salam(mb, F, w, d):
-    """Gerbang dalam Bab al-Salam: lengkung bulat berdiri sendiri (4,6 m lebar, 5,5 m tinggi)."""
-    hw = w / 2; op = 1.5                                                                  # bukaan 3,0 m
+    """Inner Bab al-Salam gate: free-standing round arch (4.6 m wide, 5.5 m high)."""
+    hw = w / 2; op = 1.5                                                                  # 3.0 m opening
     outline = [(0.0, 5.5), (w, 5.5), (w, 0.0), (hw + op, 0.0)] + _arch_curve(hw - op, hw + op, 3.4, op) + [(hw - op, 0.0), (0.0, 0.0)]
     clean = []
     for p in outline:
@@ -497,7 +497,7 @@ def bab_salam(mb, F, w, d):
 
 
 def _steps(t0, t1, z0, z1, n):
-    """Profil anak tangga (t, z) dari puncak (t1, z1) turun ke kaki (t0, z0), tanpa alas."""
+    """Stair step profile (t, z) from the top (t1, z1) down to the foot (t0, z0), without base."""
     pts = []
     for i in range(n, 0, -1):
         ti = t0 + (t1 - t0) * i / n; zi = z0 + (z1 - z0) * (i - 1) / (n - 1); tp = t0 + (t1 - t0) * (i - 1) / n
@@ -506,14 +506,14 @@ def _steps(t0, t1, z0, z1, n):
 
 
 def mimbar(mb, F, w, d):
-    """Mimbar marmer putih: tangga dengan pintu di kaki, kanopi kecil, puncak runcing bersepuh tinggi. +t = puncak."""
+    """White marble minbar: stair with a door at the foot, small canopy, tall gilded spire. +t = top."""
     hd = d / 2
     prof = [(-hd + 0.5, 0.0), (hd, 0.0), (hd, 3.0)] + _steps(-hd + 0.5, hd - 1.5, 0.3, 3.0, 9)
     mb.side(F, prof, -0.55, 0.55, 'marble')
     side = [(-hd + 0.5, 0.0), (hd, 0.0), (hd, 3.9), (hd - 1.5, 3.9), (-hd + 0.5, 1.2)]
     for s0, s1 in ((-0.8, -0.6), (0.6, 0.8)):
         mb.side(F, side, s0, s1, 'marble')
-    mb.box(F, -0.8, -0.55, -hd, -hd + 0.45, 0.0, 2.6, 'marble')                         # pintu di kaki tangga
+    mb.box(F, -0.8, -0.55, -hd, -hd + 0.45, 0.0, 2.6, 'marble')                         # door at the stair foot
     mb.box(F, 0.55, 0.8, -hd, -hd + 0.45, 0.0, 2.6, 'marble')
     mb.box(F, -0.8, 0.8, -hd, -hd + 0.45, 2.2, 2.75, 'marble')
     x, y = F.p(0, -hd + 0.22); mb.cyl(x, y, 0.3, 2.75, 3.5, 'gold', seg=6, r1=0.0)
@@ -527,12 +527,12 @@ def mimbar(mb, F, w, d):
 
 
 def tangga(mb, F, w, d):
-    """Tangga kayu beroda ke pintu Ka'bah. +t = ujung atas."""
+    """Wheeled wooden stair to the Ka'bah door. +t = upper end."""
     hw, hd = w / 2, d / 2
     for s in (-hw + 0.15, hw - 0.15):
         for t in (-hd + 0.7, hd - 0.7):
             x, y = F.p(s, t); mb.hcyl((x, y, 0.28), (F.ca, F.sa), 0.28, 0.08, 'iron', seg=10)
-    mb.box(F, -hw + 0.3, hw - 0.3, -hd, hd, 0.42, 0.62, 'wood')                          # sasis
+    mb.box(F, -hw + 0.3, hw - 0.3, -hd, hd, 0.42, 0.62, 'wood')                          # chassis
     prof = [(-hd + 0.2, 0.62), (hd, 0.62), (hd, 2.62)] + _steps(-hd + 0.2, hd - 1.4, 0.82, 2.62, 10)
     mb.side(F, prof, -0.8, 0.8, 'wood')
     rail = [(-hd + 0.2, 0.62), (hd, 0.62), (hd, 3.5), (hd - 1.4, 3.5), (-hd + 0.2, 1.5)]
@@ -541,7 +541,7 @@ def tangga(mb, F, w, d):
 
 
 def maqam_bldg(mb):
-    """Bangunan Maqam Ibrahim Utsmani: 6 tiang +-2,4 m, pagar besi di antaranya, atap limas."""
+    """Ottoman Maqam Ibrahim building: 6 columns ±2.4 m, iron railing between them, pyramidal roof."""
     mx, my = maqam_xy(); a0 = math.radians(bearing_to_math(56.3))
     hexa = lambda r: [(mx + r * math.cos(a0 + k * math.pi / 3), my + r * math.sin(a0 + k * math.pi / 3)) for k in range(6)]
     mb.prism(hexa(MQ_PLINTH), 0.0, 0.3, 'marble')
@@ -568,7 +568,7 @@ NAMES = dict(hanafi='maqam_hanafi', maliki='maqam_maliki', hanbali='maqam_hanbal
 
 
 def _toward_kaaba(F, target=(0.0, 0.0)):
-    """Balik bingkai supaya +t mengarah ke ujung yang lebih dekat ke target."""
+    """Flip the frame so that +t points to the end nearer the target."""
     a, b = F.p(0, 1.0), F.p(0, -1.0)
     return F if math.dist(a, target) <= math.dist(b, target) else F.flip()
 
@@ -586,17 +586,17 @@ def buildings(coll, fr):
         out.append(_emit(NAMES[key], mb, coll, d['t_in'], d['t_out']))
     mb = MB(); maqam_bldg(mb)
     out.append(_emit('maqam_ibrahim_utsmani', mb, coll, *T_MAQAM))
-    mx, my = maqam_xy(); mb = MB()                     # batu Maqam di dalam (kaaba.py: maqam_batu sampai dtk 30,5)
+    mx, my = maqam_xy(); mb = MB()                     # Maqam stone inside (kaaba.py: maqam_batu until 30.5 s)
     mb.prism([(mx - 0.45, my - 0.45), (mx + 0.45, my - 0.45), (mx + 0.45, my + 0.45), (mx - 0.45, my + 0.45)], 0.0, 0.9, 'stone_dark')
     out.append(_emit('maqam_batu_utsmani', mb, coll, T_MAQAM[0], T_STONE_OUT, mode_in='pop', mode_out='pop'))
     return out
 
 
-# ---------------------------------------------------------------- tiang lampu mataf
+# ---------------------------------------------------------------- mataf lamp posts
 
 def pole_positions(fr):
-    """32 tiang di tepi mataf; busur yang ditempati bangunan dilewati, tiang dibagi rata di busur bebas.
-    Mengembalikan daftar busur, tiap busur daftar titik dunia (rantai hanya di dalam satu busur)."""
+    """32 posts on the mataf edge; the arcs occupied by buildings are skipped, posts spread evenly over the free arcs.
+    Returns a list of arcs, each a list of world points (chains only within one arc)."""
     blocks = [footprint(k, fr[k]) for k in CB] + [maqam_poly()]
     NS = 2880; tau = 2 * math.pi
     pts = [P(r_ell(R_M, tau * i / NS) + POLE_OFF, tau * i / NS) for i in range(NS)]
@@ -607,7 +607,7 @@ def pole_positions(fr):
         L = sum(seg); cum = [0.0]
         for s in seg: cum.append(cum[-1] + s)
         return [[pts[min(range(NS), key=lambda j: abs(cum[j] - L * k / n))] for k in range(n)]], True
-    i0 = free.index(False)                       # mulai dari titik terhalang supaya busur tidak terbelah di 0
+    i0 = free.index(False)                       # start at a blocked point so that no arc is split at 0
     arcs, cur = [], []
     for j in range(1, NS + 1):
         i = (i0 + j) % NS
@@ -648,7 +648,7 @@ def lamp_poles(coll, fr):
         pt = lambda f: (p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, zc(f))
         for f0, f1 in ((0, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 1.0)):
             mb.beam(pt(f0), pt(f1), 0.035, 0.035, 'gold')
-        for i in range(7):                                  # 7 lampu kaca per bentang
+        for i in range(7):                                  # 7 glass lamps per span
             x, y, z = pt((i + 1) / 8)
             mb.cyl(x, y, 0.01, z - 0.25, z, 'iron', seg=4)
             mb.cyl(x, y, 0.085, z - 0.45, z - 0.24, 'lamp_glass', seg=6)
@@ -670,4 +670,4 @@ def build(scene):
     buildings(coll, fr)
     lp = lamp_poles(coll, fr)
     dt = math.dist(fr['tangga'].c, CB['tangga']['xy'])
-    print(f'[halaman] tiang lampu {lp["n_poles"]}, bentang {lp["n_spans"]}, tangga digeser {dt:.1f} m', flush=True)
+    print(f'[halaman] lamp posts {lp["n_poles"]}, spans {lp["n_spans"]}, stair shifted {dt:.1f} m', flush=True)

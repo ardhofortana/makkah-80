@@ -1,9 +1,9 @@
-"""Pengaturan render.
+"""Render settings.
 
-animatic: Cycles CPU, 960 x 540, sampel rendah + denoise.
-final:    4K 16:9 (3840 x 2160), GPU bila ada (OptiX > CUDA > HIP > ONEAPI > METAL, seperti server/gpu_check.py),
-          sampel adaptif, light tree, motion blur setengah shutter. Denoise di komposit (pipeline/look) dengan albedo dan
-          normal, jadi denoise Cycles dimatikan untuk pass beauty (source/render_pass.py mengaturnya sendiri).
+animatic: Cycles CPU, 960 x 540, low samples + denoise.
+final:    4K 16:9 (3840 x 2160), GPU if available (OptiX > CUDA > HIP > ONEAPI > METAL, like server/gpu_check.py),
+          adaptive sampling, light tree, half-shutter motion blur. Denoising is done in compositing (pipeline/look) with albedo and
+          normal, so Cycles denoising is turned off for the beauty pass (source/render_pass.py sets that itself).
 """
 import bpy
 
@@ -11,7 +11,7 @@ GPU_ORDER = ('OPTIX', 'CUDA', 'HIP', 'ONEAPI', 'METAL')
 
 
 def use_gpu(scene):
-    """Pilih backend GPU terbaik; kembalikan namanya, atau None (tetap CPU)."""
+    """Pick the best GPU backend; return its name, or None (stay on CPU)."""
     try:
         p = bpy.context.preferences.addons['cycles'].preferences
     except KeyError:

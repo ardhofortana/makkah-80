@@ -1,21 +1,21 @@
-"""Kota modern kotak abu-abu (BRIEF bagian 6, 7, 10, 13): bangunan OSM, isian prosedural, jalan, lampu malam.
+"""Modern city grey-box (BRIEF sections 6, 7, 10, 13): OSM buildings, procedural infill, roads, night lights.
 
-Isi:
-- Setiap bangunan OSM di luar masjid dan plaza (relasi 1472531, 9331006, 9331009) dan di luar Abraj (modul abraj)
-  diekstrusi ke `height`, atau `building:levels` x 3,5 m, atau tinggi bawaan menurut jarak dari Ka'bah.
-- Isian prosedural untuk kota yang tidak terpetakan: blok di celah antara jalan OSM, sampai r = R_FILL, tidak di jalan,
-  tidak di lereng > MAX_SLOPE, tidak di masjid/plaza/Abraj. Tinggi menurut jarak, plus gugus menara (TOWER_CLUSTERS,
-  diletakkan dari proyeksi foto senja HD dengan kamera matchmove) dan kerapatan gedung tinggi OSM.
-  Di luar R_FILL, di dalam irisan pandang kamera akhir, ada isian jauh yang lebih jarang (FAR_*), supaya karpet lampu
-  sampai cakrawala seperti foto senja.
-- Jalan: pita gelap tipis mengikuti jalan OSM (layer >= 0, bukan terowongan), lebar menurut kelas, menempel medan;
-  jembatan lurus di antara ujungnya. Muncul mulai dtk 55 (geometri OSM sendiri tidak berbentuk cincin sempurna).
-- Malam dtk 72-78: bahan lokal dengan emisi dikunci 0 -> penuh: jendela hangat (pola acak per lantai di fasad),
-  lampu jalan oranye natrium bercampur LED putih (titik kecil di tepi jalan).
-Waktu muncul per titik dari lib/citytime.modern_in. citytime menganggap seluruh kotak Z_WEST_PLAZA/Z_NORTH/... sebagai
-plaza; bangunan OSM yang benar-benar berdiri di sana (hotel Jabal Omar) diberi waktu cadangan (city_t).
-Bangunan di bawah topi bukit yang diturunkan (bulbul 63-65, omar 66-69,5; build_animatic.terrain_objs) menunggu topinya turun.
-Digabung per (ember waktu 0,5 dtk, ubin TILE m), asal objek di dasar terendah; isian jauh dan jalan per ubin lebih besar.
+Contents:
+- Every OSM building outside the mosque and plaza (relations 1472531, 9331006, 9331009) and outside Abraj (abraj module)
+  is extruded to `height`, or `building:levels` x 3.5 m, or a default height by distance from the Ka'bah.
+- Procedural infill for the unmapped city: blocks in the gaps between OSM roads, out to r = R_FILL, not on roads,
+  not on slopes > MAX_SLOPE, not in mosque/plaza/Abraj. Height by distance, plus tower clusters (TOWER_CLUSTERS,
+  placed by projecting an HD dusk photo used as reference with the matchmove camera) and the density of tall OSM buildings.
+  Outside R_FILL, within the view wedge of the final camera, there is a sparser far infill (FAR_*), so the carpet of lights
+  reaches the horizon as in the dusk photo.
+- Roads: thin dark ribbons following OSM roads (layer >= 0, not tunnels), width by class, draped on the terrain;
+  bridges are straight between their ends. They appear from 55 s (the OSM geometry itself is not a perfect ring).
+- Night 72-78 s: local materials with emission keyed 0 -> full: warm windows (random pattern per floor on the facade),
+  orange sodium street lamps mixed with white LED (small dots at the road edge).
+Appearance time per point from lib/citytime.modern_in. citytime treats the whole box Z_WEST_PLAZA/Z_NORTH/... as
+plaza; OSM buildings that really stand there (Jabal Omar hotels) get a fallback time (city_t).
+Buildings under a lowered hill cap (bulbul 63-65, omar 66-69.5; build_animatic.terrain_objs) wait for the cap to come down.
+Merged per (0.5 s time bucket, TILE m tile), object origin at the lowest base; far infill and roads use larger tiles.
 Data © OpenStreetMap contributors, ODbL.
 """
 import math, random
@@ -26,29 +26,29 @@ from lib.mats import M
 
 NAME = 'city'
 SEED = 6180
-R_FILL = 3000.0          # jari-jari isian prosedural (m dari Ka'bah)
-CELL = 4.0               # sel raster isian
-MAX_SLOPE = 23.0         # derajat
-RELIEF = (35.0, 55.0)    # tinggi di atas dasar lembah terdekat (min. medan r 300 m): isian menipis lalu habis.
-                         # Bukit batu di dekat Haram (Abu Qubais, Khandama) kosong seperti di foto senja.
-TILE = 500.0             # ubin penggabungan bangunan
-TBUCKET = 0.5            # ember waktu (dtk)
-FAR_TILE, FAR_TBUCKET = 2000.0, 1.0      # isian jauh: ubin dan ember lebih besar
-ROAD_TILE, ROAD_TBUCKET = 1500.0, 1.0    # jalan hanya 'pop', jadi ember 1 dtk cukup
+R_FILL = 3000.0          # radius of the procedural infill (m from the Ka'bah)
+CELL = 4.0               # infill raster cell
+MAX_SLOPE = 23.0         # degrees
+RELIEF = (35.0, 55.0)    # height above the nearest valley floor (min. terrain within r 300 m): the infill thins out then stops.
+                         # The rocky hills near the Haram (Abu Qubais, Khandama) are empty as in the dusk photo.
+TILE = 500.0             # building merge tile
+TBUCKET = 0.5            # time bucket (s)
+FAR_TILE, FAR_TBUCKET = 2000.0, 1.0      # far infill: larger tile and bucket
+ROAD_TILE, ROAD_TBUCKET = 1500.0, 1.0    # roads only 'pop', so a 1 s bucket is enough
 STOREY = 3.5
-GROW = 1.5               # lama tumbuh (dtk)
-NIGHT = (72.0, 78.0)     # lampu menyala
+GROW = 1.5               # growth duration (s)
+NIGHT = (72.0, 78.0)     # lights come on
 ROAD_T0 = 55.0
-T_LATEST = 69.8          # semua kota modern sudah muncul sebelum dtk 70
+T_LATEST = 69.8          # the whole modern city has appeared before 70 s
 MOSQUE_RELS = ('1472531', '9331006', '9331009')
-CAPS_DROP = {'bulbul': (63.0, 2.0), 'omar': (66.0, 3.5)}   # build_animatic.terrain_objs: (t_out, dur), turun 70 x 1,05 m
+CAPS_DROP = {'bulbul': (63.0, 2.0), 'omar': (66.0, 3.5)}   # build_animatic.terrain_objs: (t_out, dur), drop 70 x 1.05 m
 CAP_DEPTH = 70.0 * 1.05
-# kamera akhir (lib/camera.FINAL_*): irisan pandang untuk isian jauh
+# final camera (lib/camera.FINAL_*): view wedge for the far infill
 FAR_R = 6500.0
 FAR_YAW = (170.0, 256.0)
 FAR_SPACING = 34.0
 
-# lebar penuh (m), bahan (0 aspal, 1 jalan pejalan kaki: 'modern'), jarak lampu (m, 0 = tanpa), dua sisi?, bagian LED putih
+# full width (m), material (0 asphalt, 1 pedestrian street: 'modern'), lamp spacing (m, 0 = none), both sides?, white LED share
 ROADS = {
     'motorway':      (13.0, 0, 38, True, 0.85), 'motorway_link': (8.0, 0, 38, False, 0.85),
     'trunk':         (12.0, 0, 36, True, 0.6),  'trunk_link':    (7.0, 0, 36, False, 0.6),
@@ -59,22 +59,22 @@ ROADS = {
     'road':          (6.5, 0, 55, False, 0.2),  'living_street': (5.0, 0, 60, False, 0.2),
     'service':       (4.5, 0, 0, False, 0.2),   'pedestrian':    (5.0, 1, 30, False, 0.7),
 }
-SETBACK = 3.0            # trotoar: isian tidak sampai ke tepi jalan
+SETBACK = 3.0            # pavement: infill does not reach the road edge
 
-# Gugus menara (x, y, sigma m, bobot). Dari foto senja HD: titik piksel gugus -> tanah lewat kamera matchmove.
+# Tower clusters (x, y, sigma m, weight). From the HD dusk photo: cluster pixel points -> ground through the matchmove camera.
 TOWER_CLUSTERS = [
-    (-40.0, -980.0, 260.0, 0.85),    # Misfalah / jalan Ibrahim al-Khalil: menara di kiri Menara Jam
-    (760.0, -260.0, 260.0, 0.45),    # Ajyad al-Masafi: blok menengah di kiri bawah foto
-    (330.0, -1950.0, 320.0, 0.35),   # lereng tenggara jauh, kiri tengah foto
-    (-1150.0, -250.0, 320.0, 0.5),   # Kudai / barat, kanan foto
-    (-1150.0, 600.0, 300.0, 0.45),   # Jarwal (hotel OSM 50-125 m)
+    (-40.0, -980.0, 260.0, 0.85),    # Misfalah / Ibrahim al-Khalil street: towers left of the Clock Tower
+    (760.0, -260.0, 260.0, 0.45),    # Ajyad al-Masafi: mid-rise blocks at the lower left of the photo
+    (330.0, -1950.0, 320.0, 0.35),   # far south-east slopes, left middle of the photo
+    (-1150.0, -250.0, 320.0, 0.5),   # Kudai / west, right of the photo
+    (-1150.0, 600.0, 300.0, 0.45),   # Jarwal (OSM hotels 50-125 m)
     (2600.0, -600.0, 420.0, 0.5),    # Aziziyah
 ]
 
-# ---------------------------------------------------------------- utilitas
+# ---------------------------------------------------------------- utilities
 
 def _inside(px, py, ring):
-    """Uji titik dalam poligon (genap-ganjil), vektor numpy. px, py array bentuk sama."""
+    """Point-in-polygon test (even-odd), numpy vector. px, py arrays of the same shape."""
     r = np.asarray(ring, float)
     x1, y1 = r[:, 0], r[:, 1]; x2, y2 = np.roll(x1, -1), np.roll(y1, -1)
     px = np.asarray(px, float); py = np.asarray(py, float)
@@ -113,7 +113,7 @@ def _smoothstep_inv(a):
 _RELIEF = None
 
 def relief():
-    """Grid (sama dengan terrain.grid) tinggi medan di atas titik terendah dalam +-300 m."""
+    """Grid (same as terrain.grid) of terrain height above the lowest point within +-300 m."""
     global _RELIEF
     if _RELIEF is None:
         z = terrain.grid()[0]
@@ -127,7 +127,7 @@ def relief():
     return _RELIEF
 
 def _hill_keep(x, y, u):
-    """True kalau titik boleh diisi bangunan prosedural (bukan bukit batu); u acak 0..1."""
+    """True if a point may be filled with a procedural building (not a rocky hill); u random 0..1."""
     z, x0, y0, dx = terrain.grid()
     rel = relief()
     i = np.clip(np.round((x - x0) / dx).astype(int), 0, z.shape[1] - 1)
@@ -136,7 +136,7 @@ def _hill_keep(x, y, u):
     return u >= k
 
 def cap_clear(x, y):
-    """Detik film topi bukit lama di titik ini sudah turun di bawah medan modern (0 kalau tidak ada topi)."""
+    """Film time (s) the old hill cap at this point has dropped below the modern terrain (0 if there is no cap)."""
     z, x0, y0, dx = terrain.grid()
     i = int(round((x - x0) / dx)); j = int(round((y0 - y) / dx))
     t = 0.0
@@ -150,8 +150,8 @@ def cap_clear(x, y):
     return t
 
 def city_t(x, y, osm_building=False):
-    """Detik film bangunan modern di (x, y) muncul, atau None kalau tidak pernah (zona masjid/plaza citytime).
-    osm_building=True: bangunan yang tercatat OSM berdiri kini, jadi diberi waktu cadangan di zona plaza citytime."""
+    """Film time (s) a modern building at (x, y) appears, or None if never (citytime mosque/plaza zones).
+    osm_building=True: a building recorded in OSM stands today, so it gets a fallback time inside citytime plaza zones."""
     t = citytime.modern_in(x, y)
     if t > 900:
         if not osm_building:
@@ -165,8 +165,8 @@ def city_t(x, y, osm_building=False):
     return min(t, T_LATEST - GROW * 0.5)
 
 def road_t(x, y):
-    """Jalan muncul setelah rumah tradisional di titiknya dibongkar, mulai dtk 55; kota luar (tanpa rumah lama)
-    mendapat jalan bertahap dari dalam ke luar."""
+    """Roads appear after the traditional house at their point is demolished, from 55 s; the outer city (no old houses)
+    gets roads gradually from the inside out."""
     if citytime.trad_in(x, y) < 900:
         t = max(ROAD_T0, citytime.trad_out(x, y) + 0.3)
     else:
@@ -174,10 +174,10 @@ def road_t(x, y):
     t = max(t, cap_clear(x, y) - 0.4)
     return min(max(t, ROAD_T0), T_LATEST - 0.8)
 
-# ---------------------------------------------------------------- mesh cepat
+# ---------------------------------------------------------------- fast mesh
 
 class _Acc:
-    """Pengumpul mesh (numpy) untuk satu objek gabungan."""
+    """Mesh collector (numpy) for one merged object."""
     def __init__(self):
         self.V, self.L, self.S, self.Mi = [], [], [], []
         self.nv = 0
@@ -198,7 +198,7 @@ class _Acc:
         self.zmin = min(self.zmin, z0)
 
     def boxes(self, cx, cy, w, d, ang, z0, z1, m_wall, m_roof):
-        """Banyak kotak sekaligus (array panjang N). Empat dinding + atap, tanpa alas."""
+        """Many boxes at once (arrays of length N). Four walls + roof, no bottom."""
         N = len(cx)
         if N == 0:
             return
@@ -217,14 +217,14 @@ class _Acc:
         self.zmin = min(self.zmin, float(z0.min()))
 
     def quads(self, verts, m):
-        """verts (N, 4, 3) berlawanan jarum jam dari atas."""
+        """verts (N, 4, 3) counter-clockwise seen from above."""
         N = len(verts)
         if N == 0:
             return
         self.add(verts.reshape(-1, 3), np.arange(4 * N), np.full(N, 4), np.full(N, m))
 
     def strip(self, R, L, m):
-        """Pita dari dua deret titik (n, 3): kanan dan kiri arah jalan."""
+        """Ribbon from two point series (n, 3): right and left of the road direction."""
         n = len(R)
         if n < 2:
             return
@@ -256,10 +256,10 @@ class _Acc:
         coll.objects.link(ob)
         return ob
 
-# ---------------------------------------------------------------- bahan malam (lokal)
+# ---------------------------------------------------------------- night materials (local)
 
 def _night_socket(nt, peak):
-    """Node Value yang dikunci 0 (dtk 72) -> peak (dtk 78), kurva Bezier (pelan-cepat-pelan)."""
+    """Value node keyed 0 (72 s) -> peak (78 s), Bezier curve (slow-fast-slow)."""
     v = nt.nodes.new('ShaderNodeValue'); v.label = 'malam'
     s = v.outputs[0]
     s.default_value = 0.0; s.keyframe_insert('default_value', frame=era.frame(NIGHT[0]))
@@ -276,8 +276,8 @@ def _math(nt, op, a, b):
     return n.outputs[0]
 
 def window_material(base, name, peak=1.0, lit=0.32, cell=(4.2, 4.2, 3.5), warm=(1.0, 0.66, 0.36), cool=(0.80, 0.88, 1.0)):
-    """Salinan bahan bersama `base` + jendela menyala malam: pola sel acak di fasad, per lantai, per gedung
-    (Random Per Island) ada gedung terang dan gedung gelap. Dipakai untuk dinding saja; atap tetap bahan bersama."""
+    """Copy of the shared material `base` + windows lit at night: random cell pattern on the facade, per floor, per building
+    (Random Per Island) there are bright and dark buildings. Used for walls only; roofs stay on the shared material."""
     m = M(base).copy(); m.name = name
     nt = m.node_tree; N = nt.nodes; Lk = nt.links.new
     bsdf = next(n for n in N if n.type == 'BSDF_PRINCIPLED')
@@ -286,7 +286,7 @@ def window_material(base, name, peak=1.0, lit=0.32, cell=(4.2, 4.2, 3.5), warm=(
     Lk(g.outputs['Position'], sc.inputs[0])
     fl = N.new('ShaderNodeVectorMath'); fl.operation = 'FLOOR'; Lk(sc.outputs[0], fl.inputs[0])
     wn = N.new('ShaderNodeTexWhiteNoise'); wn.noise_dimensions = '3D'; Lk(fl.outputs[0], wn.inputs['Vector'])
-    # ambang per gedung: sebagian gedung hampir gelap, sebagian banyak jendela menyala
+    # per-building threshold: some buildings almost dark, some with many lit windows
     isl = g.outputs['Random Per Island']
     frac = _math(nt, 'MULTIPLY', _math(nt, 'ADD', _math(nt, 'MULTIPLY', _math(nt, 'POWER', isl, 2.0), 2.4), 0.1), lit)
     thr = _math(nt, 'SUBTRACT', 1.0, frac)
@@ -305,7 +305,7 @@ def window_material(base, name, peak=1.0, lit=0.32, cell=(4.2, 4.2, 3.5), warm=(
     return m
 
 def lamp_material(name, color, peak):
-    """Titik lampu jalan: gelap di siang hari, emisi dikunci malam."""
+    """Street lamp dots: dark by day, emission keyed at night."""
     m = bpy.data.materials.new(name); m.use_nodes = True
     nt = m.node_tree
     b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
@@ -325,10 +325,10 @@ def _materials():
           lamp_material('city_lampu_led', (0.86, 0.92, 1.0), 2.5)]
     return bm, rm
 
-# ---------------------------------------------------------------- data OSM
+# ---------------------------------------------------------------- OSM data
 
 def exclusion_rings():
-    """Masjid, plaza, dan kompleks Abraj (tidak dibangun modul ini)."""
+    """Mosque, plaza, and Abraj complex (not built by this module)."""
     from greybox import abraj
     rings = []
     for rid in MOSQUE_RELS:
@@ -342,8 +342,8 @@ def _default_height(r, area, kind, rnd):
         return 2 * STOREY + 1
     if kind == 'parking':
         return 5 * STOREY
-    near = min(max(1.0 - (r - 700.0) / 1100.0, 0.0), 1.0)          # 1 dekat Haram -> 0 di 1,8 km
-    lo, hi = 3 + 5 * near, 6 + 8 * near                             # 8-14 lantai dekat, 3-6 jauh
+    near = min(max(1.0 - (r - 700.0) / 1100.0, 0.0), 1.0)          # 1 near the Haram -> 0 at 1.8 km
+    lo, hi = 3 + 5 * near, 6 + 8 * near                             # 8-14 floors near, 3-6 far
     st = lo + (hi - lo) * rnd.random()
     if r < 700:
         st = 8 + 6 * rnd.random()
@@ -362,9 +362,9 @@ def _material_for(h, u):
     return 2 if u < 0.3 else (0 if u < 0.65 else 1)
 
 def osm_buildings(excl, abraj_rings, abraj_ids):
-    """Bangunan OSM di luar masjid/plaza/Abraj: dict(x, y, ring, z0, z1, t, mat, h).
-    Relasi multipoligon tanpa geometri di Overpass: cincin luar dari osm.core(), atau kotak batasnya; dilewati kalau
-    anggota/isinya sudah ada sebagai way bangunan (supaya tidak ada dua prisma bertumpuk)."""
+    """OSM buildings outside mosque/plaza/Abraj: dict(x, y, ring, z0, z1, t, mat, h).
+    Multipolygon relations without geometry in Overpass: outer ring from osm.core(), or its bounding box; skipped if
+    the members/contents already exist as building ways (so that no two prisms overlap)."""
     out = []
     skipped = 0
     els = osm.overpass('osm_buildings')
@@ -376,7 +376,7 @@ def osm_buildings(excl, abraj_rings, abraj_ids):
         if 'building' not in t or e['id'] in abraj_ids:
             continue
         if t.get('building') in ('bridge', 'construction') or t.get('building:part'):
-            continue                          # lokasi proyek: film memakai keadaan selesai, diisi prosedural
+            continue                          # project site: the film uses the finished state, filled procedurally
         xy = osm.element_xy(e)
         if len(xy) < 3 and e['type'] == 'relation':
             rid = str(e['id'])
@@ -386,7 +386,7 @@ def osm_buildings(excl, abraj_rings, abraj_ids):
                     continue
                 rs = osm.multipolygon_outers(rid)
                 xy = max(rs, key=len) if rs else []
-            elif e.get('bounds'):             # relasi tanpa geometri: kotak batas, dikecilkan
+            elif e.get('bounds'):             # relation without geometry: bounding box, shrunk
                 b = e['bounds']
                 from lib.coords import to_scene
                 (xa, ya), (xb, yb) = to_scene(b['minlat'], b['minlon']), to_scene(b['maxlat'], b['maxlon'])
@@ -457,7 +457,7 @@ def _resample(P, step):
     ss = np.unique(np.concatenate([np.linspace(0, s[-1], n), s]))
     return np.stack([np.interp(ss, s, P[:, 0]), np.interp(ss, s, P[:, 1])], 1), ss
 
-# ---------------------------------------------------------------- isian prosedural
+# ---------------------------------------------------------------- procedural infill
 
 def _road_segments(roads):
     A, B = [], []
@@ -470,7 +470,7 @@ def _road_segments(roads):
     return A[keep], B[keep]
 
 def _nearest_angle(qx, qy, A, B, H=150.0):
-    """Arah jalan terdekat (radian, mod pi) untuk titik-titik kueri; hash ruang sederhana."""
+    """Direction of the nearest road (radians, mod pi) for query points; simple spatial hash."""
     M_ = (A + B) / 2
     keys = {}
     for k, (mx, my) in enumerate(M_):
@@ -539,17 +539,17 @@ def _dilate(m, k=1):
     return m
 
 def fill_buildings(roads, blds, excl, abraj_rings, rng):
-    """Blok prosedural di celah jalan. Mengembalikan dict array (x, y, w, d, ang, z0, z1, t, mat)."""
-    G = _Grid(R_FILL + 400.0, CELL)           # raster sedikit lebih luas untuk isian jauh di tepi
+    """Procedural blocks in the gaps between roads. Returns a dict of arrays (x, y, w, d, ang, z0, z1, t, mat)."""
+    G = _Grid(R_FILL + 400.0, CELL)           # raster slightly wider for the far infill at the edge
     blocked = np.zeros((G.n, G.n), bool)
-    # lereng curam
+    # steep slopes
     z, x0, y0, dx = terrain.grid()
     gy, gx = np.gradient(z, dx)
     steep = np.degrees(np.arctan(np.hypot(gx, gy))) > MAX_SLOPE
     ti = np.clip(np.round((G.xs - x0) / dx).astype(int), 0, z.shape[1] - 1)
     tj = np.clip(np.round((y0 - G.ys) / dx).astype(int), 0, z.shape[0] - 1)
     blocked |= steep[np.ix_(tj, ti)]
-    # jalan (+ trotoar), termasuk jalan setapak sebagai gang
+    # roads (+ pavement), including footpaths as alleys
     for rd in roads:
         P, _ = _resample(rd['xy'], CELL * 0.7)
         G.stamp(blocked, P[:, 0], P[:, 1], rd['w'] / 2 + SETBACK)
@@ -559,7 +559,7 @@ def fill_buildings(roads, blds, excl, abraj_rings, rng):
             P, _ = _resample(np.asarray(osm.element_xy(e), float), CELL * 0.7)
             if len(P) > 1:
                 G.stamp(blocked, P[:, 0], P[:, 1], 2.5)
-    # masjid, plaza, Abraj (+ 12 m), bangunan OSM (+ 1 sel)
+    # mosque, plaza, Abraj (+ 12 m), OSM buildings (+ 1 cell)
     zone = np.zeros_like(blocked)
     for ring in excl + abraj_rings:
         G.poly(zone, ring)
@@ -570,7 +570,7 @@ def fill_buildings(roads, blds, excl, abraj_rings, rng):
     blocked |= _dilate(bm, 1)
     free = ~blocked
 
-    # kandidat: kisi berputar mengikuti arah jalan terdekat, per sel kasar
+    # candidates: grid rotated to follow the nearest road direction, per coarse cell
     A, B = _road_segments(roads)
     CG = 120.0
     ccs = np.arange(-R_FILL - 200, R_FILL + 200, CG) + CG / 2
@@ -598,11 +598,11 @@ def fill_buildings(roads, blds, excl, abraj_rings, rng):
     inr = r < R_FILL
     px, py, su, sv, th, r = px[inr], py[inr], su[inr], sv[inr], th[inr], r[inr]
     N = len(px)
-    # tinggi
+    # height
     tall = [(b['x'], b['y']) for b in blds if b['h'] >= 60]
     tf = _tower_field(px, py, tall)
     near = np.clip(1.0 - (r - 450.0) / 1500.0, 0, 1)
-    lo = 3 + 7 * near; hi = 6 + 19 * near                      # 10-25 lantai dekat Haram, 3-6 di kota luar
+    lo = 3 + 7 * near; hi = 6 + 19 * near                      # 10-25 floors near the Haram, 3-6 in the outer city
     st = lo + (hi - lo) * rng.random(N) ** 1.7
     tower = rng.random(N) < tf * 0.55
     st = np.where(tower, 18 + 18 * rng.random(N), st)
@@ -611,7 +611,7 @@ def fill_buildings(roads, blds, excl, abraj_rings, rng):
     w = np.where(tower, tw, w); d = np.where(tower, tw * rng.uniform(0.9, 1.3, N), d)
     th = th + rng.uniform(-0.03, 0.03, N)
     gap = (rng.random(N) < 0.1) | ~_hill_keep(px, py, rng.random(N))
-    # uji bebas: 5 x 5 titik di tapak
+    # free-space test: 5 x 5 points on the footprint
     def free_at(scale):
         g = np.linspace(-0.46, 0.46, 5)
         gu, gv = np.meshgrid(g, g); gu, gv = gu.ravel(), gv.ravel()
@@ -627,7 +627,7 @@ def fill_buildings(roads, blds, excl, abraj_rings, rng):
     ok2 = ~ok1 & free_at(0.62)
     scale = np.where(ok1, 1.0, 0.62)
     keep = (ok1 | ok2) & ~gap
-    st = np.where(ok2, np.minimum(st, 3 + 6 * rng.random(N)), st)   # sisa sempit: bangunan kecil
+    st = np.where(ok2, np.minimum(st, 3 + 6 * rng.random(N)), st)   # narrow leftovers: small buildings
     px, py, w, d, th, st, tower = px[keep], py[keep], (w * scale)[keep], (d * scale)[keep], th[keep], st[keep], tower[keep]
     return _finish_boxes(px, py, w, d, th, st, rng, far=False)
 
@@ -652,7 +652,7 @@ def _finish_boxes(px, py, w, d, th, st, rng, far):
     return dict(x=px[ok], y=py[ok], w=w[ok], d=d[ok], ang=th[ok], z0=z0[ok], z1=z1[ok], t=t[ok], mat=mat[ok])
 
 def far_fill(rng, irisan=FAR_YAW):
-    """Isian jauh: di luar R_FILL sampai FAR_R, hanya di irisan pandang kamera akhir. Lebih jarang dan rendah."""
+    """Far infill: outside R_FILL to FAR_R, only in the view wedge of the final camera. Sparser and lower."""
     from lib import camera
     cam = camera.FINAL_CAM
     z, x0, y0, dx = terrain.grid()
@@ -673,18 +673,18 @@ def far_fill(rng, irisan=FAR_YAW):
     keep = ~nb & (rng.random(len(X)) < dens) & _hill_keep(X, Y, rng.random(len(X)))
     X, Y, r = X[keep], Y[keep], r[keep]
     N = len(X)
-    reg = np.floor(X / 420.0) * 7.31 + np.floor(Y / 420.0) * 3.17      # arah blok per wilayah +-420 m
+    reg = np.floor(X / 420.0) * 7.31 + np.floor(Y / 420.0) * 3.17      # block direction per +-420 m region
     th = (rng.integers(0, 4, N) * (math.pi / 2) + (np.sin(reg * 12.9898) * 43758.5453 % 1.0) * (math.pi / 2)
           + rng.uniform(-0.06, 0.06, N))
     w = s * rng.uniform(0.45, 0.75, N); d = s * rng.uniform(0.4, 0.7, N)
     st = 2 + 4 * rng.random(N) ** 1.4
     return _finish_boxes(X, Y, w, d, th, st, rng, far=True)
 
-# ---------------------------------------------------------------- jalan
+# ---------------------------------------------------------------- roads
 
 def _road_geometry(rd, rng, excl_bb):
-    """Pita jalan menempel medan + titik lampu. Ruas yang titik tengahnya di dalam masjid/plaza/Abraj dibuang.
-    Mengembalikan ([(mid_x, mid_y, R, L)], [(quad, is_led)]) atau None."""
+    """Road ribbons draped on the terrain + lamp dots. Segments whose midpoint is inside mosque/plaza/Abraj are dropped.
+    Returns ([(mid_x, mid_y, R, L)], [(quad, is_led)]) or None."""
     P, s = _resample(rd['xy'], 7.0)
     if len(P) < 2:
         return None
@@ -711,7 +711,7 @@ def _road_geometry(rd, rng, excl_bb):
     nm = np.stack([-tg[:, 1], tg[:, 0]], 1)
     hw = rd['w'] / 2
     Rr = np.column_stack([P - nm * hw, Z]); Ll = np.column_stack([P + nm * hw, Z])
-    # lampu
+    # lamps
     spacing, both, led = ROADS[rd['hw']][2], ROADS[rd['hw']][3], ROADS[rd['hw']][4]
     lamps = []
     if spacing:
@@ -733,7 +733,7 @@ def _road_geometry(rd, rng, excl_bb):
                 quad = np.stack(corners, 1)
                 is_led = rng.random(len(ls)) < led
                 lamps.append((quad, is_led))
-    # deret ruas yang tersisa, dipotong per <= 300 m
+    # series of remaining segments, cut every <= 300 m
     out = []
     step = max(2, int(300 / 7.0))
     k = 0
@@ -748,10 +748,10 @@ def _road_geometry(rd, rng, excl_bb):
         k = e
     return out, lamps
 
-# ---------------------------------------------------------------- rakit
+# ---------------------------------------------------------------- assemble
 
 def _tkey(t, b=TBUCKET):
-    """Waktu muncul satu ember: awal ember + seperempatnya (tidak lebih lambat dari dtk 69,3)."""
+    """Appearance time of one bucket: start of the bucket + a quarter of it (no later than 69.3 s)."""
     return round(math.floor(t / b) * b + b / 4, 3)
 
 def build(scene):
@@ -764,12 +764,12 @@ def build(scene):
     excl, abraj_rings, abraj_ids = exclusion_rings()
     blds, skipped = osm_buildings(excl, abraj_rings, abraj_ids)
     roads_all = osm_roads(excl)
-    print(f'[city] OSM: {len(blds)} bangunan ({skipped} dilewati), {len(roads_all)} jalan, {time.time() - T0:.1f} dtk', flush=True)
+    print(f'[city] OSM: {len(blds)} buildings ({skipped} skipped), {len(roads_all)} roads, {time.time() - T0:.1f} s', flush=True)
     fill = fill_buildings(roads_all, blds, excl, abraj_rings, rng)
     far = far_fill(rng)
-    print(f'[city] isian: {len(fill["x"])} dekat, {len(far["x"])} jauh, {time.time() - T0:.1f} dtk', flush=True)
+    print(f'[city] infill: {len(fill["x"])} near, {len(far["x"])} far, {time.time() - T0:.1f} s', flush=True)
 
-    # --- bangunan: kelompok (ubin, ember waktu); isian jauh per ubin besar
+    # --- buildings: groups (tile, time bucket); far infill per large tile
     groups = {}
     def key(x, y, t, far_=False):
         T, b = (FAR_TILE, FAR_TBUCKET) if far_ else (TILE, TBUCKET)
@@ -801,9 +801,9 @@ def build(scene):
             continue
         era.span(ob, t_in=k[3], mode_in='grow', dur_in=GROW)
         n_obj += 1
-    print(f'[city] bangunan: {n_obj} objek, {time.time() - T0:.1f} dtk', flush=True)
+    print(f'[city] buildings: {n_obj} objects, {time.time() - T0:.1f} s', flush=True)
 
-    # --- jalan dan lampu: kelompok (ubin jalan, ember waktu)
+    # --- roads and lamps: groups (road tile, time bucket)
     pieces, lquads, lled = [], [], []
     excl_bb = [((min(p[0] for p in r), min(p[1] for p in r), max(p[0] for p in r), max(p[1] for p in r)), r)
                for r in excl + abraj_rings]
@@ -846,4 +846,4 @@ def build(scene):
             continue
         era.span(ob, t_in=k[2], mode_in='pop')
         n_road += 1
-    print(f'[city] jalan: {n_road} objek, {len(pieces)} potongan, {n_lamps} lampu; total {time.time() - T0:.1f} dtk', flush=True)
+    print(f'[city] roads: {n_road} objects, {len(pieces)} pieces, {n_lamps} lamps; total {time.time() - T0:.1f} s', flush=True)

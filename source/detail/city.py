@@ -1,21 +1,21 @@
-"""Kota modern, kualitas final (tahap 5, gelombang 3): bangunan, jalan, lampu, lalu lintas. Mengganti greybox/city.py
-untuk seluruh film. Tata letak, tinggi, dan waktu tumbuh setiap bangunan serta garis jalan diimpor dari greybox.city
-(urutan rng yang sama), jadi massa dan siluet yang disetujui di animatic tidak berubah; yang bertambah adalah detail.
+"""Modern city, final quality (stage 5, wave 3): buildings, roads, lamps, traffic. Replaces greybox/city.py
+for the whole film. Layout, height and growth time of every building and the road lines are imported from greybox.city
+(same rng order), so the massing and silhouette approved in the animatic do not change; what is added is detail.
 
-Isi (bahan dan pembantu di detail/city_parts.py):
-1. Bangunan. Satu mesh per (ubin 500 m, ember waktu 0,5 dtk) seperti kotak abu-abu, tumbuh dengan era.span 'grow'.
-   Detail menurut ukuran piksel terbesar selama tampak (`ppm`, piksel 4K per meter dari camera.at):
-     tak pernah tampak : prisma polos
-     semua yang tampak : fasad (bahan: jendela per petak sejajar dinding, lantai, balkon, pilar, kaca), kepala tangga
-     ppm > 0,9         : podium, mahkota mundur, badan bertingkat, menara bulat, parapet, paviliun atap
-     ppm > 1,2 / 1,7 / 2: tandon air, unit AC, parabola; ppm > 2,2: pilar tegak menonjol di menara
-2. Jalan: pita aspal menempel medan dengan median, kansteen, trotoar, dinding penahan di lereng, jembatan dengan pelat,
-   pagar, dan tiang, mulut terowongan di tempat jalan OSM masuk ke lereng.
-3. Lampu jalan: bola kecil di puncak tiang, diameter >= 1,5 piksel 4K dari kamera akhir (tidak berkedip), natrium atau
-   LED per ruas. Genangan cahaya di aspal dan di kaki fasad dihitung di bahan.
-4. Lalu lintas: titik di atas jalur (ruas OSM disambung), digerakkan Geometry Nodes dari Scene Time; lajur kanan,
-   30-70 km/jam, kecepatan sama dalam satu lajur; lampu putih di depan, merah di belakang. Mobil parkir di tepi jalan.
-Malam dtk 72-78 (greybox.city.NIGHT). Deterministik (SEED). Data (c) OpenStreetMap contributors, ODbL.
+Contents (materials and helpers in detail/city_parts.py):
+1. Buildings. One mesh per (500 m tile, 0.5 s time bucket) like the grey-box, growing with era.span 'grow'.
+   Detail by the largest pixel size while visible (`ppm`, 4K pixels per metre from camera.at):
+     never visible    : plain prism
+     everything seen  : facade (material: windows per bay aligned with the wall, floors, balconies, piers, glass), stair head
+     ppm > 0.9        : podium, set-back crown, stepped body, round towers, parapet, roof pavilion
+     ppm > 1.2 / 1.7 / 2: water tanks, AC units, satellite dishes; ppm > 2.2: projecting upright piers on towers
+2. Roads: asphalt ribbons draped on the terrain with median, kerb, pavement, retaining walls on slopes, bridges with deck,
+   parapet and columns, tunnel mouths where an OSM road enters a slope.
+3. Street lamps: small balls on top of poles, diameter >= 1.5 4K pixels from the final camera (no flicker), sodium or
+   LED per segment. Pools of light on the asphalt and at the foot of facades are computed in the materials.
+4. Traffic: points on lanes (OSM segments joined), moved by Geometry Nodes from Scene Time; right-hand lanes,
+   30-70 km/h, same speed within one lane; white lights in front, red behind. Parked cars at the roadside.
+Night 72-78 s (greybox.city.NIGHT). Deterministic (SEED). Data (c) OpenStreetMap contributors, ODbL.
 """
 import math, random, time
 import numpy as np
@@ -29,16 +29,16 @@ from detail import city_parts as K
 
 NAME = 'city'
 SEED = 6181
-PX4K = 3840.0 / 36.0                                   # piksel 4K per mm lensa
-PX_AKHIR = PX4K * camera.FINAL_LENS                    # piksel fokus kamera akhir
+PX4K = 3840.0 / 36.0                                   # 4K pixels per mm of lens
+PX_AKHIR = PX4K * camera.FINAL_LENS                    # focal length in pixels of the final camera
 CAM = np.array(camera.FINAL_CAM, float)
 F4 = np.float32
 lin = lambda c: np.asarray(c, float) ** 2.2
 
-# ============================================================================== ukuran di layar
+# ============================================================================== size on screen
 
 def piksel(x, y, z, t0, times=np.arange(55.0, 80.01, 0.25), pad=30.0):
-    """Piksel 4K per meter terbesar selama titik ada di bingkai pada `times` (0 = tidak pernah tampak)."""
+    """Largest 4K pixels per metre while the point is in frame at `times` (0 = never visible)."""
     X = np.stack([x, y, z], 1).astype(float); best = np.zeros(len(X)); t0 = np.broadcast_to(t0, (len(X),))
     for t in times:
         p, tgt, lens = camera.at(float(t)); p = np.array(p); f = np.array(tgt) - p; f /= np.linalg.norm(f)
@@ -51,7 +51,7 @@ def piksel(x, y, z, t0, times=np.arange(55.0, 80.01, 0.25), pad=30.0):
 _ZB = None
 
 def dem_halus(x, y):
-    """DEM dikaburkan (+-20 m): sumbu jalan yang mulus dan sama di simpul pertemuan ruas."""
+    """Blurred DEM (+-20 m): smooth road axes that agree at segment junctions."""
     global _ZB
     z, x0, y0, dx = terrain.grid()
     if _ZB is None:
@@ -66,7 +66,7 @@ def dem_halus(x, y):
     return A[j0, i0] * (1 - fx) * (1 - fy) + A[j0, i0 + 1] * fx * (1 - fy) + A[j0 + 1, i0] * (1 - fx) * fy + A[j0 + 1, i0 + 1] * fx * fy
 
 class Peta:
-    """Raster kecil untuk cahaya lampu jalan di sekitar bangunan."""
+    """Small raster for the light of street lamps around buildings."""
     def __init__(self, half=4900.0, cell=8.0):
         self.h, self.c, self.n = half, cell, int(2 * half / cell); self.a = np.zeros((self.n, self.n), F4)
     def ij(self, x, y):
@@ -80,9 +80,9 @@ class Peta:
     def di(self, x, y):
         i, j = self.ij(x, y); return self.a[j, i]
 
-# ============================================================================== jalan
+# ============================================================================== roads
 
-# trotoar/bahu (m), kuat lampu, tinggi tiang (m), warna aspal (sRGB)
+# pavement/shoulder (m), lamp strength, pole height (m), asphalt colour (sRGB)
 KELAS = {
     'motorway': (1.2, 1.0, 11, .255), 'motorway_link': (1.0, .9, 10, .25), 'trunk': (1.4, 1.0, 11, .255), 'trunk_link': (1.0, .9, 10, .25),
     'primary': (2.4, .95, 10, .26), 'primary_link': (1.6, .85, 9, .26), 'secondary': (2.4, .85, 9, .27), 'secondary_link': (1.6, .8, 9, .27),
@@ -95,21 +95,21 @@ URUT = ['motorway', 'trunk', 'motorway_link', 'trunk_link', 'primary', 'primary_
 _MEDAN = [None]
 
 def siapkan_medan():
-    """BVH medan final (`medan_detail` dari terrain_detail, dirakit sebelum city). Tanpa modul itu: DEM saja."""
+    """BVH of the final terrain (`medan_detail` from terrain_detail, assembled before city). Without that module: DEM only."""
     ob = bpy.data.objects.get('medan_detail'); _MEDAN[0] = None
     if ob:
         bpy.context.view_layer.update(); _MEDAN[0] = BVHTree.FromObject(ob, bpy.context.evaluated_depsgraph_get())
 
 def tanah(x, y, dem):
-    """Tinggi permukaan medan final di (x, y); `dem` di luar medan atau bila medan final tidak ada."""
+    """Height of the final terrain surface at (x, y); `dem` outside the terrain or when there is no final terrain."""
     if _MEDAN[0] is None:
         return dem
     q = [_MEDAN[0].ray_cast(Vector((a, b, 3000.0)), Vector((0, 0, -1)))[0] for a, b in zip(x, y)]
     return np.array([d if c is None else c.z for c, d in zip(q, dem)])
 
 def kepadatan(roads, blds, fill):
-    """rd['padat'] 0..1: jalan kecil yang melintasi bukit tanpa bangunan (kurang dari ~6 dalam petak 135 m) lampunya redup dan
-    hampir tanpa mobil parkir, seperti di foto senja; jalan besar tidak berubah."""
+    """rd['padat'] 0..1: small roads crossing hills without buildings (fewer than ~6 in a 135 m tile) get dim lamps and
+    almost no parked cars, as in the dusk photo; main roads are unchanged."""
     x = np.concatenate([[b['x'] for b in blds], fill['x']]); y = np.concatenate([[b['y'] for b in blds], fill['y']]); e = np.arange(-7200, 7201, 45.0)
     H = np.pad(np.histogram2d(x, y, [e, e])[0], 1); n = len(e) - 1; H = sum(H[1 + a:n + 1 + a, 1 + b:n + 1 + b] for a in (-1, 0, 1) for b in (-1, 0, 1))
     for rd in roads:
@@ -118,7 +118,7 @@ def kepadatan(roads, blds, fill):
             rd['padat'] = float(np.clip(H[i, j].mean() / 6.0, 0, 1))
 
 def ruas(rd, excl_bb):
-    """Geometri satu ruas jalan: titik P, jarak s, tinggi Z, normal kiri nm, ruas yang dibuang (masjid, plaza, Abraj)."""
+    """Geometry of one road segment: points P, distance s, height Z, left normal nm, dropped segments (mosque, plaza, Abraj)."""
     far = np.hypot(*rd['xy'].mean(0)) > 3300
     P, s = C._resample(rd['xy'], 12.0 if far else 7.0)
     if len(P) < 2:
@@ -134,19 +134,19 @@ def ruas(rd, excl_bb):
     hw = rd['w'] / 2; ht = hw + KELAS[rd['hw']][0]
     up = 0.32 + 0.03 * (15 - URUT.index(rd['hw'])) / 15 + np.where(np.hypot(P[:, 0], P[:, 1]) > 2900, 0.9, 0.0)
     zt = np.stack([terrain.height(P[:, 0] + nm[:, 0] * o, P[:, 1] + nm[:, 1] * o) for o in (-ht, -ht / 2, 0, ht / 2, ht)], 1)
-    # medan final (bukit batu terrain_detail) boleh berbeda dari DEM: jalan naik paling banyak 1,2 m di atas tonjolannya, dan
-    # dinding, pelat, serta pilar turun sampai ke permukaan yang lebih rendah
+    # the final terrain (terrain_detail rocky hills) may differ from the DEM: roads rise at most 1.2 m above its bumps, and
+    # walls, decks and piers reach down to the lower surface
     zf = zt if far else np.stack([tanah(P[:, 0] + nm[:, 0] * o, P[:, 1] + nm[:, 1] * o, zt[:, i]) for i, o in enumerate((-ht, -ht / 2, 0, ht / 2, ht))], 1)
     Z = np.maximum(dem_halus(P[:, 0], P[:, 1]), np.maximum(zt.max(1), np.minimum(zf.max(1), zt.max(1) + 1.2))) + up; zt = np.minimum(zt, zf)
     for _ in range(3):
         if len(Z) > 2:
             Z[1:-1] = np.maximum(Z[1:-1], 0.5 * (Z[:-2] + Z[2:]))
-    if rd['bridge'] and s[-1] > 1:                         # sama dengan kotak abu-abu
+    if rd['bridge'] and s[-1] > 1:                         # same as the grey-box
         u = s / s[-1]
         Z = np.maximum(Z, Z[0] + (Z[-1] - Z[0]) * u + 6.0 * max(rd['layer'], 1) * np.sin(math.pi * u) * min(1.0, s[-1] / 120.0))
     if rd['hw'] == 'pedestrian' and np.hypot(*P.mean(0)) < 900:
-        # jalur pejalan di Abu Qubais: di lapangan menembus bukit (Jembatan Safa) atau berupa tangga; pita selebar 5 m yang
-        # memanjat bukit batu tidak masuk akal, jadi jalur yang lewat di bawah bukit atau lebih curam dari 28% tidak digambar
+        # footways on Abu Qubais: in reality they cut through the hill (Safa Bridge) or are stairs; a 5 m ribbon
+        # climbing the rocky hill makes no sense, so ways passing under the hill or steeper than 28% are not drawn
         curam = np.abs(np.diff(zt[:, 2])) / np.maximum(np.diff(s), .1) > .28
         if (zt[:, 2] - Z[0] - (Z[-1] - Z[0]) * s / s[-1]).max() > 7.0 or curam.mean() > .3:
             return None
@@ -154,15 +154,15 @@ def ruas(rd, excl_bb):
     return dict(P=P, s=s, Z=Z, nm=nm, tg=tg, zt=zt, drop=drop, hw=hw, ht=ht, rd=rd)
 
 def natrium(rd):
-    """Jenis lampu satu jalan: natrium jingga atau LED putih hangat; sama untuk ruas berurutan di kawasan yang sama."""
+    """Lamp type of a road: orange sodium or warm white LED; same for consecutive segments in the same area."""
     c = rd['xy'].mean(0)
     if rd['hw'].split('_')[0] in ('motorway', 'trunk', 'primary') and np.hypot(*c) < 1500:
-        return True                                        # foto senja: jalan besar di sekitar Haram jingga natrium
+        return True                                        # dusk photo: main roads around the Haram are sodium orange
     r = random.Random(f"{int(c[0] // 900)},{int(c[1] // 900)},{rd['hw'].split('_')[0]}").random()
     return r > {'motorway': .25, 'trunk': .3, 'primary': .3, 'pedestrian': .8}.get(rd['hw'].split('_')[0], .4)
 
 def bangun_jalan(S, roads, excl_bb, own, rng):
-    """Pita, dinding penahan, jembatan, tiang dan kepala lampu. Kembali (ruas untuk lalu lintas, lampu, peta cahaya)."""
+    """Ribbons, retaining walls, bridges, poles and lamp heads. Returns (segments for traffic, lamps, light map)."""
     R = []; LM = []
     beton = (*lin((.52, .47, .40)), .5)
     for rd in roads:
@@ -183,7 +183,7 @@ def bangun_jalan(S, roads, excl_bb, own, rng):
         uv[:, 0, 1] = uv[:, 3, 1] = s[k]; uv[:, 1, 1] = uv[:, 2, 1] = s[k + 1]
         warna = K.NATRIUM if nat else K.LED
         S.add(co, uv, (hw, 1.1 if dua else 0.0, ph, sp), (*lin((asp, asp * .97, asp * .92)), 0), (*warna, kl), 0, own_i)
-        # sisi: dinding penahan sampai ke medan, atau pelat dan pagar jembatan
+        # sides: retaining wall down to the terrain, or bridge deck and parapet
         z_ed = {1: (Le, zt[:, 4]), -1: (Ri, zt[:, 0])}
         layang = rd['bridge'] and (Z - zt.max(1)).max() > 3.0
         for sg, (E, zg) in z_ed.items():
@@ -221,7 +221,7 @@ def bangun_jalan(S, roads, excl_bb, own, rng):
     return R, LM, G, LMx
 
 def kepala_lampu(S, LM, ppm, own, rng):
-    """Kepala dan tiang lampu untuk baris LM (x, y, z, tinggi tiang, kuat, natrium)."""
+    """Lamp heads and poles for rows LM (x, y, z, pole height, strength, sodium)."""
     n = len(LM); own_l = np.array([own(x, y) for x, y in LM[:, :2]])
     D = np.linalg.norm(LM[:, :3] + (0, 0, 9) - CAM, axis=1); rad = np.maximum(0.5 * (1.7 + 1.2 * LM[:, 4]) * D / PX_AKHIR, 0.30)
     top = LM[:, :3] + np.stack([np.zeros(n), np.zeros(n), LM[:, 3]], 1)
@@ -231,14 +231,14 @@ def kepala_lampu(S, LM, ppm, own, rng):
     A = np.zeros((n, 4)); A[:, 0] = 0.01 + 0.22 * rng.random(n) ** 1.5
     r8 = lambda a: np.repeat(a, 8, axis=0)
     S.add(tri, None, r8(A), r8(np.column_stack([W, np.zeros(n)])), 0, 2, r8(own_l))
-    m = ppm > 2.4                                          # tiang hanya di tempat lebarnya hampir satu piksel
+    m = ppm > 2.4                                          # poles only where their width is almost one pixel
     K.boxes(S, LM[m, 0], LM[m, 1], np.full(m.sum(), .22), np.full(m.sum(), .22), np.zeros(m.sum()), LM[m, 2] - 1, top[m, 2], (*lin((.45, .44, .42)), 0), 1, own_l[m])
 
-# ============================================================================== mulut terowongan
+# ============================================================================== tunnel mouths
 
 def lampu_cakrawala(S, own, rng, yaw_=C.FAR_YAW, a0=170, a1=256, maks=26):
-    """Titik lampu di luar isian jauh (r 6,3-8,9 km) sampai cakrawala: jalan antarkota di dasar lembah dan gugus kecil
-    permukiman, di irisan pandang kamera akhir. Hanya titik cahaya; di siang hari tidak terlihat."""
+    """Light dots beyond the far infill (r 6.3-8.9 km) to the horizon: intercity roads on valley floors and small
+    settlement clusters, in the view wedge of the final camera. Light dots only; not visible by day."""
     z, x0, y0, dx = terrain.grid(); rel = C.relief(); X = []
     def rendah(p):
         i, j = int(round((p[0] - x0) / dx)), int(round((y0 - p[1]) / dx))
@@ -252,13 +252,13 @@ def lampu_cakrawala(S, own, rng, yaw_=C.FAR_YAW, a0=170, a1=256, maks=26):
         if not (irisan(p) and rendah(p)):
             continue
         n += 1; nat = rng.random() < .7
-        if n % 3:                                          # jalan
+        if n % 3:                                          # roads
             th = rng.uniform(0, 2 * math.pi); bel = 0.0
             for k in range(int(rng.uniform(25, 70))):
                 bel = .8 * bel + rng.normal(0, .05); th += bel; p = p + rng.uniform(25, 95) * np.array([math.cos(th), math.sin(th)])
                 if not (irisan(p) and rendah(p)): break
                 if rng.random() < .68: X.append((p[0], p[1], nat, .62))
-        else:                                              # gugus
+        else:                                              # clusters
             for k in range(int(rng.uniform(15, 45))):
                 q = p + rng.normal(0, 230, 2)
                 if irisan(q) and rendah(q): X.append((q[0], q[1], rng.random() < .5, .5))
@@ -269,17 +269,17 @@ def lampu_cakrawala(S, own, rng, yaw_=C.FAR_YAW, a0=170, a1=256, maks=26):
     return n
 
 def portal(S, p, d, z, w, o, t=5.6):
-    """Portal beton di titik p menghadap keluar lereng (d = arah masuk), bukaan w x t meter, dalamnya remang berlampu."""
+    """Concrete portal at point p facing out of the slope (d = entry direction), opening w x t metres, dimly lit inside."""
     beton = (*lin((.60, .54, .46)), .5); ang = math.atan2(d[1], d[0]); nl = np.array([-d[1], d[0]])
     def kotak(a, lat, dx, dy, z0, z1):
         K.boxes(S, np.array([p[0] + d[0] * a + nl[0] * lat]), np.array([p[1] + d[1] * a + nl[1] * lat]), np.array([dx]), np.array([dy]), np.array([ang]), np.array([z0]), np.array([z1]), beton, 1, o)
-    kotak(7, w / 2 + .9, 14, 1.8, z - 2, z + t + 2); kotak(7, -w / 2 - .9, 14, 1.8, z - 2, z + t + 2)          # dinding samping
-    kotak(7, 0, 14, w + 3.6, z + t, z + t + 2.6); kotak(0.2, 0, 1.0, w + 6.0, z + t + .5, z + t + 3.2)         # balok atas, bibir
+    kotak(7, w / 2 + .9, 14, 1.8, z - 2, z + t + 2); kotak(7, -w / 2 - .9, 14, 1.8, z - 2, z + t + 2)          # side walls
+    kotak(7, 0, 14, w + 3.6, z + t, z + t + 2.6); kotak(0.2, 0, 1.0, w + 6.0, z + t + .5, z + t + 3.2)         # top beam, lip
     a, b = p + d * 9 - nl * w / 2, p + d * 9 + nl * w / 2
     S.add(np.array([[(*a, z - .5), (*b, z - .5), (*b, z + t + .1), (*a, z + t + .1)]]), None, 0, (*lin((.30, .26, .20)), .5), (0, .45, 0, 0), 1, o)
 
 def terowongan(S, R, own):
-    """Portal beton di tempat jalan OSM masuk ke terowongan yang menembus lereng (medan naik > 5 m dalam 45 m)."""
+    """Concrete portals where an OSM road enters a tunnel through a slope (terrain rises > 5 m within 45 m)."""
     ujung = {}
     for r in R:
         for j, sg in ((0, 1), (len(r['P']) - 1, -1)):
@@ -304,9 +304,9 @@ def terowongan(S, R, own):
             portal(S, p, d, z, C.ROADS[t['highway']][0] + 3.0, own(*p)); n += 1
     return n
 
-# ============================================================================== bangunan
+# ============================================================================== buildings
 
-WARNA = {   # sRGB, bobot
+WARNA = {   # sRGB, weight
     'menara': ([(.78, .69, .55), (.73, .63, .49), (.69, .61, .51), (.81, .75, .65), (.60, .53, .44), (.55, .47, .38), (.50, .42, .34), (.68, .65, .60), (.50, .47, .44)],
                [3, 3, 2.5, 2.4, 2, 1.4, .8, 1.5, .5]),
     'sedang': ([(.80, .73, .61), (.72, .63, .50), (.84, .81, .74), (.70, .57, .46), (.62, .57, .50), (.55, .47, .38), (.66, .55, .40), (.52, .49, .45), (.76, .68, .58)],
@@ -322,7 +322,7 @@ def pilih(rng, nama, n):
 HOTEL_HARAM = {142133172, 210564288, 210564287, 142133165, 142230841, 539477577, 660801228, 660801229, 660801979, 660801980, 187620395, 187627120, 457669763}
 
 def info_osm():
-    """{(x, y) titik rata-rata cincin: tag OSM + id} untuk mencocokkan bangunan dari greybox.city.osm_buildings."""
+    """{(x, y) mean point of the ring: OSM tags + id} to match the buildings from greybox.city.osm_buildings."""
     out = {}
     for e in osm.overpass('osm_buildings'):
         if 'building' in e.get('tags', {}):
@@ -332,7 +332,7 @@ def info_osm():
     return out
 
 class Bangunan:
-    """Semua bangunan sebagai larik, dengan cincin per indeks dan daftar bagian (prisma) yang dirakit per jumlah sisi."""
+    """All buildings as arrays, with rings per index and a list of parts (prisms) assembled per side count."""
 
     def __init__(self, blds, fill, far, own, rng):
         nb, nf, nr = len(blds), len(fill['x']), len(far['x']); N = self.N = nb + nf + nr
@@ -353,7 +353,7 @@ class Bangunan:
         st = np.where(tower, np.select([U[:, 0] < .48, U[:, 0] < .76, U[:, 0] < .83], [K.PILAR, K.TITIK, K.KACA], K.BALKON),
                       np.where(mid, np.select([U[:, 0] < .44, U[:, 0] < .72, U[:, 0] < .87, U[:, 0] < .96], [K.TITIK, K.BALKON, K.PILAR, K.PITA], K.KACA),
                                np.select([U[:, 0] < .72, U[:, 0] < .94], [K.TITIK, K.BALKON], K.PITA)))
-        # hotel di tepi Haram (OSM) dan warna bangunan yang tercatat di OSM; Abraj As Safwah di depan Abraj al-Bait
+        # hotels at the edge of the Haram (OSM) and building colours recorded in OSM; Abraj As Safwah in front of Abraj al-Bait
         info = info_osm(); inf = [info.get((round(b['x'], 1), round(b['y'], 1)), {}) for b in blds] + [{}] * (nf + nr)
         haram = np.array([i < nb and h[i] > 62 and (inf[i].get('id') in HOTEL_HARAM or (r[i] < 760 and st[i] == K.KACA)) for i in range(N)]); st = np.where(haram, K.HARAM, st)
         self.style = st
@@ -371,22 +371,22 @@ class Bangunan:
                 self.col[i] = lin([int(c[k:k + 2], 16) / 255 for k in (1, 3, 5)])
             elif haram[i]:
                 self.col[i] = lin((.75, .665, .55)) * (.9 + .2 * U[i, 6])
-        g = self.col @ np.array([.30, .59, .11]); self.col = (self.col * .84 + g[:, None] * .16) * np.array([1.03, .985, 1.0])     # krem kemerahan, bukan kuning
+        g = self.col @ np.array([.30, .59, .11]); self.col = (self.col * .84 + g[:, None] * .16) * np.array([1.03, .985, 1.0])     # reddish cream, not yellow
         self.col = np.where(haram[:, None], self.col * .80, self.col)
         self.roof = np.clip(lin(pilih(rng, 'atap', N)) * np.exp(rng.normal(0, .15, N))[:, None], .03, .60)
-        for c in (self.col, self.roof):                    # merah bata ditahan supaya tidak menjadi merah muda di senja
+        for c in (self.col, self.roof):                    # brick red held back so it does not turn pink at dusk
             q = c[:, 0] / c[:, 1]; c[:, 1] = c[:, 0] / np.where(q > 1.40, 1.40 + .35 * (q - 1.40), q)
         dekat = np.clip(1 - (r - 700) / 1700, 0, 1)
         lit = (.035 + .095 * dekat) * np.exp(rng.normal(0, .55, N)) * np.where(tower, 1.15, 1.0)
         self.lit = np.where(U[:, 4] < .13, lit * .12, np.clip(lit, 0, .30)) * np.where(haram, .45, 1.0)
-        kios = np.array([inf[i].get('id') in (670985851, 670985852) for i in range(N)])     # bangunan servis kecil di pelataran: batu pucat, gelap
+        kios = np.array([inf[i].get('id') in (670985851, 670985852) for i in range(N)])     # small service buildings in the forecourt: pale stone, dark
         self.col[kios] = lin((.80, .765, .70)); self.roof[kios] = lin((.78, .75, .69)); self.lit[kios] = 0
         self.crown = (h > 62) & (r < 1500) & (U[:, 5] < .20) & (self.ppm > 0)
         self.seed = U[:, 6]
         self.bagian = []
 
     def cincin(self, idx, k=None):
-        """Cincin bangunan idx (dengan jumlah sisi sama), diskalakan k terhadap titik beratnya."""
+        """Ring of building idx (with the same side count), scaled by k about its centroid."""
         R = np.stack([self.ring[i] for i in idx])
         if k is None:
             return R
@@ -395,7 +395,7 @@ class Bangunan:
     def tambah(self, idx, R, zb, zt, par, blank=None):
         self.bagian.append((np.asarray(idx), R, np.asarray(zb, float), np.asarray(zt, float), np.broadcast_to(np.asarray(par, float), (len(idx),)), blank))
 
-    # ---------------------------------------------------------------- massa
+    # ---------------------------------------------------------------- massing
     def massa(self, rng):
         n = np.array([len(r) for r in self.ring]); cembung = np.ones(self.N, bool)
         for i in np.nonzero((self.src == 0) & (self.h > 40))[0]:
@@ -407,7 +407,7 @@ class Bangunan:
         mahk = tampak & (h > 48) & cembung & (U[:, 9] < .50)
         bulat = tampak & kotak & (h > 60) & (U[:, 10] < .17)
         belah = tampak & kotak & (h > 17) & ~pod & ~bulat & (U[:, 10] > .72) & (self.w > 11)
-        self.top = [None] * self.N                                        # (cincin atap teratas, z)
+        self.top = [None] * self.N                                        # (top roof ring, z)
         biasa = ~(pod | mahk | bulat | belah)
         for k in np.unique(n):
             for m, f in ((biasa, self._biasa), (belah, self._belah), (bulat, self._bulat), ((pod | mahk) & ~bulat, self._menara)):
@@ -421,12 +421,12 @@ class Bangunan:
 
     def _biasa(self, idx, par, pod, mahk, rng):
         R = self.cincin(idx); blank = None
-        if self.src[idx[0]] or R.shape[1] == 4:                            # sebagian dinding samping hampir tanpa jendela
+        if self.src[idx[0]] or R.shape[1] == 4:                            # some side walls have almost no windows
             blank = np.arange(R.shape[1])[None] == np.where((rng.random(len(idx)) < .5) & (self.h[idx] < 40), rng.integers(0, R.shape[1], len(idx)), -1)[:, None]
         self.tambah(idx, R, self.z0[idx], self.z1[idx], par, blank); self._catat(idx, R, self.z1[idx])
 
     def _belah(self, idx, par, pod, mahk, rng):
-        """Dua massa bersambung: badan utama setinggi semula, sayap 0,55-0,85 x tinggi."""
+        """Two joined masses: main body at the original height, a wing 0.55-0.85 x the height."""
         f = .52 + .2 * rng.random(len(idx)); sg = np.where(rng.random(len(idx)) < .5, 1, -1); c, s = np.cos(self.ang[idx]), np.sin(self.ang[idx])
         w, d = self.w[idx], self.d[idx]
         for a, lebar, dalam, tf in ((sg * (1 - f) / 2, f, 1.0, 1.0), (-sg * f / 2, 1 - f, .74 + .22 * rng.random(len(idx)), .55 + .3 * rng.random(len(idx)))):
@@ -437,7 +437,7 @@ class Bangunan:
                 self._catat(idx, R, zt)
 
     def _bulat(self, idx, par, pod, mahk, rng):
-        """Menara lonjong / bersudut bulat di dalam tapak yang sama."""
+        """Oval / rounded-corner tower within the same footprint."""
         th = np.arange(20) / 20 * 2 * math.pi; p = 2.0 / np.where(rng.random(len(idx)) < .5, 2.0, 3.6)[:, None]
         lx = np.sign(np.cos(th)) * np.abs(np.cos(th)) ** p * self.w[idx][:, None] / 2; ly = np.sign(np.sin(th)) * np.abs(np.sin(th)) ** p * self.d[idx][:, None] / 2
         c, s = np.cos(self.ang[idx])[:, None], np.sin(self.ang[idx])[:, None]
@@ -448,7 +448,7 @@ class Bangunan:
         self.tambah(idx, R2, zc, self.z1[idx], par); self._catat(idx, R2, self.z1[idx])
 
     def _menara(self, idx, par, pod, mahk, rng):
-        """Podium 2-4 lantai selebar tapak, badan sedikit lebih ramping, mahkota mundur 2 lantai."""
+        """2-4 storey podium as wide as the footprint, slightly slimmer body, 2-storey set-back crown."""
         fl = 2 + rng.integers(0, 3, len(idx)); zp = np.where(pod, self.zg[idx] + self.sth[idx] * fl, self.z0[idx]); kb = np.where(pod, .84 + .08 * rng.random(len(idx)), 1.0)
         for m in (pod,):
             if m.any():
@@ -467,7 +467,7 @@ class Bangunan:
         return A, np.column_stack([self.col[i], self.seed[i]])
 
     def rakit(self, S, G):
-        """Semua bagian -> dinding (berkoordinat petak jendela), parapet, atap."""
+        """All parts -> walls (with window-bay coordinates), parapet, roof."""
         for idx, R, zb, zt, par, blank in self.bagian:
             n = R.shape[1]; N = len(idx); r = lambda a: np.repeat(a, n, axis=0)
             E = np.roll(R, -1, axis=1) - R; L = np.linalg.norm(E, axis=-1); nr = np.stack([E[..., 1], -E[..., 0]], -1) / np.maximum(L, 1e-6)[..., None]
@@ -483,7 +483,7 @@ class Bangunan:
             mk = (self.crown[idx] & (np.abs(zt - self.z1[idx]) < 8.0))[:, None] * 2.0
             Cc = np.stack([np.repeat(self.lit[idx][:, None], n, 1).ravel(), gs.ravel(), (np.minimum(toko, .9) + mk).ravel(), r(self.sth[idx])], 1)
             S.add(co, uv, A, B, Cc, 0, r(self.own[idx]))
-            # atap dan parapet
+            # roof and parapet
             roofB = np.column_stack([self.roof[idx], self.seed[idx]]); p = par > 0; Ri = R
             if p.any():
                 Ri = np.where(p[:, None, None], K.inset(R, np.full(N, .30)), R); q = np.nonzero(p)[0]; zz = (zt + par)[q]
@@ -497,7 +497,7 @@ class Bangunan:
                     t = np.array(tessellate_polygon([[Vector((*v, 0)) for v in Ri[i]]])); q = Ri[i][t]
                     a = (q[:, 1, 0] - q[:, 0, 0]) * (q[:, 2, 1] - q[:, 0, 1]) - (q[:, 1, 1] - q[:, 0, 1]) * (q[:, 2, 0] - q[:, 0, 0]); q[a < 0] = q[a < 0][:, ::-1]
                     S.add(np.concatenate([q, np.full(q.shape[:2] + (1,), zt[i])], -1), None, 0, roofB[i], 0, 1, self.own[idx[i]])
-            # pilar tegak menonjol di menara dekat
+            # projecting upright piers on near towers
             for i in np.nonzero((self.ppm[idx] > 2.2) & (self.style[idx] == K.PILAR) & (zt - zb > 14))[0]:
                 b = idx[i]
                 for w in np.nonzero(nb[i] >= 2)[0]:
@@ -505,9 +505,9 @@ class Bangunan:
                     K.boxes(S, c[:, 0], c[:, 1], np.full(len(c), .62), np.full(len(c), .74), np.full(len(c), math.atan2(E[i, w, 1], E[i, w, 0])),
                             np.full(len(c), zb[i]), np.full(len(c), zt[i] + par[i] * .7), (*(self.col[b] * 1.06), .5), 1, self.own[b], C=(0, gs[i, w] * .06, 0, 0))
 
-    # ---------------------------------------------------------------- isi atap
+    # ---------------------------------------------------------------- rooftop contents
     def atap(self, S, rng):
-        """Kepala tangga, paviliun, tandon, unit AC, parabola di atap teratas."""
+        """Stair heads, pavilions, tanks, AC units, satellite dishes on the top roof."""
         X = {k: [] for k in ('kotak', 'dinding', 'tandon', 'piring')}
         for i in np.nonzero(self.ppm > 0)[0]:
             R, z = self.top[i]; pp = self.ppm[i]; o = self.own[i]; q = rng.random(24)
@@ -515,11 +515,11 @@ class Bangunan:
             loc = (R - c) @ np.stack([ax, ay], 1); lo, hi = loc.min(0), loc.max(0); W, D = hi - lo; ang = math.atan2(ax[1], ax[0]); kotak = len(R) == 4
             if min(W, D) < 5 or self.area[i] < 60:
                 continue
-            def di(a, b, r):                                              # titik lokal; None bila di luar cincin (poligon)
+            def di(a, b, r):                                              # local point; None if outside the ring (polygon)
                 p = c + ax * (lo[0] + r + a * max(W - 2 * r, 0)) + ay * (lo[1] + r + b * max(D - 2 * r, 0))
                 return p if kotak or bool(C._inside(p[0], p[1], R)) else None
             wall = (*(self.col[i] * (.86 + .2 * q[0])), q[1])
-            if self.h[i] > 45:                                            # ruang mesin dan lift
+            if self.h[i] > 45:                                            # machine room and lift
                 w, d, t = W * (.28 + .2 * q[2]), D * (.30 + .25 * q[3]), 3.2 + 2.6 * q[4]; p = di(.5, .5, 1)
                 if p is not None:
                     X['kotak'].append((p[0], p[1], w, d, ang, z, z + t, *wall, o)); alas = [(p, z + t, w, d)]
@@ -530,12 +530,12 @@ class Bangunan:
                 alas = []
                 if p is not None:
                     X['kotak'].append((p[0], p[1], w, d, ang, z, z + 2.9, *wall, o)); alas = [(p, z + 2.9, w, d)]
-                if self.src[i] and q[6] < .42 and W > 9 and D > 8:         # paviliun atap berjendela
+                if self.src[i] and q[6] < .42 and W > 9 and D > 8:         # windowed roof pavilion
                     w2, d2 = W * (.35 + .2 * q[7]), D * (.45 + .3 * q[8]); p = di(round(1 - q[4]), q[9], max(w2, d2) / 2 + .5)
                     X['dinding'].append((i, p[0], p[1], w2, d2, ang, z, z + self.sth[i]))
             if pp < 1.2:
                 continue
-            for j in range(1 + int(q[10] * 2.4) + (self.area[i] > 600) * 2):  # tandon, sebagian di atas kepala tangga
+            for j in range(1 + int(q[10] * 2.4) + (self.area[i] > 600) * 2):  # tanks, partly on top of the stair head
                 rr = .75 + .55 * q[11 + j]; zz = z
                 if j == 0 and alas and q[15] < .5:
                     p, zz = alas[0][0], alas[0][1]
@@ -545,7 +545,7 @@ class Bangunan:
                     X['tandon'].append((p[0], p[1], rr, zz, zz + 1.5 + .8 * q[16], [.72, .62, .46, .33][int(q[17 + j % 4] * 4)], o))
             if pp > 1.7:
                 m = min(3 + int(self.area[i] / 90 * (.4 + q[18])), 22); a0, b0 = rng.random(2); tegak = q[19] < .5; big = 1.0 if self.h[i] < 45 else 1.7
-                for j in range(m):                                        # deret unit AC
+                for j in range(m):                                        # row of AC units
                     p = di((a0 + (0 if tegak else j * 2.0 * big / max(W, 1))) % 1, (b0 + (j * 2.0 * big / max(D, 1) if tegak else 0) + (j // 8) * .2) % 1, 1.2)
                     if p is not None:
                         X['kotak'].append((p[0], p[1], 1.0 * big, .9 * big, ang, z, z + 1.05 * big, .30 + .1 * q[20], .29 + .1 * q[20], .27 + .1 * q[20], .5, o))
@@ -570,15 +570,15 @@ class Bangunan:
         self.tambah(idx, K.ring_box(a[:, 0], a[:, 1], a[:, 2], a[:, 3], a[:, 4]), a[:, 5], a[:, 6], np.where(self.ppm[idx] > 1.6, .5, 0.0))
         return {k: len(v) for k, v in X.items()}
 
-# ============================================================================== lalu lintas
+# ============================================================================== traffic
 
-# lajur per arah, jarak antarmobil per lajur (m), kecepatan km/jam (kanan -> kiri)
+# lanes per direction, car spacing per lane (m), speed km/h (right -> left)
 LALIN = {'motorway': (3, 62, (56, 70)), 'motorway_link': (1, 60, (40, 48)), 'trunk': (3, 58, (50, 66)), 'trunk_link': (1, 60, (38, 46)),
          'primary': (3, 56, (40, 56)), 'primary_link': (1, 60, (34, 42)), 'secondary': (2, 60, (38, 50)), 'secondary_link': (1, 60, (32, 40)),
          'tertiary': (2, 90, (30, 42)), 'tertiary_link': (1, 90, (30, 36)), 'unclassified': (1, 170, (30, 34)), 'residential': (1, 230, (30, 32))}
 
 def arah_ruas(R):
-    """Ruas berarah untuk lalu lintas: potongan yang tersisa di luar masjid, plaza, dan Abraj."""
+    """Directed segments for traffic: the pieces left outside mosque, plaza and Abraj."""
     ow = {e['id']: e.get('tags', {}) for e in osm.overpass('osm_roads')}; out = []
     for r in R:
         hw = r['rd']['hw']
@@ -595,7 +595,7 @@ def arah_ruas(R):
     return out
 
 def rangkai(E):
-    """Sambung ruas berarah menjadi jalur panjang: di setiap simpul pilih ruas berkelas sama yang paling lurus."""
+    """Join directed segments into long lanes: at every node pick the straightest segment of the same class."""
     key = lambda p: (int(round(p[0])), int(round(p[1])))
     awal, akhir = {}, {}
     for e in E:
@@ -640,7 +640,7 @@ def cat_mobil(rng, jenis):
     return np.column_stack([lin(c), np.ones(len(jenis))])
 
 def lalu_lintas(coll, bentuk, R, night, rng, orbit=None):
-    """orbit: larik detik; hanya jalur yang baru tampak pada detik itu (belum pernah tampak sampai dtk 80), objek terpisah."""
+    """orbit: array of times (s); only lanes first visible at those times (never visible up to 80 s), separate objects."""
     J = [j for j in rangkai(arah_ruas(R)) if np.linalg.norm(np.diff(j['Q'], axis=0), axis=1).sum() > 60]
     ak = '' if orbit is None else '_orbit'; cu = bpy.data.curves.new('city_jalur' + ak, 'CURVE'); cu.dimensions = '3D'; P = {k: [] for k in ('jalur', 's0', 'v', 'lat', 'panjang', 'jenis', 'tn', 'sinar')}
     nj = 0
@@ -654,9 +654,9 @@ def lalu_lintas(coll, bentuk, R, night, rng, orbit=None):
         sp = cu.splines.new('POLY'); sp.points.add(len(Q) - 1); sp.points.foreach_set('co', np.column_stack([Q, np.ones(len(Q))]).ravel())
         sp.points.foreach_set('radius', np.array([C.road_t(x, y) for x, y in Q[:, :2]]))
         nl, gap, (va, vb) = LALIN[j['hw']]; half = j['w'] / 2; lebar = (2 * half if j['satu'] else half - (.55 if j['w'] > 14 else 0)); nl = max(1, min(nl, int(lebar / 2.9)))
-        lw = lebar / nl; r0 = -half if j['satu'] else half - lebar      # posisi tepi kiri lajur terkiri (m ke kanan sumbu)
+        lw = lebar / nl; r0 = -half if j['satu'] else half - lebar      # position of the left edge of the leftmost lane (m right of the axis)
         padat = np.exp(rng.normal(0, .35))
-        for k in range(nl):                                               # k = 0 lajur terkiri (paling cepat)
+        for k in range(nl):                                               # k = 0 leftmost lane (fastest)
             v = (vb - (vb - va) * (k / max(nl - 1, 1)) * (.8 + .4 * rng.random())) / 3.6 if nl > 1 else (va + (vb - va) * rng.random()) / 3.6
             jr = gap * padat * (1.15 if k == 0 else 1.0); m = int(L / jr)
             if m < 1:
@@ -685,7 +685,7 @@ def lalu_lintas(coll, bentuk, R, night, rng, orbit=None):
     return n, nj, mk
 
 def parkir(coll, R, mk, own_t, rng, orbit=None):
-    """Mobil parkir di tepi jalan kota yang cukup dekat untuk terlihat; satu objek per ember waktu jalan."""
+    """Parked cars at the edge of city roads close enough to be seen; one object per road time bucket."""
     X = []
     for r in R:
         hw = r['rd']['hw']
@@ -710,25 +710,25 @@ def parkir(coll, R, mk, own_t, rng, orbit=None):
         K._titik(ob, dict(rot=('FLOAT', X[m, 3]), jenis=('INT', jen[m]), warna=('FLOAT_COLOR', wr[m]), sinar=('FLOAT', X[m, 4]))); K.pasang(ob, tree); era.span(ob, t_in=t + 1.3, mode_in='pop')
     return len(X)
 
-# ============================================================================== rakit
+# ============================================================================== assemble
 
 def malam(g):
-    """Jam senja 0 (dtk 72) -> 1 (dtk 78,5), dibuat di dalam pohon node setiap bahan yang menyala."""
+    """Dusk clock 0 (72 s) -> 1 (78.5 s), created inside the node tree of every glowing material."""
     return K.malam(g, C.NIGHT[0], C.NIGHT[1] + .5)
 
 def buat_bahan():
     return {k: f(malam) for k, f in (('fasad', K.mat_fasad), ('atap', K.mat_atap), ('jalan', K.mat_jalan), ('lampu', K.mat_lampu))}
 
 def build(scene):
-    T0 = time.time(); lap = lambda s: print(f'[city] {s}; {time.time() - T0:.0f} dtk', flush=True)
+    T0 = time.time(); lap = lambda s: print(f'[city] {s}; {time.time() - T0:.0f} s', flush=True)
     coll = geo.coll(NAME); rng0 = np.random.default_rng(C.SEED); rng = np.random.default_rng(SEED); terrain.grid()
     excl, abraj_rings, abraj_ids = C.exclusion_rings(); blds, _ = C.osm_buildings(excl, abraj_rings, abraj_ids); roads = C.osm_roads(excl)
-    fill = C.fill_buildings(roads, blds, excl, abraj_rings, rng0); far = C.far_fill(rng0)        # urutan rng sama dengan kotak abu-abu
+    fill = C.fill_buildings(roads, blds, excl, abraj_rings, rng0); far = C.far_fill(rng0)        # same rng order as the grey-box
     kepadatan(roads, blds, fill); siapkan_medan()
-    lap(f'tata letak: {len(blds)} OSM, {len(fill["x"])} isian, {len(far["x"])} jauh, {len(roads)} ruas jalan')
+    lap(f'layout: {len(blds)} OSM, {len(fill["x"])} infill, {len(far["x"])} far, {len(roads)} road segments')
     MB = buat_bahan(); excl_bb = [((min(p[0] for p in r), min(p[1] for p in r), max(p[0] for p in r), max(p[1] for p in r)), r) for r in excl + abraj_rings]
 
-    # --- jalan, lampu, terowongan
+    # --- roads, lamps, tunnels
     SJ = K.Soup(); kj = {}
     tj = lambda x, y: C._tkey(C.road_t(x, y), C.ROAD_TBUCKET)
     def own_j(x, y):
@@ -737,9 +737,9 @@ def build(scene):
     obs = SJ.build([f'jalan_{a}_{b}_{t:.1f}' for a, b, t in keys], [MB['jalan'], MB['atap'], MB['lampu']], coll)
     for i, ob in obs.items():
         era.span(ob, t_in=keys[i][2], mode_in='rise', dur_in=1.3, height=13.0)
-    lap(f'jalan: {len(obs)} objek, {tri_j} segitiga, {len(LM)} + {nc} lampu, {nt} mulut terowongan')
+    lap(f'roads: {len(obs)} objects, {tri_j} triangles, {len(LM)} + {nc} lamps, {nt} tunnel mouths')
 
-    # --- bangunan
+    # --- buildings
     SB = K.Soup(); kb = {}
     def own_b(x, y, t, jauh):
         T, b = (C.FAR_TILE, C.FAR_TBUCKET) if jauh else (C.TILE, C.TBUCKET)
@@ -749,24 +749,24 @@ def build(scene):
     obs = SB.build([f'kota_{"jauh" if j else "dekat"}_{a}_{b}_{t:.2f}' for j, a, b, t in keys], [MB['fasad'], MB['atap']], coll)
     for i, ob in obs.items():
         era.span(ob, t_in=keys[i][3], mode_in='grow', dur_in=C.GROW)
-    lap(f'bangunan: {len(obs)} objek, {tri_b} segitiga, tampak {int((B.ppm > 0).sum())} dari {B.N}, atap {isi}')
+    lap(f'buildings: {len(obs)} objects, {tri_b} triangles, visible {int((B.ppm > 0).sum())} of {B.N}, roofs {isi}')
 
-    # --- kendaraan
+    # --- vehicles
     bentuk = bpy.data.collections.new('city_bentuk'); scene.collection.children.link(bentuk)
     lc = scene.view_layers[0].layer_collection.children.get('city_bentuk')
     if lc: lc.exclude = True
     n, nj, mk = lalu_lintas(coll, bentuk, R, malam, rng); np_ = parkir(coll, R, mk, tj, rng)
-    lap(f'lalu lintas: {n} mobil di {nj} jalur, {np_} mobil parkir')
+    lap(f'traffic: {n} cars on {nj} lanes, {np_} parked cars')
 
 
-# ============================================================================== orbit penutup (dtk 80-85)
+# ============================================================================== closing orbit (80-85 s)
 
 def ekstra_orbit(scene):
-    """Isi kota yang baru masuk bingkai saat kamera mengorbit ke kiri (dtk 80-85, tepi kanan bergeser dari azimut 253 ke 268).
-    Dipanggil oleh source/extend_ending.py pada adegan yang sudah jadi: tata letak dihitung ulang dengan benih yang sama (jadi
-    bangunan dan jalan yang ada tidak berubah), lalu hanya yang belum pernah tampak sampai dtk 80 yang ditambahkan, dengan
-    benih sendiri: isi atap, lampu jalan, lalu lintas, mobil parkir, permukiman jauh, dan lampu cakrawala."""
-    T0 = time.time(); lap = lambda s: print(f'[city-orbit] {s}; {time.time() - T0:.0f} dtk', flush=True)
+    """City contents that only come into frame while the camera orbits to the left (80-85 s, the right edge shifts from azimuth 253 to 268).
+    Called by source/extend_ending.py on a finished scene: the layout is recomputed with the same seed (so
+    existing buildings and roads do not change), then only what was never visible up to 80 s is added, with
+    its own seed: rooftop contents, street lamps, traffic, parked cars, far settlements, and horizon lights."""
+    T0 = time.time(); lap = lambda s: print(f'[city-orbit] {s}; {time.time() - T0:.0f} s', flush=True)
     X85 = np.arange(80.25, camera.AKHIR + .01, .25); IR = (C.FAR_YAW[1], C.FAR_YAW[1] + 26.0)
     coll = bpy.data.collections.new(NAME + '_orbit'); scene.collection.children.link(coll)
     rng0 = np.random.default_rng(C.SEED); rng = np.random.default_rng(SEED); rx = np.random.default_rng(SEED + 85); terrain.grid()
@@ -775,22 +775,22 @@ def ekstra_orbit(scene):
     MB = {k: bpy.data.materials['city_' + k] for k in ('fasad', 'atap', 'lampu')}; satu = lambda *a: 0
     excl_bb = [((min(p[0] for p in r), min(p[1] for p in r), max(p[0] for p in r), max(p[1] for p in r)), r) for r in excl + abraj_rings]
     buang = K.Soup(); R, LM, G, LMx = bangun_jalan(buang, roads, excl_bb, satu, rng); lampu_cakrawala(buang, 0, rng); del buang
-    lap(f'tata letak ulang: {len(LM)} lampu lama')
+    lap(f'layout recomputed: {len(LM)} old lamps')
 
     SL = K.Soup(); pl = piksel(LMx[:, 0], LMx[:, 1], LMx[:, 2] + 8, 0, X85); LMx, pl = LMx[pl > 0], pl[pl > 0]
     if len(LMx): kepala_lampu(SL, LMx, pl, satu, rx)
     nc = lampu_cakrawala(SL, 0, rx, yaw_=IR, a0=IR[0], a1=IR[1], maks=8)
     SL.build(['jalan_orbit'], [bpy.data.materials['city_jalan'], MB['atap'], MB['lampu']], coll)
 
-    B = Bangunan(blds, fill, far, satu, rng); B.massa(rng)                # B.top = atap yang sama dengan adegan
+    B = Bangunan(blds, fill, far, satu, rng); B.massa(rng)                # B.top = same roofs as the scene
     B.bagian = []; baru = piksel(B.x, B.y, (B.z0 + B.z1) / 2, 0, X85); B.ppm = np.where(B.ppm > 0, 0.0, baru)
     SB = K.Soup(); isi = B.atap(SB, rx); B.rakit(SB, G); nb = int((B.ppm > 0).sum())
     fx = C.far_fill(rx, irisan=IR); q = piksel(fx['x'], fx['y'], (fx['z0'] + fx['z1']) / 2, 0, X85) > 0; fx = {k: v[q] for k, v in fx.items()}
     BF = Bangunan([], {k: v[:0] for k, v in fill.items()}, fx, satu, rx); BF.ppm = piksel(BF.x, BF.y, (BF.z0 + BF.z1) / 2, 0, X85)
     BF.massa(rx); BF.rakit(SB, G); BF.atap(SB, rx); BF.rakit(SB, G)
     SB.build(['kota_orbit'], [MB['fasad'], MB['atap']], coll)
-    lap(f'{len(LMx)} + {nc} lampu, isi atap {nb} bangunan {isi}, {BF.N} bangunan jauh')
+    lap(f'{len(LMx)} + {nc} lamps, rooftop contents {nb} buildings {isi}, {BF.N} far buildings')
 
     bentuk = bpy.data.collections['city_bentuk']
     n, nj, mk = lalu_lintas(coll, bentuk, R, malam, rx, orbit=X85); np_ = parkir(coll, R, mk, lambda x, y: C._tkey(C.road_t(x, y), C.ROAD_TBUCKET), rx, orbit=X85)
-    lap(f'{n} mobil di {nj} jalur, {np_} mobil parkir')
+    lap(f'{n} cars on {nj} lanes, {np_} parked cars')

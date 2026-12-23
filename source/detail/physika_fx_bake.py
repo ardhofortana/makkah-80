@@ -1,22 +1,22 @@
-"""Bake physika_fx (dijalankan di proses Blender terpisah oleh detail/physika_fx.py; jangan diimpor dari build).
+"""physika_fx bake (run in a separate Blender process by detail/physika_fx.py; do not import from the build).
 
     blender -b --python-exit-code 1 --python source/detail/physika_fx_bake.py -- DIR
 
-DIR = cache/bake/physika_fx/<hash>/ berisi input.blend (rumah, perabot, penabrak) dan params.json dari build.
-Langkah:
-  1. Rumah: semua cangkang digabung (boolean Manifold), dilubangi (rongga dalam dinding tebal, terbuka ke bawah,
-     menjauhi ceruk gateway/jendela), dipotong jadi kaki dinding (tetap) + badan atas.
-  2. Badan atas dipecah Voronoi di dalam bahan saja (titik sel di dinding/atap) dengan boolean Manifold per sel;
-     pulau yang terpisah menjadi kepingan sendiri. (v.fracture physika menolak cangkang berongga ini:
-     "disconnected cell", jadi pemotongan dilakukan di sini dengan pustaka Manifold yang sama.) Ikatan = Fixed
-     constraint yang bisa patah (gaya patah ~ luas bidang bersama, seperti physika).
-  3. Badan dunia rigid Blender: kepingan diam (Animated) sampai t_collapse, lalu dilepas; ambang patah ikatan atap
-     turun lebih dulu (atap melendut), lalu ikatan dinding dari atas ke bawah (dinding remuk). Perabot jalan ikut
-     sebagai badan kecil. Tanah dan rumah tetangga penabrak pasif.
-  4. v.smoke (debu, satu rekaman per rumah yang terlihat) lalu v.bake() physika.
-  5. Ekspor: pieces.blend (mesh kepingan dalam koordinat dunia relatif pusatnya, atribut pfx_rest/pfx_isl),
-     motion.npz (lokasi + kuaternion per frame), dust/<rekaman>/dust_NNNNNNN.vdb, meta.json, lalu berkas 'done'.
-Deterministik: semua acak dari seed di params.json.
+DIR = cache/bake/physika_fx/<hash>/ containing input.blend (houses, furnishings, colliders) and params.json from the build.
+Steps:
+  1. Houses: all shells are merged (boolean Manifold), hollowed (cavity inside the thick walls, open at the bottom,
+     keeping clear of the gateway/window recesses), and cut into wall feet (fixed) + upper body.
+  2. The upper body is Voronoi-fractured inside the material only (cell sites in walls/roof) with a boolean Manifold per cell;
+     separate islands become pieces of their own. (physika's v.fracture rejects these hollow shells:
+     "disconnected cell", so the cutting is done here with the same Manifold library.) Bonds = breakable Fixed
+     constraints (breaking force ~ shared face area, as in physika).
+  3. Blender rigid body world: pieces stay still (Animated) until t_collapse, then are released; the roof bond thresholds
+     drop first (the roof sags), then the wall bonds from top to bottom (the walls crumble). Walking furnishings join
+     as small bodies. Ground and neighbouring houses are passive colliders.
+  4. v.smoke (dust, one record per visible house) then physika v.bake().
+  5. Export: pieces.blend (piece meshes in world coordinates relative to their centre, pfx_rest/pfx_isl attributes),
+     motion.npz (location + quaternion per frame), dust/<record>/dust_NNNNNNN.vdb, meta.json, then the 'done' file.
+Deterministic: all randomness comes from the seed in params.json.
 """
 import json, math, os, shutil, sys, time, hashlib, random
 import numpy as np
@@ -31,8 +31,8 @@ T0 = time.time()
 
 
 def physika_api():
-    """Modul API physika. Roda 'physika' bisa sesaat hilang saat proses Blender lain menyinkronkan roda ekstensi,
-    jadi bila impor gagal pakai modul add-on terdaftar secara langsung (proksi roda pun hanya meneruskan ke sana)."""
+    """physika API module. The 'physika' wheel can briefly disappear while another Blender process syncs extension wheels,
+    so if the import fails use the registered add-on module directly (the wheel proxy only forwards to it anyway)."""
     for _ in range(30):
         try:
             import physika as v
@@ -44,17 +44,17 @@ def physika_api():
         if pt is not None and pt.__module__ in sys.modules:
             return sys.modules[pt.__module__]
         time.sleep(2)
-    raise RuntimeError('physika tidak dapat dimuat (ekstensi bl_ext.user_default.physika belum aktif?)')
+    raise RuntimeError('cannot load physika (is the extension bl_ext.user_default.physika not enabled yet?)')
 
 
 def log(*a):
     print('[physika_fx bake]', f'{time.time() - T0:6.1f}s', *a, flush=True)
 
 
-# ---------------------------------------------------------------------------------------------------- utilitas mesh
+# ---------------------------------------------------------------------------------------------------- mesh utilities
 
 def islands(bm):
-    """Daftar pulau muka (indeks muka) yang terhubung lewat tepi."""
+    """List of face islands (face indices) connected through edges."""
     bm.faces.ensure_lookup_table()
     seen = np.zeros(len(bm.faces), bool); out = []
     for f in bm.faces:
@@ -123,7 +123,7 @@ def simplify(H, min_len=0.3):
 
 
 def inset(H, d):
-    """Poligon cembung digeser ke dalam sejauh d: irisan setengah-bidang tepi yang digeser (None bila habis)."""
+    """Convex polygon moved inward by d: intersection of the shifted edge half-planes (None if nothing is left)."""
     H = np.asarray(H, float)
     area = 0.5 * sum(H[i][0] * H[(i + 1) % len(H)][1] - H[(i + 1) % len(H)][0] * H[i][1] for i in range(len(H)))
     if area < 0:
@@ -135,7 +135,7 @@ def inset(H, d):
         t = b - a; L = np.linalg.norm(t)
         if L < 1e-9:
             continue
-        nn = np.array([-t[1], t[0]]) / L            # normal ke dalam (CCW)
+        nn = np.array([-t[1], t[0]]) / L            # inward normal (CCW)
         c = nn.dot(a) + d
         out = []
         m = len(poly)
@@ -171,7 +171,7 @@ def prism_bm(poly, z0, z1):
 _OPS = []
 
 def boolean(base, others, op, coll):
-    """Boolean Manifold (modifier, operand koleksi), hasil diterapkan ke base; operand dihapus."""
+    """Manifold boolean (modifier, collection operand), result applied to base; operands are removed."""
     c = bpy.data.collections.new('pfx_ops'); coll.children.link(c)
     for o in others:
         for uc in list(o.users_collection):
@@ -203,14 +203,14 @@ def _fcurves(action):
 
 
 def h01(*k):
-    """Acak deterministik 0..1 dari kunci apa pun."""
+    """Deterministic random 0..1 from any key."""
     return int(hashlib.sha1(repr(k).encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
 
 
 # ---------------------------------------------------------------------------------------------------- Voronoi
 
 def clip(faces, n, d, eps=1e-7):
-    """Polihedron cembung (daftar muka, tiap muka daftar Vector CCW keluar) dipotong, sisakan n.x <= d."""
+    """Convex polyhedron (list of faces, each a list of Vectors CCW outward) clipped, keeping n.x <= d."""
     out = []; cut = []
     for f in faces:
         res = []; m = len(f)
@@ -246,7 +246,7 @@ def box_faces(lo, hi):
 
 
 def voronoi_cells(sites, lo, hi):
-    """-> daftar (muka sel, {j: (n, d)} bidang tetangga yang benar-benar membentuk muka)."""
+    """-> list of (cell faces, {j: (n, d)} neighbour planes that actually form a face)."""
     S = [Vector(s) for s in sites]; A = np.asarray(sites)
     cells = []
     for i, si in enumerate(S):
@@ -265,7 +265,7 @@ def voronoi_cells(sites, lo, hi):
             if len(faces) < 4:
                 break
             R = max((p - si).length for f in faces for p in f)
-        # hanya bidang yang masih punya muka di sel akhir
+        # only planes that still have a face in the final cell
         keep = {}
         for j, (n, d) in planes.items():
             for f in faces:
@@ -276,7 +276,7 @@ def voronoi_cells(sites, lo, hi):
 
 
 def cell_mesh(name, faces, mat):
-    """Sel Voronoi cembung -> mesh manifold (lambung cembung titik-titik sel)."""
+    """Convex Voronoi cell -> manifold mesh (convex hull of the cell points)."""
     b = bmesh.new(); seen = set()
     for f in faces:
         for p in f:
@@ -292,10 +292,10 @@ def cell_mesh(name, faces, mat):
     return me
 
 
-# ---------------------------------------------------------------------------------------------------- rumah
+# ---------------------------------------------------------------------------------------------------- house
 
 def prepare_house(h, src, coll, mats_extra, ground_z):
-    """Gabung, lubangi, pisah kaki. -> (obj badan atas, obj kaki atau None, info)."""
+    """Merge, hollow, separate the feet. -> (upper body obj, foot obj or None, info)."""
     m_cut, m_inti = mats_extra
     bm = bmesh.new(); bm.from_mesh(src.data); bm.transform(src.matrix_world)
     bm.faces.ensure_lookup_table()
@@ -312,7 +312,7 @@ def prepare_house(h, src, coll, mats_extra, ground_z):
     info = dict(union=check(U.data), parts=len(parts))
     zmin = min(v.co.z for v in bm.verts)
     zg = ground_z
-    # rongga per badan besar (cangkang > 8 m3), dari bawah ke atas
+    # cavity per large body (shell > 8 m3), from bottom to top
     bodies = [p for p, v in zip(parts, vols) if v > 8.0]
     bodies.sort(key=lambda p: min(bm.faces[i].calc_center_median().z for i in p))
     cavs = []; roofs = []
@@ -342,7 +342,7 @@ def prepare_house(h, src, coll, mats_extra, ground_z):
             continue
         cb = prism_bm(I, z_bot, zc)
         cavs.append(new_obj(f'{h["name"]}_cav{k}', mesh_from_bm('cav', cb, [m_inti]), coll)); cb.free()
-    # ceruk gelap (pintu terbuka, jendela, lubang atap) dijauhi rongga: hull pulau muka 'early_gelap' + 0,14 m
+    # the cavity keeps clear of dark recesses (open doors, windows, roof holes): hull of each 'early_gelap' [dark] face island + 0.14 m
     gel = [i for i, m in enumerate(mats) if m and m.name.startswith('early_gelap')]
     ko = []
     if cavs and gel:
@@ -370,9 +370,9 @@ def prepare_house(h, src, coll, mats_extra, ground_z):
         keep = U.data.copy()
         boolean(U, [C], 'DIFFERENCE', coll)
         r = check(U.data)
-        # beberapa komponen boleh (lantai atas terpisah dari atap bawahnya; pecahan menangani pulau terpisah)
+        # several components are allowed (an upper floor separate from the roof below; fracturing handles separate islands)
         if r['nm'] or r['vol'] <= 0.2 * info['union']['vol']:
-            log(h['name'], 'rongga gagal', r, '-> pejal')
+            log(h['name'], 'cavity failed', r, '-> solid')
             old = U.data; U.data = keep; bpy.data.meshes.remove(old); info['cavities'] = 0
         else:
             bpy.data.meshes.remove(keep)
@@ -380,7 +380,7 @@ def prepare_house(h, src, coll, mats_extra, ground_z):
         for o in ko:
             bpy.data.objects.remove(o)
     info['hollow'] = check(U.data)
-    # kaki dinding (tetap): bagian di bawah zg + ring_h
+    # wall feet (fixed): the part below zg + ring_h
     zring = zg + Q['ring_h']
     Pv = np.array([v.co for v in U.data.vertices]); lo = Pv.min(0) - 1; hi = Pv.max(0) + 1
     rect = [(lo[0], lo[1]), (hi[0], lo[1]), (hi[0], hi[1]), (lo[0], hi[1])]
@@ -414,7 +414,7 @@ def set_rest(me, rest):
 
 
 def mark_cut_islands(me, key):
-    """pfx_isl untuk muka potong/rongga: satu nilai acak per kepingan (muka asli membawa nilai cangkangnya)."""
+    """pfx_isl for cut/cavity faces: one random value per piece (original faces carry their shell's value)."""
     a = me.attributes.get('pfx_isl') or me.attributes.new('pfx_isl', 'FLOAT', 'FACE')
     if a.domain != 'FACE':
         me.attributes.remove(a); a = me.attributes.new('pfx_isl', 'FLOAT', 'FACE')
@@ -454,7 +454,7 @@ def inside_test(bvh):
 
 
 def sample_sites(U, size, rng):
-    """Titik sel tersebar rata di DALAM bahan (grid ter-jitter, ditolak bila di luar)."""
+    """Cell sites spread evenly INSIDE the material (jittered grid, rejected if outside)."""
     me = U.data
     bvh = BVHTree.FromPolygons([v.co[:] for v in me.vertices], [p.vertices[:] for p in me.polygons])
     inside = inside_test(bvh)
@@ -464,7 +464,7 @@ def sample_sites(U, size, rng):
     for i in range(n[0]):
         for j in range(n[1]):
             for k in range(n[2]):
-                for _ in range(2):           # dua kali coba per sel grid
+                for _ in range(2):           # two tries per grid cell
                     p = lo + (np.array([i, j, k]) + np.array([rng.random(), rng.random(), rng.random()])) * (hi - lo) / n
                     if inside(Vector(p)):
                         pts.append(p); break
@@ -472,7 +472,7 @@ def sample_sites(U, size, rng):
 
 
 def fracture_house(h, U, coll, m_cut, size, rng):
-    """Voronoi di dalam bahan + boolean Manifold per sel. -> (kepingan [(obj, info)], ikatan [(a, b, luas)])."""
+    """Voronoi inside the material + boolean Manifold per cell. -> (pieces [(obj, info)], bonds [(a, b, area)])."""
     sites, lo, hi = sample_sites(U, size, rng)
     if len(sites) < 2:
         return [], []
@@ -499,7 +499,7 @@ def fracture_house(h, U, coll, m_cut, size, rng):
             bpy.data.meshes.remove(me); continue
         cv = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', cv); cv = cv.reshape(-1, 3)
         if (cv.min(0) < ulo - 1e-3).any() or (cv.max(0) > uhi + 1e-3).any():
-            log(h['name'], f'sel {i} gagal dipotong -> dibuang'); n_bad += 1
+            log(h['name'], f'sel {i} failed to cut -> discarded'); n_bad += 1
             bpy.data.meshes.remove(me); continue
         b = bmesh.new(); b.from_mesh(me)
         mats = list(me.materials)
@@ -508,7 +508,7 @@ def fracture_house(h, U, coll, m_cut, size, rng):
             vol = abs(bi.calc_volume(signed=True))
             pieces.append(dict(bm=bi, cell=i, vol=vol, mats=mats))
         b.free(); bpy.data.meshes.remove(me)
-    # pulau kecil digabung ke kepingan terdekat (hanya untuk render)
+    # small islands are merged into the nearest piece (render only)
     vmin = Q['min_piece_vol']
     big = [p for p in pieces if p['vol'] >= vmin]
     small = [p for p in pieces if p['vol'] < vmin]
@@ -520,7 +520,7 @@ def fracture_house(h, U, coll, m_cut, size, rng):
         c = sum((v.co for v in p['bm'].verts), Vector()) / len(p['bm'].verts)
         tgt = min(big, key=lambda q: (q['c'] - c).length_squared + (0 if q['cell'] == p['cell'] else 0.25))
         tmpme = bpy.data.meshes.new('t'); p['bm'].to_mesh(tmpme)
-        # samakan slot bahan
+        # match the material slots
         remap = []
         for m in p['mats']:
             if m not in tgt['mats']: tgt['mats'].append(m)
@@ -528,7 +528,7 @@ def fracture_house(h, U, coll, m_cut, size, rng):
         for poly in tmpme.polygons:
             poly.material_index = remap[poly.material_index] if poly.material_index < len(remap) else 0
         tgt['bm'].from_mesh(tmpme); bpy.data.meshes.remove(tmpme); p['bm'].free()
-    # ikatan: muka potong di bidang bisektor (i, j)
+    # bonds: cut faces on the bisector plane (i, j)
     m_cut_name = m_cut.name
     for p in big:
         b = p['bm']; ci = p['cell']; planes = cells[ci][1]; acc = {}
@@ -563,7 +563,7 @@ def fracture_house(h, U, coll, m_cut, size, rng):
     return big, bonds
 
 
-# ---------------------------------------------------------------------------------------------------- utama
+# ---------------------------------------------------------------------------------------------------- main
 
 def main():
     nthreads = int(P.get('threads', 0))
@@ -572,7 +572,7 @@ def main():
         if nthreads < len(cpus):
             off = int(P.get('cpu_offset', 0)) % len(cpus)
             os.sched_setaffinity(0, set((cpus * 2)[off:off + nthreads]))
-    log('mulai', P['quality']['name'], 'rumah', len(P['houses']), 'cpu', sorted(os.sched_getaffinity(0)),
+    log('start', P['quality']['name'], 'houses', len(P['houses']), 'cpu', sorted(os.sched_getaffinity(0)),
         'physika', getattr(physika_api(), '__name__', '?'))
     bpy.ops.wm.read_homefile(use_empty=True)
     sc = bpy.context.scene
@@ -590,13 +590,13 @@ def main():
     bpy.context.view_layer.update()
     work = bpy.data.collections.new('pfx_work'); sc.collection.children.link(work)
     m_cut = bpy.data.materials.new('pfx_cut'); m_inti = bpy.data.materials.new('pfx_inti')
-    # koleksi badan dibiarkan tak tertaut ke adegan selama ribuan objek dibuat (tiap tautan ke koleksi adegan
-    # menyinkronkan ulang view layer -> kuadratik), ditautkan sekali sesudahnya
+    # the body collection stays unlinked from the scene while thousands of objects are created (each link to a scene collection
+    # resyncs the view layer -> quadratic), and is linked once afterwards
     sim = bpy.data.collections.new('pfx_sim')
 
-    # ---- tahap 1: siapkan dan pecah semua rumah TANPA objek badan rigid di adegan (evaluasi depsgraph untuk
-    # boolean tetap murah; dengan ribuan badan rigid di adegan setiap evaluasi menjadi lambat)
-    visual = {}              # nama kepingan -> mesh tampilan (ukuran penuh)
+    # ---- stage 1: prepare and fracture all houses WITHOUT rigid body objects in the scene (depsgraph evaluation for the
+    # booleans stays cheap; with thousands of rigid bodies in the scene every evaluation gets slow)
+    visual = {}              # piece name -> display mesh (full size)
     out_pieces = []
     smoke_groups = {}
     bond_objs = []
@@ -636,13 +636,13 @@ def main():
                     roof = (np.linalg.norm(np.array(c[:2]) - Hc) / max(Rr, 1.0)); break
             vel = Vector((0, 0, 0)); ang = Vector((0, 0, 0)); sink = False
             if roof is not None:
-                # atap: tengah lebih dulu (melendut), tepi tetap menggantung di dinding
+                # roof: centre first (sags), the edges stay hanging on the walls
                 f_p = f_r + Q['roof_delay'] + roof * Q['roof_spread'] + jit * 3
                 vel = Vector((0, 0, -0.25 * (1 - roof)))
             else:
-                # Dinding bata lumpur tebal tidak terguling sendiri. Kakinya 'remuk' (kepingan pita bawah tetap
-                # kinematik dan amblas ke tanah, sedikit condong), bagian atas kehilangan tumpuan, melorot dan
-                # tumpah keluar/ke dalam menjadi gundukan rendah. Tiap sisi rumah mulai pada saat berbeda.
+                # Thick mudbrick walls do not topple by themselves. Their feet 'crumble' (the pieces of the bottom band stay
+                # kinematic and sink into the ground, tilting slightly), the upper part loses support, slumps and
+                # spills outward/inward into a low mound. Each side of a house starts at a different time.
                 e, n_out = 0, np.array([1.0, 0.0])
                 if foot is not None:
                     best = None
@@ -660,7 +660,7 @@ def main():
                 if c.z - h['zg'] < Q['base_band'] * h['house_h']:
                     sink = True
                     f_p = f_r + Q['wall_delay'] + side_d + jit * Q['wall_jit']
-                    vel = Vector((n_out[0], n_out[1], 0)) * sgn * 0.25            # condong kecil saat amblas
+                    vel = Vector((n_out[0], n_out[1], 0)) * sgn * 0.25            # slight tilt while sinking
                     ang = tang * sgn * 0.12
                 else:
                     zu = (c.z - h['zg'] - Q['base_band'] * h['house_h']) / max(h['house_h'] * (1 - Q['base_band']), 0.5)
@@ -677,9 +677,9 @@ def main():
             bmesh.ops.translate(b, verts=b.verts, vec=-c)
             me = mesh_from_bm(f'pfx_{h["name"]}_{k:04d}', b, p['mats']); b.free()
             set_rest(me, rest); mark_cut_islands(me, me.name)
-            # simulasi memakai lambung cembung yang dibersihkan dan sedikit diperkecil (celah antarkepingan):
-            # potongan Voronoi miring saling mengunci seperti batu kunci bila bersentuhan rapat, dan pembangun lambung
-            # Jolt stabil. Mesh tampilan ukuran penuh yang diekspor.
+            # the simulation uses a cleaned, slightly shrunk convex hull (gap between pieces):
+            # slanted Voronoi pieces lock each other like keystones when in tight contact, and the Jolt hull builder
+            # is stable. The full-size display mesh is what gets exported.
             ms = sim_hull(me, me.name + '_sim')
             drop = 0.0
             if sink:
@@ -687,7 +687,7 @@ def main():
                 drop = (c.z - h['zg']) + float(bz.max()) + 0.25
             plan['pieces'].append((me.name, me, ms, c.copy(), max(f_p, f_r), vel, ang, sink, drop,
                                    max(p['vol'], 1e-4) * Q['density']))
-        # ikatan: kuat selama kedua kepingan diam; melemah sejak salah satu dilepas
+        # bonds: strong while both pieces are still; weaken once either is released
         n_roof = 0
         off = np.array([h01(h['name'], 'cx'), h01(h['name'], 'cy'), h01(h['name'], 'cz')]) * Q['chunk']
 
@@ -698,9 +698,9 @@ def main():
         for a, bb, area, pos in bonds:
             fa, fb = sched[a][0], sched[bb][0]
             jit = h01(h['name'], a, bb)
-            # Badan yang tertahan ikatan lalu diam akan tidur di Jolt dan tidak terbangun saat ikatan putus, jadi
-            # gerak digerakkan oleh saat lepas: ikatan ke kepingan yang dilepas belakangan sudah putus saat lepas;
-            # kepingan yang dilepas bersamaan tetap berpadu sebentar (bongkahan) lalu remuk.
+            # A body held by bonds and then at rest goes to sleep in Jolt and does not wake when the bond breaks, so
+            # motion is driven by release time: bonds to pieces released later are already broken at release;
+            # pieces released together still hold briefly (chunks) and then crumble.
             n_roof += sched[a][3] and sched[bb][3]
             lo_, hi_ = min(fa, fb), max(fa, fb)
             same = chunk_of(sched[a]) == chunk_of(sched[bb])
@@ -710,10 +710,10 @@ def main():
                 hold = Q['roof_hold'] if (sched[a][3] and sched[bb][3]) else Q['wall_hold']
                 fade = Q['roof_fade'] if (sched[a][3] and sched[bb][3]) else Q['wall_fade']
                 t_a = hi_ + 2 + jit * hold; t_b = t_a + fade
-            ab = int(round(math.log(max(area, 1e-3)) / math.log(1.4)))          # kelas luas (+-18%)
+            ab = int(round(math.log(max(area, 1e-3)) / math.log(1.4)))          # area class (+-18%)
             ta, tb_ = max(F0 + 1, int(round(t_a))), int(round(t_b)) + 1
             plan['bonds'].append((a, bb, ab, ta, tb_, pos.copy()))
-        # bagian di bawah tanah: diam selamanya (penabrak pasif)
+        # the part below ground: still forever (passive collider)
         if R is not None:
             c = sum((v.co for v in R.data.vertices), Vector()) / max(len(R.data.vertices), 1)
             set_rest(R.data, [tuple(Minv @ v.co) for v in R.data.vertices]); mark_cut_islands(R.data, R.name)
@@ -728,11 +728,11 @@ def main():
         plans.append(plan)
         stats[h['name']] = dict(info=info, pieces=len(pieces), bonds=len(bonds), roof_bonds=n_roof,
                                 sec=round(time.time() - t1, 1))
-        log(f'{h["name"]}: {len(pieces)} kepingan, {len(bonds)} ikatan ({n_roof} atap), {info.get("roof_pieces")} keping atap, rongga {info["cavities"]}, '
-            f'{time.time() - t1:.1f} dtk')
+        log(f'{h["name"]}: {len(pieces)} pieces, {len(bonds)} bonds ({n_roof} roof), {info.get("roof_pieces")} roof pieces, cavities {info["cavities"]}, '
+            f'{time.time() - t1:.1f} s')
 
 
-    # ---- tahap 2: dunia rigid, penabrak, kepingan, ikatan
+    # ---- stage 2: rigid world, colliders, pieces, bonds
     sc.frame_set(F0)
     bpy.ops.rigidbody.world_add()
     w = sc.rigidbody_world
@@ -742,10 +742,10 @@ def main():
     sc.gravity = (0, 0, -9.81)
 
     def add_rb(o, typ='ACTIVE', shape='CONVEX_HULL'):
-        """Badan rigid lewat operator (hanya untuk templat dan penabrak)."""
+        """Rigid body via the operator (only for templates and colliders)."""
         if not o.rigid_body:
             tmp = o.name not in work.objects
-            if tmp: work.objects.link(o)           # operator butuh objek di view layer
+            if tmp: work.objects.link(o)           # the operator needs the object in the view layer
             with bpy.context.temp_override(object=o, active_object=o, selected_objects=[o]):
                 bpy.ops.rigidbody.object_add(type=typ)
             if tmp: work.objects.unlink(o)
@@ -760,12 +760,12 @@ def main():
                 for kp in fc.keyframe_points:
                     kp.interpolation = 'CONSTANT' if fc.data_path.endswith('kinematic') else 'LINEAR'
 
-    piece_tpl = []           # satu templat badan rigid (pengaturan); tiap kepingan punya aksi sendiri
-    dt_frame = Q['time_scale'] / 24.0               # detik fisika per frame film
+    piece_tpl = []           # one rigid body template (settings); each piece has its own action
+    dt_frame = Q['time_scale'] / 24.0               # physics seconds per film frame
 
     def piece_obj(name, me, coll, loc, f_p, vel=(0, 0, 0), ang=(0, 0, 0)):
-        """Kepingan kinematik (diam) sampai frame f_p, dilepas di f_p+1 dengan kecepatan vel (m/s) dan ang (rad/s):
-        gerak kinematik f_p-1 -> f_p menjadi kecepatan lepas (physika/Jolt mempertahankannya)."""
+        """Kinematic (still) piece until frame f_p, released at f_p+1 with velocity vel (m/s) and ang (rad/s):
+        the kinematic motion f_p-1 -> f_p becomes the release velocity (physika/Jolt keeps it)."""
         if not piece_tpl:
             o = new_obj(name, me, coll)
             rb = add_rb(o)
@@ -793,7 +793,7 @@ def main():
         return o
 
     def sink_obj(name, me, coll, loc, f_p, vel, ang, drop):
-        """Kepingan kaki dinding: tetap kinematik, amblas ke bawah tanah dari f_p (makin cepat), sedikit condong."""
+        """Wall foot piece: stays kinematic, sinks below ground from f_p (accelerating), tilting slightly."""
         o = piece_obj(name, me, coll, loc, f_p)
         o.animation_data_clear()
         o.rigid_body.kinematic = True
@@ -811,8 +811,8 @@ def main():
         o['pfx_sink'] = int(f_p + n)
         return o
 
-    bond_tpl = {}            # (rumah, kelas luas, kelas jadwal) -> templat empty berikatan
-    bond_base = []           # satu empty berkonstrain dari operator; templat lain disalin darinya (operator mahal)
+    bond_tpl = {}            # (house, area class, schedule class) -> bonded empty template
+    bond_base = []           # one constrained empty from the operator; other templates are copied from it (operators are expensive)
 
     def bond_obj(key, T, t_a, t_b, coll):
         tpl = bond_tpl.get(key)
@@ -824,7 +824,7 @@ def main():
                 j = e.rigid_body_constraint
                 j.type = 'FIXED'; j.disable_collisions = True; j.use_breaking = True
                 bond_base.append(e)
-                e.rigid_body_constraint.enabled = False      # dasar sendiri tidak dipakai
+                e.rigid_body_constraint.enabled = False      # the base itself is not used
             e = bond_base[0].copy(); coll.objects.link(e)
             e.rigid_body_constraint.enabled = True
             e.rigid_body_constraint.breaking_threshold = T * Q['hold']
@@ -842,7 +842,7 @@ def main():
         e = tpl.copy(); coll.objects.link(e)
         return e
 
-    # ---- penabrak pasif: tanah + tetangga
+    # ---- passive colliders: ground + neighbours
     for name in P['colliders']:
         o = objs[name]
         for uc in list(o.users_collection): uc.objects.unlink(o)
@@ -878,9 +878,9 @@ def main():
             smoke_groups[h['name']] = ([house_pieces[i] for i in plan['smoke']], h)
     sc.collection.children.link(sim); sc.collection.children.link(bonds_c)
     bpy.context.view_layer.update()
-    log('badan rigid siap', len(out_pieces), 'badan', len(bond_objs), 'ikatan')
+    log('rigid bodies ready', len(out_pieces), 'bodies', len(bond_objs), 'bonds')
 
-    # ---- perabot
+    # ---- furnishings
     for it in P['items']:
         o = objs[it.get('src', it['name'])]
         for uc in list(o.users_collection): uc.objects.unlink(o)
@@ -894,7 +894,7 @@ def main():
         if o is not None and o.users_collection and o.users_collection[0] == coll_in:
             bpy.data.objects.remove(o)
 
-    # ---- debu
+    # ---- dust
     v = physika_api()
     for name, (pcs, h) in smoke_groups.items():
         if pcs:
@@ -904,14 +904,14 @@ def main():
     bake_blend = os.path.join(DIR, 'bake.blend')
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=bake_blend)
-    log('mulai bake physika', len(out_pieces), 'badan', len(bond_objs), 'ikatan', len(smoke_groups), 'rekaman debu')
+    log('start physika bake', len(out_pieces), 'bodies', len(bond_objs), 'bonds', len(smoke_groups), 'dust records')
     tb = time.time()
     report = v.bake()
     t_bake = time.time() - tb
-    log('bake selesai', f'{t_bake:.1f} dtk', 'patah', report.get('breaks'), 'timings', report.get('timings'))
+    log('bake done', f'{t_bake:.1f} s', 'breaks', report.get('breaks'), 'timings', report.get('timings'))
     bpy.ops.wm.save_as_mainfile(filepath=bake_blend)
-    # objek volume debu dicatat lalu dilepas dari adegan sebelum sampling gerak: tiap frame_set memuat grid VDB
-    # 23 rekaman (memori proses melonjak beberapa GB) padahal yang dibutuhkan hanya berkasnya
+    # dust volume objects are recorded then removed from the scene before motion sampling: every frame_set loads the VDB grids
+    # of 23 records (process memory jumps by several GB) although only their files are needed
     vols = []
     for o in list(sc.objects):
         if o.type == 'VOLUME' and o.get('physika_dust_cache'):
@@ -923,7 +923,7 @@ def main():
             if vd is not None and not vd.users:
                 bpy.data.volumes.remove(vd)
 
-    # ---- ekspor gerak
+    # ---- export motion
     frames = list(range(F0, F1 + 1))
     n = len(out_pieces)
     loc = np.zeros((n, len(frames), 3), np.float32); rot = np.zeros((n, len(frames), 4), np.float32)
@@ -933,14 +933,14 @@ def main():
             mw = o.matrix_world
             loc[k, fi] = mw.translation; q = mw.to_quaternion()
             rot[k, fi] = (q.w, q.x, q.y, q.z)
-    for k in range(n):                       # tanda kuaternion kontinu
+    for k in range(n):                       # continuous quaternion sign
         for fi in range(1, len(frames)):
             if np.dot(rot[k, fi], rot[k, fi - 1]) < 0:
                 rot[k, fi] *= -1
     names = [o.name for o in out_pieces]
     np.savez_compressed(os.path.join(DIR, 'motion.npz'), loc=loc, rot=rot, frames=np.array(frames),
                         names=np.array(names))
-    # ---- mesh kepingan (tanpa rigid body / bahan; nama bahan disimpan)
+    # ---- piece meshes (without rigid body / material; material names are stored)
     sc.frame_set(F0)
     keep = set()
     for o in out_pieces:
@@ -949,14 +949,14 @@ def main():
         me = o.data
         me.name = o.name
         me['pfx_mats'] = [m.name if m else '' for m in me.materials]
-        # indeks bahan per muka disalin ke atribut: materials.clear() menjepit material_index ke 0
+        # per-face material index copied to an attribute: materials.clear() clamps material_index to 0
         mi = np.zeros(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', mi)
         a = me.attributes.get('pfx_mi') or me.attributes.new('pfx_mi', 'INT', 'FACE')
         a.data.foreach_set('value', mi)
         me.materials.clear()
         keep.add(me)
     bpy.data.libraries.write(os.path.join(DIR, 'pieces.blend'), keep, compress=True)
-    # ---- debu: salin urutan VDB
+    # ---- dust: copy the VDB sequences
     dust = {}
     for vo in vols:
         if True:
@@ -968,7 +968,7 @@ def main():
             shutil.move(srcdir, dstdir)
             files = sorted(f for f in os.listdir(dstdir) if f.endswith('.vdb'))
             size = sum(os.path.getsize(os.path.join(dstdir, f)) for f in files)
-            # batas debu (dunia) tiap 4 frame dan kepadatan maks, untuk pemeriksaan jarak ke Ka'bah/Hijr/Maqam
+            # dust bounds (world) every 4 frames and max density, for the distance check to Ka'bah/Hijr/Maqam
             boxes = []; peak = 0
             try:
                 import openvdb as vdb
@@ -981,7 +981,7 @@ def main():
                     boxes.append([vo['frame_start'] + i, [c * vs for c in lo], [(c + 1) * vs for c in hi]])
                     peak = max(peak, g.activeVoxelCount())
             except Exception as ex:
-                log('batas debu tidak terbaca:', ex)
+                log('could not read dust bounds:', ex)
             dust[rec] = dict(dir=os.path.relpath(dstdir, DIR), first=files[0] if files else None, count=len(files),
                              frame_start=vo['frame_start'], frame_duration=vo['frame_duration'],
                              bytes=size, matrix=vo['matrix'], boxes=boxes, peak_voxels=peak)
@@ -1000,7 +1000,7 @@ def main():
             if f.startswith(('bake.blend', 'blendcache_', 'physika-')) :
                 shutil.rmtree(pth) if os.path.isdir(pth) else os.remove(pth)
     open(os.path.join(DIR, 'done'), 'w').write(json.dumps(dict(t=time.time())))
-    log('selesai', f'{time.time() - T0:.0f} dtk total')
+    log('done', f'{time.time() - T0:.0f} s total')
 
 
 if __name__ == '__main__':

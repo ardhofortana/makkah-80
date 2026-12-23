@@ -1,8 +1,8 @@
 # C — Terrain, city fabric per era, materials/colours, modern lighting (Makkah, 630 CE → today)
 
-Research agent C. Compiled 2026-12-20.
+Research notes. Compiled 2026-12-20.
 
-**How this was researched (read first).** In this session WebFetch could not reach saudipedia.com or en.wikipedia.org (both hosts were blocked by the sandbox network), so I stopped trying other hosts. Everything below comes from **web-search result excerpts**, not from reading the full pages. Partway through, the shared web-search budget ran out. Because of that, **item 7 (haze/air quality) and parts of items 4–6 were not researched**. Where a fact rests only on a search excerpt, the grade allows for that. Before modellers rely on any number, check it against the page at the URL given.
+**How this was researched (read first).** saudipedia.com and en.wikipedia.org could not be reached during this research, and other sites were not tried. Everything below comes from **web-search result excerpts**, not from reading the full pages. Partway through, the web search quota ran out. Because of that, **item 7 (haze/air quality) and parts of items 4–6 were not researched**. Where a fact rests only on a search excerpt, the grade allows for that. Before modellers rely on any number, check it against the page at the URL given.
 
 Grades: **A** = official, measured or consistent across sources · **B** = documented but approximate or conflicting · **C** = reasoned estimate (the reasoning is given).
 
@@ -82,7 +82,7 @@ Saudipedia also names Jabal Abi Hadida (west) and Jabal Kada/Kuday (south) in th
 - The Makkah area lies on the **Precambrian Arabian Shield**. Plutonic rocks of the Makkah batholith range from **granodiorite–tonalite, quartz diorite and diorite to gabbro**. Makkah quartz diorite is described as "medium-grained and greenish grey". The rocks are **highly fractured** (shears, faults, joints). The city itself stands on **Quaternary alluvium of Wadi Ibrahim**. **A** for rock type. https://jksus.org/geotechnical-assessment-for-the-ground-conditions-in-makah-al-mukarramah-city-saudi-arabia/ · https://media.geolsoc.org.uk/iaeg2006/PAPERS/IAEG_552.PDF
 - In the central area the ground profile is fill, then sand with gravel, then a **weathered rock** layer only 1–2 m thick, then fractured rock. Hillslopes carry regolith and have high surface roughness. Modern cut slopes are covered with rock netting, nailing and **shotcrete**. This matters for the look of the 2000s–2020s: grey shotcrete patches and mesh on the cuts. **B.** Same JKSUS paper · https://www.researchgate.net/publication/267368926_Assessment_of_Landslides_of_the_Hillslopes_in_Makkah_Using_Remote_Sensing_and_GIS_Techniques
 - **Colour (C):** fresh rock is greenish-grey to dark grey (from the petrography above). Burckhardt called the local building stone "dark grey" (§3). Weathered surfaces are typically darker brown-grey with a desert-varnish tint; this part is my inference and not sourced.
-- **Vegetation:** no source quantifying it was found. **C:** essentially bare rock, with at most scattered acacia shrubs in the wadi beds; arid climate. Not verified this session.
+- **Vegetation:** no source quantifying it was found. **C:** essentially bare rock, with at most scattered acacia shrubs in the wadi beds; arid climate. Not verified.
 
 ---
 
@@ -159,7 +159,7 @@ Saudipedia also names Jabal Abi Hadida (west) and Jabal Kada/Kuday (south) in th
 - **Abraj Al Bait:** Makkah Royal Clock Tower **601 m, 120 floors**; highest occupied floor **494.4 m**. The other towers (Maqam, Qibla, Marwah, Safa) are about **232 m**. **A.** https://www.skyscrapercenter.com/building/makkah-royal-clock-tower/84 · https://www.skyscrapercenter.com/building/makkah-royal-clock-tower-hotel/84 · https://skyscrapercenter.com/complex/169
 - **Jabal Omar towers, Hilton, Swissôtel/Raffles: heights not retrieved** (the search budget ran out). Look them up at https://www.skyscrapercenter.com/city/mecca/buildings and https://awards-api.skyscrapercenter.com/complex/3270 (Jumeirah Jabal Omar).
 - **Façade colours:** not researched. **C** (no source): the central-area hotels are mostly beige/cream stone-clad or precast, with grey glazing and green/white Hijazi-style rawashin motifs. Arab News reports that "rawasheen and Hijazi doors are still present on the façades of hotels overlooking the Grand Mosque". https://www.arabnews.com/node/1847861/saudi-arabia
-- For the clock-tower district, defer to the agent that covers the mosque and Abraj.
+- For the clock-tower district, see [B_mosque.md](B_mosque.md).
 
 ---
 
@@ -195,7 +195,7 @@ Saudipedia also names Jabal Abi Hadida (west) and Jabal Kada/Kuday (south) in th
   - Current version v4.x. Free, including commercial use; registration required.
   - **B.** https://www.eorc.jaxa.jp/ALOS/en/dataset/aw3d30/aw3d30_e.htm · https://developers.google.com/earth-engine/datasets/catalog/JAXA_ALOS_AW3D30_V4_1
 - **OpenStreetMap:**
-  - **Coverage of central Makkah could not be checked:** openstreetmap.org was not reachable from this session.
+  - **Coverage of central Makkah could not be checked:** openstreetmap.org was not reachable during this research. (Checked later: ±2,600 buildings within 3 km, ±900 with a height; see [BRIEF.md, section 15](../BRIEF.md#15-data).)
   - Relevant keys: `height` (`building:height` is deprecated) and `building:levels` (above-ground levels only). **A.** https://wiki.openstreetmap.org/wiki/Key:building:height · https://wiki.openstreetmap.org/wiki/Key:building:levels
   - Overpass query to run yourself: `[out:json];way["building"](21.410,39.815,21.435,39.840);out tags center;` then count the ways that have `height` or `building:levels`.
   - Licence **ODbL** (attribution "© OpenStreetMap contributors", share-alike for derived databases).
@@ -222,4 +222,4 @@ Saudipedia also names Jabal Abi Hadida (west) and Jabal Kada/Kuday (south) in th
 5. OSM coverage check.
 6. Haze/visibility data.
 7. Colour temperature of Makkah's street LEDs.
-8. Verbatim checks of the Burckhardt and Saudipedia quotes (saudipedia.com and wikipedia.org have to be allowed in the session's network settings for WebFetch).
+8. Verbatim checks of the Burckhardt and Saudipedia quotes.

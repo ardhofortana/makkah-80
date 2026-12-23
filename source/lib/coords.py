@@ -1,11 +1,11 @@
-"""Koordinat adegan. Titik nol = titik tengah denah Ka'bah (OSM way 103914569), di lantai mataf.
-+X timur, +Y utara, +Z atas, meter. Proyeksi lokal ekuirektangular (galat < 0,1% dalam 10 km)."""
+"""Scene coordinates. Origin = centre of the Ka'bah plan (OSM way 103914569), on the mataf floor.
++X east, +Y north, +Z up, metres. Local equirectangular projection (error < 0.1% within 10 km)."""
 import math
 
-LAT0, LON0 = 21.4225170, 39.8261822          # titik tengah denah Ka'bah dari OSM, dicek 20 Des 2026
-KX = 111320.0 * math.cos(math.radians(LAT0))  # meter per derajat bujur
-KY = 110574.0                                 # meter per derajat lintang
-MATAF_Z = 277.0                               # m dpl; diganti angka DEM di lib/terrain bila tersedia
+LAT0, LON0 = 21.4225170, 39.8261822          # centre of the Ka'bah plan from OSM, checked 20 Dec 2026
+KX = 111320.0 * math.cos(math.radians(LAT0))  # metres per degree of longitude
+KY = 110574.0                                 # metres per degree of latitude
+MATAF_Z = 277.0                               # m above sea level; replaced by the DEM figure in lib/terrain when available
 CUBIT = 0.485
 
 def to_scene(lat, lon):
@@ -15,16 +15,16 @@ def to_latlon(x, y):
     return (LAT0 + y / KY, LON0 + x / KX)
 
 def bearing_xy(deg, dist):
-    """Titik pada jarak dist (m) ke arah bearing deg (0 = utara, 90 = timur)."""
+    """Point at distance dist (m) along bearing deg (0 = north, 90 = east)."""
     r = math.radians(deg)
     return (dist * math.sin(r), dist * math.cos(r))
 
-# Ka'bah kini dari OSM (sudut dinding badan, koordinat adegan, meter). Ring searah jarum jam.
+# Present-day Ka'bah from OSM (corners of the body walls, scene coordinates, metres). Ring is clockwise.
 KAABA_CORNERS = {
     'shami':  (-7.54,  2.22),
     'iraqi':  ( 1.03,  7.64),
     'aswad':  ( 7.50, -2.05),
     'yamani': (-0.91, -7.76),
 }
-KAABA_DOOR = (6.10, 0.03)       # titik tengah pintu di dinding NE, ambang 2,22 m, lebar 1,9 m
-DOOR_WALL_NORMAL = 56.3         # derajat, arah hadap dinding pintu
+KAABA_DOOR = (6.10, 0.03)       # middle of the door in the NE wall, threshold 2.22 m, width 1.9 m
+DOOR_WALL_NORMAL = 56.3         # degrees, facing direction of the door wall

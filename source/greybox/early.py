@@ -1,24 +1,24 @@
-"""Permukiman dan pagar awal (dtk 0-27): rumah abad ke-7 di sekeliling pelataran terbuka, gelombang pembongkaran
-Umar -> Utsman -> Ibnu Zubair -> al-Walid -> Abbasiyah, dinding rendah Umar dengan lampu, serambi kayu Utsman dan
-Ibnu Zubair, tiang marmer al-Walid (BRIEF bagian 2, 4, 5, 6).
+"""Early settlement and enclosures (0-27 s): 7th-century houses around an open forecourt, the demolition waves
+Umar -> Uthman -> Ibn al-Zubayr -> al-Walid -> Abbasid, Umar's low wall with lamps, the wooden porticoes of Uthman and
+Ibn al-Zubayr, al-Walid's marble columns (BRIEF sections 2, 4, 5, 6).
 
-Denah dari lib/plan.py: pelataran COURT_630 (lingkar berlekuk, tanpa dinding), elips UMAR/UTSMAN/ZUBAIR/WALID
-(dinding sedikit tidak rata), tapak Abbasiyah-Utsmani OUTER (revisi 20 Des 2026, memanjang timur-barat) dan dua
-halaman tambahan. Rumah mengisi cincin dari tepi pelataran sampai r = 110 m (tidak pernah di jalan Mas'a); di luar
-itu milik modul hijaz. Rumah yang hilang pada saat yang sama digabung menjadi satu objek. Setelah dtk 26,5 koleksi
-ini tanpa rumah (modul arcades membangun masjid Abbasiyah, hijaz mengambil alih kota dtk 26-27).
+Plan from lib/plan.py: forecourt COURT_630 (a wavy circle, no wall), the UMAR/UTSMAN/ZUBAIR/WALID ellipses
+(slightly uneven walls), the Abbasid-Ottoman footprint OUTER (revision of 20 Dec 2026, elongated east-west) and two
+added courtyards. Houses fill the ring from the forecourt edge out to r = 110 m (never on the Mas'a street); beyond
+that belongs to the hijaz module. Houses that disappear at the same moment are merged into one object. After 26.5 s this
+collection has no houses (the arcades module builds the Abbasid mosque, hijaz takes over the town at 26-27 s).
 
-Pembongkaran untuk masjid Abbasiyah (geometri tepi masjid dari greybox.hijaz: mosque_rects, gate_alleys,
-minaret_rects): rumah yang memotong tapak al-Mansur (barat ATAU utara Ka'bah) atau lorong gateway/tapak menara di
-bagian itu habis tepat pada plan.ABBASID['t_mansur'] (mulai tenggelam 20,8-21,4, dari dalam ke luar); bagian
-al-Mahdi (tenggara) habis pada t_mahdi; Ziyadah pada t-nya (25,4-26,0), Bab Ibrahim 25,9-26,5. Rumah lain tetap
-sampai 25,9-26,5, saat hijaz menumbuhkan rumah di dalam 110 m.
+Demolition for the Abbasid mosque (mosque-edge geometry from greybox.hijaz: mosque_rects, gate_alleys,
+minaret_rects): houses that cut into the al-Mansur footprint (west OR north of the Ka'bah) or a gateway lane/minaret footprint in
+that part are gone exactly at plan.ABBASID['t_mansur'] (start sinking at 20.8-21.4, from the inside out); the
+al-Mahdi part (southeast) is gone at t_mahdi; Ziyadah at its t (25.4-26.0), Bab Ibrahim at 25.9-26.5. Other houses stay
+until 25.9-26.5, when hijaz grows houses within 110 m.
 
-Angka bertanda C (perkiraan beralasan, BRIEF 5-6): rumah 4,5-17 m (trapesium mengikuti arah radial), tinggi lantai
-3-3,9 m, lorong 2-3,4 m (lorong kamera 4,6 m), serambi dalam 3,5-3,6 m dan tinggi bersih 3,4-3,9 m, dinding Umar
-1,65 +- 0,12 m (B/C), dinding Utsman dan sesudahnya setinggi atap serambi (+-4,3 m, C), 6 gerbang di lorong utama (C).
-Jalur kamera (lib/camera) dibaca: lorong kamera dtk 1,4-6 dan rumah di bawah jalur kamera diturunkan/dibuang.
-Rumah tepi yang hilang di gelombang Umar diberi properti physika='runtuh_debu' untuk modul physika_fx.
+Figures marked C (reasoned estimate, BRIEF 5-6): houses 4.5-17 m (trapezoids following the radial direction), storey height
+3-3.9 m, lanes 2-3.4 m (camera lane 4.6 m), portico depth 3.5-3.6 m and clear height 3.4-3.9 m, Umar's wall
+1.65 +- 0.12 m (B/C), Uthman's and later walls as high as the portico roof (±4.3 m, C), 6 gates on the main lanes (C).
+The camera path (lib/camera) is read: the camera lane at 1.4-6 s, and houses under the camera path are lowered/removed.
+Edge houses that vanish in Umar's wave get the property physika='runtuh_debu' (collapse with dust) for the physika_fx module.
 """
 import math, random
 import numpy as np
@@ -29,18 +29,18 @@ from greybox.hijaz import mosque_rects, gate_alleys, minaret_rects, sat_hits, KA
 
 NAME = 'early'
 SEED = 630
-R_MAX = 110.0                 # rumah di luar ini milik modul hijaz
-CELL = 0.5                    # grid okupansi untuk penataan rumah (m)
-SEAM = 0.3                    # celah minimum antarrumah (m)
-INSET = 0.06                  # rumah diperkecil sedikit supaya dinding tidak berimpit
-BURY = 0.15                   # dasar rumah dan dinding sedikit di bawah medan
-STOREY1 = (3.0, 3.9)          # C, BRIEF 6: 3-4 m per lantai
+R_MAX = 110.0                 # houses beyond this belong to the hijaz module
+CELL = 0.5                    # occupancy grid for placing houses (m)
+SEAM = 0.3                    # minimum gap between houses (m)
+INSET = 0.06                  # houses shrunk slightly so walls do not coincide
+BURY = 0.15                   # house bases and walls slightly below the terrain
+STOREY1 = (3.0, 3.9)          # C, BRIEF 6: 3-4 m per storey
 STOREY2 = (2.8, 3.5)
-P_TWO = 0.42                  # peluang rumah dua lantai
+P_TWO = 0.42                  # chance of a two-storey house
 MATS = (('mud', 0.45), ('stone_dark', 0.30), ('plaster', 0.25))
 
-# Pagar (rx, ry dari plan.py). th = tebal dinding; serambi: dalam, tinggi bersih, tebal atap.
-UMAR_WALL = dict(th=0.6, h=1.65, dh=0.12, lamp_step=8.0)      # BRIEF 4: 1,5-1,8 m, lampu di atas
+# Enclosures (rx, ry from plan.py). th = wall thickness; portico: depth, clear height, roof thickness.
+UMAR_WALL = dict(th=0.6, h=1.65, dh=0.12, lamp_step=8.0)      # BRIEF 4: 1.5-1.8 m, lamps on top
 PORTICO = {
     'utsman': dict(plan=plan.UTSMAN_646, depth=3.5, clear=3.4, roof=0.35, post=3.0, wall='stone_dark', roof_mat='mud', col='wood'),
     'zubair': dict(plan=plan.ZUBAIR_684, depth=3.6, clear=3.6, roof=0.35, post=3.0, wall='plaster', roof_mat='mud', col='wood'),
@@ -48,27 +48,27 @@ PORTICO = {
 }
 ENC_ORDER = ('umar', 'utsman', 'zubair', 'walid')
 ENC_PLAN = {'umar': plan.UMAR_638, 'utsman': plan.UTSMAN_646, 'zubair': plan.ZUBAIR_684, 'walid': plan.WALID_709}
-HOUSE_MARGIN = 1.0            # rumah yang tersisa berdiri >= 1 m di luar garis dinding (+ setengah tebal)
+HOUSE_MARGIN = 1.0            # houses that remain stand >= 1 m outside the wall line (+ half the thickness)
 
-# Jadwal (detik film). Rumah: (awal, akhir rentang mulai hilang, lama hilang)
+# Schedule (film seconds). Houses: (start, end of the disappearance start range, disappearance duration)
 T_HOUSE = {'umar': (8.0, 8.7, 0.9), 'utsman': (9.6, 10.0, 0.6), 'zubair': (12.0, 12.4, 0.6)}
-T_UMAR_WALL = (8.5, 1.1, 10.0, 0.5)          # tumbuh 8,5-9,6; tenggelam 10,0-10,5 (diganti dinding Utsman)
+T_UMAR_WALL = (8.5, 1.1, 10.0, 0.5)          # grows 8.5-9.6; sinks 10.0-10.5 (replaced by Uthman's wall)
 T_UTSMAN = (10.2, 0.8, 12.3, 0.5)
 T_ZUBAIR_IN = (12.5, 0.8)
-N_SECT, TH_SECT0 = 8, math.radians(20.0)     # al-Walid berganti per sektor, mulai dari sisi kamera, berlawanan jarum jam
+N_SECT, TH_SECT0 = 8, math.radians(20.0)     # al-Walid replaces sector by sector, starting on the camera side, counter-clockwise
 T_WALID0, T_WALID_STEP, D_WALID_IN = 20.0, 0.2, 0.7
 T_WALID_OUT0, T_WALID_OUT_STEP, D_WALID_OUT = 24.0, 0.2, 0.6
 T_MANSUR, T_MAHDI, D_ABB = plan.ABBASID['t_mansur'], plan.ABBASID['t_mahdi'], 0.6
-# rumah di luar tapak masjid (r < 110 m): tenggelam 25,9-26,5, saat modul hijaz menumbuhkan rumah di dalam
-# 110 m (hijaz: dtk 26-27). Tapak Ziyadah kosong sebelum dtk 26,0, tapak Bab Ibrahim sebelum dtk 26,6.
+# houses outside the mosque footprint (r < 110 m): sink at 25.9-26.5, when the hijaz module grows houses within
+# 110 m (hijaz: 26-27 s). The Ziyadah footprint is empty before 26.0 s, the Bab Ibrahim footprint before 26.6 s.
 T_LAST, D_LAST = 25.9, 0.6
-ABB_LEAD = (1.2, 0.6)         # rumah di tapak Abbasiyah mulai tenggelam t - 1,2 (dalam) .. t - 0,6 (luar)
+ABB_LEAD = (1.2, 0.6)         # houses on the Abbasid footprint start sinking at t - 1.2 (inner) .. t - 0.6 (outer)
 
 ROT = math.radians(plan.ROT)
 TAU = 2 * math.pi
 
 
-# ---------------------------------------------------------------- geometri dasar
+# ---------------------------------------------------------------- basic geometry
 
 def _noise(rng, terms):
     comps = [(k, rng.uniform(0, TAU), a) for k, a in terms]
@@ -80,18 +80,18 @@ def _r_ell(rx, ry, th):
     return 1.0 / np.sqrt((np.cos(th) / rx) ** 2 + (np.sin(th) / ry) ** 2)
 
 def _polar(r, th):
-    """Titik dunia dari polar lokal (sudut th dalam sumbu masjid, pusat Ka'bah)."""
+    """World point from local polar coordinates (angle th in mosque axes, centred on the Ka'bah)."""
     return (r * math.cos(th + ROT), r * math.sin(th + ROT))
 
 def _th(x, y):
-    """Sudut lokal (sumbu masjid) dan radius titik dunia."""
+    """Local angle (mosque axes) and radius of a world point."""
     return np.arctan2(y, x) - ROT, np.hypot(x, y)
 
 def _area(poly):
     return 0.5 * sum(poly[i][0] * poly[(i + 1) % len(poly)][1] - poly[(i + 1) % len(poly)][0] * poly[i][1] for i in range(len(poly)))
 
 def _mesh(name, prisms, coll):
-    """prisms: [(poli XY dunia, z0, z1, bahan)] -> satu objek, asal di (tengah, tengah, z terendah)."""
+    """prisms: [(world XY polygon, z0, z1, material)] -> one object, origin at (centre, centre, lowest z)."""
     xs = [p[0] for pr in prisms for p in pr[0]]; ys = [p[1] for pr in prisms for p in pr[0]]
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
     zmin = min(pr[1] for pr in prisms); zmax = max(pr[2] for pr in prisms)
@@ -116,7 +116,7 @@ def _mesh(name, prisms, coll):
     return ob, zmax - zmin
 
 def _sq(c, t, s):
-    """Persegi s x s berpusat c, sisi sejajar arah t (vektor satuan)."""
+    """An s x s square centred on c, sides parallel to direction t (unit vector)."""
     n = (-t[1], t[0]); h = s / 2
     return [(c[0] - t[0] * h - n[0] * h, c[1] - t[1] * h - n[1] * h), (c[0] + t[0] * h - n[0] * h, c[1] + t[1] * h - n[1] * h),
             (c[0] + t[0] * h + n[0] * h, c[1] + t[1] * h + n[1] * h), (c[0] - t[0] * h + n[0] * h, c[1] - t[1] * h + n[1] * h)]
@@ -126,7 +126,7 @@ def _oct(c, r, k=8):
 
 
 class Layout:
-    """Batas pelataran dan pagar: elips plan.py dikali derau halus (sama untuk semua pagar, supaya sejajar)."""
+    """Forecourt and enclosure boundary: the plan.py ellipse times smooth noise (same for all enclosures, so they run parallel)."""
 
     def __init__(self, rng):
         self.court_n = _noise(rng, [(2, 0.025), (3, 0.035), (5, 0.025), (7, 0.018), (11, 0.012)])
@@ -144,13 +144,13 @@ class Layout:
         return [_polar(float(self.r_court(TAU * i / n)), TAU * i / n) for i in range(n)]
 
 
-# ---------------------------------------------------------------- lorong
+# ---------------------------------------------------------------- lanes
 
 def _alleys(rng, L):
-    """Lorong radial dari tepi pelataran ke luar (utama), cabang mulai r 45-70, dan dua lorong melingkar putus-putus.
-    Hasil: [(titik dunia [...], lebar)]; juga sudut gerbang (lorong utama yang menembus dinding)."""
+    """Radial lanes from the forecourt edge outwards (main), branches starting at r 45-70, and two broken circular lanes.
+    Result: [(world points [...], width)]; also the gate angles (main lanes that pierce the walls)."""
     out, gates = [], []
-    # lorong kamera: dtk 1,6-6 kamera terbang rendah dari pelataran ke timur laut di atas lorong ini (BRIEF 10, dtk 4,5)
+    # camera lane: at 1.6-6 s the camera flies low from the forecourt to the northeast above this lane (BRIEF 10, 4.5 s)
     pts = [camera.at(t)[0][:2] for t in np.arange(1.4, 6.01, 0.4)]
     th_end, r_end = _th(*pts[-1])
     for r in np.arange(r_end + 6, R_MAX + 6, 6):
@@ -172,7 +172,7 @@ def _alleys(rng, L):
         for r in np.arange(r0, R_MAX + 6, 5.0):
             pts.append(_polar(r, th + drift)); drift = max(-0.07, min(0.07, drift + rng.gauss(0, 0.018)))
         out.append((pts, rng.uniform(2.0, 2.8)))
-    for base in (64.0, 90.0):                              # lorong melingkar, bukan cincin utuh
+    for base in (64.0, 90.0):                              # circular lanes, not complete rings
         p1, p2 = rng.uniform(0, TAU), rng.uniform(0, TAU)
         th = rng.uniform(0, TAU); end = th + TAU
         while th < end:
@@ -182,14 +182,14 @@ def _alleys(rng, L):
             if len(pts) > 1:
                 out.append((pts, rng.uniform(2.3, 3.0)))
             th += span + gap
-    gates = mains[::2]                                      # 6 gerbang: lorong utama berselang
+    gates = mains[::2]                                      # 6 gates: every other main lane
     return out, gates
 
 
-# ---------------------------------------------------------------- penataan rumah
+# ---------------------------------------------------------------- house placement
 
 class Grid:
-    """Grid okupansi 0,5 m: pelataran, lorong, di luar 110 m, dan rumah yang sudah ditaruh (+ celah)."""
+    """0.5 m occupancy grid: forecourt, lanes, beyond 110 m, and houses already placed (+ gap)."""
     def __init__(self):
         self.h = R_MAX + 3
         self.n = int(round(2 * self.h / CELL))
@@ -206,7 +206,7 @@ class Grid:
         return 0 <= i < self.n and 0 <= j < self.n and not self.occ[j, i]
 
     def _poly_cells(self, poly, g):
-        """Sel di dalam poligon cembung CCW yang diperbesar g m."""
+        """Cells inside a convex CCW polygon enlarged by g m."""
         xs = [p[0] for p in poly]; ys = [p[1] for p in poly]
         i0 = max(0, self.idx(min(xs) - g)); i1 = min(self.n, self.idx(max(xs) + g) + 2)
         j0 = max(0, self.idx(min(ys) - g)); j1 = min(self.n, self.idx(max(ys) + g) + 2)
@@ -246,7 +246,7 @@ def _ccw(poly):
     return poly if _area(poly) > 0 else poly[::-1]
 
 def _inset(poly, q):
-    """Poligon cembung diperkecil q m ke dalam (garis tepi digeser, sudut dipotongkan)."""
+    """Convex polygon shrunk inwards by q m (edge lines shifted, corners intersected)."""
     s = 1 if _area(poly) > 0 else -1
     n = len(poly); lines = []
     for i in range(n):
@@ -264,7 +264,7 @@ def _inset(poly, q):
     return out
 
 def _inside(poly, x, y, g=0.0):
-    """Titik di dalam poligon cembung CCW yang diperbesar g m."""
+    """Point inside a convex CCW polygon enlarged by g m."""
     for k in range(len(poly)):
         a, b = poly[k], poly[(k + 1) % len(poly)]
         ex, ey = b[0] - a[0], b[1] - a[1]; L = math.hypot(ex, ey) or 1e-9
@@ -274,13 +274,13 @@ def _inside(poly, x, y, g=0.0):
 
 
 def _pack(rng, L, alleys):
-    """Isi cincin pelataran -> r 110 m dengan rumah segi empat (trapesium mengikuti arah radial, muka menghadap
-    pelataran), dari dalam ke luar, menyusuri sudut berlawanan jarum jam. Tidak masuk pelataran, lorong, r > 110 m."""
+    """Fill the ring from the forecourt to r 110 m with four-sided houses (trapezoids following the radial direction, facing
+    the forecourt), from the inside out, sweeping the angle counter-clockwise. Not into the forecourt, lanes, or r > 110 m."""
     G = Grid()
     TH, R = _th(G.X, G.Y)
     G.occ |= R < L.r_court(TH) + 0.3
     G.occ |= R > R_MAX - 0.3
-    G.occ |= G.X > MASA_X0 - 0.6                          # jalan Mas'a (sudah ada sejak awal)
+    G.occ |= G.X > MASA_X0 - 0.6                          # the Mas'a street (there from the start)
     for pts, w in alleys:
         for a, b in zip(pts[:-1], pts[1:]):
             G.mark_seg(a, b, w)
@@ -306,14 +306,14 @@ def _try_house(rng, L, G, th, d_ring):
     dep = rng.uniform(6.5, 10.0) if inner else rng.uniform(9.0, 15.0)
     dd2 = rng.uniform(-0.8, 0.8); j1, j2 = rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4)
     for fw, fd in ((1, 1), (0.8, 1), (1, 0.75), (0.64, 1), (0.8, 0.75), (0.64, 0.7), (0.5, 0.6), (0.4, 0.5)):
-        ww, dd = w * fw, min(dep * fd, R_MAX - 0.4 - r - 0.8)   # di tepi 110 m rumah dibuat dangkal
+        ww, dd = w * fw, min(dep * fd, R_MAX - 0.4 - r - 0.8)   # near the 110 m edge houses are made shallow
         if ww < 4.5 or dd < 3.2 or (dd < 4.5 and r < R_MAX - 12) or ww * dd < 22:
             continue
         th2 = th + ww / r
         ra, rb = r, float(L.r_court(th2)) + d_ring
         A, B = _polar(ra, th), _polar(rb, th2)
         tm, rm = _th((A[0] + B[0]) / 2, (A[1] + B[1]) / 2)
-        need = float(L.r_court(tm)) + d_ring - float(rm)     # muka lurus tidak boleh memotong lingkar pelataran
+        need = float(L.r_court(tm)) + d_ring - float(rm)     # a straight face must not cut into the circle of the forecourt
         if need > 0:
             ra += need; rb += need; A, B = _polar(ra, th), _polar(rb, th2)
         C = _polar(rb + max(3.0, min(dd + dd2 * fd, R_MAX - 0.4 - rb)), th2 + j2 / (rb + dd))
@@ -323,16 +323,16 @@ def _try_house(rng, L, G, th, d_ring):
             continue
         samp = quad + [((quad[i][0] + quad[(i + 1) % 4][0]) / 2, (quad[i][1] + quad[(i + 1) % 4][1]) / 2) for i in range(4)]
         if any(r_ < L.r_court(t_) + 0.05 or r_ > R_MAX for t_, r_ in (_th(x, y) for x, y in samp)):
-            continue                                       # periksa tepat: pelataran dan batas 110 m
+            continue                                       # exact check: forecourt and the 110 m limit
         if max(p[0] for p in quad) > MASA_X0 - 0.2:
-            continue                                       # periksa tepat: jalan Mas'a
+            continue                                       # exact check: the Mas'a street
         G.mark(poly, SEAM)
         q = _inset(quad, INSET)
         return dict(poly=_ccw(q), quad=q, r=r)
     return None
 
 
-# ---------------------------------------------------------------- jadwal rumah
+# ---------------------------------------------------------------- house schedule
 
 def _samples(poly):
     s = list(poly)
@@ -346,17 +346,17 @@ def _sector(th):
     return int(((th - TH_SECT0) % TAU) / (TAU / N_SECT))
 
 def _zones():
-    """[(persegi lokal, detik berdiri)]: tapak masjid per bagian (al-Mansur, al-Mahdi, Ziyadah, Bab Ibrahim), lorong
-    pintu dan tapak menara (ikut bagian dindingnya, atau halaman tambahannya). Dari greybox.hijaz, supaya rumah
-    early dan hijaz memakai tepi masjid yang sama."""
+    """[(local rectangle, second it stands)]: mosque footprint per part (al-Mansur, al-Mahdi, Ziyadah, Bab Ibrahim), door
+    lanes and minaret footprints (following their wall section, or their added courtyard). From greybox.hijaz, so that early
+    and hijaz houses use the same mosque edge."""
     Z = [(z, t) for _, z, t in mosque_rects()]
     Z += [(z, t0) for _, z, t0, t1 in gate_alleys()]
     Z += [(z, t) for _, z, t in minaret_rects()]
     return Z
 
 def _schedule(rng, L, houses):
-    """Tetapkan gelombang dan detik hilang tiap rumah: pagar pertama yang menyentuhnya, lalu tapak masjid
-    Abbasiyah/halaman tambahan, lorong pintu dan menara (rumah habis tepat saat bagian itu berdiri)."""
+    """Set each house's wave and disappearance second: the first enclosure that touches it, then the Abbasid mosque
+    footprint/added courtyards, door lanes, and minarets (the house is gone exactly when that part stands)."""
     A = plan.ABBASID
     ZS = _zones()
     for h in houses:
@@ -369,7 +369,7 @@ def _schedule(rng, L, houses):
                 h['wave'] = key; break
         if h['wave'] in T_HOUSE:
             t0, t1, dur = T_HOUSE[h['wave']]
-            if h['wave'] == 'umar':          # yang menyentuh garis dinding runtuh lebih dulu
+            if h['wave'] == 'umar':          # those touching the wall line fall first
                 cut = np.any(R > L.r_wall('umar', TH) - 0.5)
                 t = t0 + (0.0 if cut else 0.25) + rng.uniform(0, t1 - t0 - 0.25)
             else:
@@ -384,7 +384,7 @@ def _schedule(rng, L, houses):
             h['key'] = ('walid', s); continue
         U = [plan.to_local(x, y) for x, y in h['poly']]
         hit = [t for z, t in ZS if sat_hits(U, z, ZONE_M)]
-        if hit and min(hit) <= A['t_mahdi'] + 1e-6:          # bagian Abbasiyah: dari dalam ke luar, habis pada t0
+        if hit and min(hit) <= A['t_mahdi'] + 1e-6:          # Abbasid part: from the inside out, gone at t0
             t0 = min(hit)
             uc, vc = plan.to_local(c[0], c[1])
             f = min(1.0, max(0.0, (math.hypot(uc - KAABA_UV[0], vc - KAABA_UV[1]) - 46) / 70))
@@ -392,7 +392,7 @@ def _schedule(rng, L, houses):
             t = min(t0 - ABB_LEAD[1], max(t0 - ABB_LEAD[0], round(t / 0.2) * 0.2))
             h['wave'] = 'mansur' if t0 < A['t_mahdi'] else 'mahdi'
             h['t_out'], h['dur'], h['mode'] = round(t, 1), D_ABB, 'sink'
-        elif hit:                                           # halaman tambahan (atau lorong pintunya)
+        elif hit:                                           # added courtyard (or its door lane)
             t0 = min(hit)
             h['wave'] = 'nadwa' if abs(t0 - plan.ZIYADAH['t']) < 1e-6 else 'ibrahim'
             h['t_out'], h['dur'], h['mode'] = round(min(T_LAST, t0 - D_LAST), 2), D_LAST, 'sink'
@@ -401,7 +401,7 @@ def _schedule(rng, L, houses):
         h['key'] = (h['wave'], h['t_out'])
 
 def _massing(rng, houses):
-    """Tinggi, bahan, ruang atas sebagian; dasar di medan."""
+    """Height, material, partial upper room; base on the terrain."""
     names = [m for m, _ in MATS]; wts = [w for _, w in MATS]
     allc = np.array([p for h in houses for p in h['poly']])
     hz = terrain.height(allc[:, 0], allc[:, 1]).reshape(len(houses), 4)
@@ -412,8 +412,8 @@ def _massing(rng, houses):
         if rng.random() < P_TWO:
             h2 = rng.uniform(*STOREY2)
             if rng.random() < 0.6:
-                h['upper'] = (_inset(h['poly'], 0.12), h['h1'] - 0.05, h['h1'] + h2)   # garis lantai tipis, tanpa sisi berimpit
-            else:                                          # ruang atas di sebagian atap (sisi belakang atau samping)
+                h['upper'] = (_inset(h['poly'], 0.12), h['h1'] - 0.05, h['h1'] + h2)   # thin floor line, without coinciding sides
+            else:                                          # upper room on part of the roof (back or side)
                 A, B, C, D = h['quad']
                 Q = lambda u, v: ((1 - v) * ((1 - u) * A[0] + u * B[0]) + v * ((1 - u) * D[0] + u * C[0]),
                                   (1 - v) * ((1 - u) * A[1] + u * B[1]) + v * ((1 - u) * D[1] + u * C[1]))
@@ -429,7 +429,7 @@ def _massing(rng, houses):
         h['top'] = h['upper'][2] if h['upper'] else h['h1']
 
 def _camera_guard(houses):
-    """Rumah di bawah jalur kamera (dtk 0-27) harus >= 1,5 m di bawah kamera: turunkan jadi satu lantai atau buang."""
+    """Houses under the camera path (0-27 s) must be >= 1.5 m below the camera: lower to one storey or remove."""
     cams = [(t, camera.at(t)[0]) for t in np.arange(0.0, 27.5, 0.05)]
     keep = []
     for h in houses:
@@ -444,10 +444,10 @@ def _camera_guard(houses):
     return keep
 
 
-# ---------------------------------------------------------------- pagar dan serambi
+# ---------------------------------------------------------------- enclosures and porticoes
 
 def _wall_skip(L, key, gates, half=1.8):
-    """Fungsi: True bila sudut th jatuh di gerbang (lorong utama memotong dinding)."""
+    """Function: True if angle th falls in a gate (a main lane cuts the wall)."""
     gth = []
     for rs in gates:
         rr = [a for a, _ in rs]; tt = [b for _, b in rs]
@@ -459,7 +459,7 @@ def _wall_skip(L, key, gates, half=1.8):
     return skip
 
 def _ring(L, key, r_in, r_out, z0, z1, mat, keep=lambda th: True, skip=None, n=144):
-    """Segmen pita di sepanjang dinding `key`; r_in/r_out = selisih radius dari garis dinding; z1 boleh fungsi th."""
+    """Strip segments along wall `key`; r_in/r_out = radius offset from the wall line; z1 may be a function of th."""
     out = []
     for i in range(n):
         a, b = TAU * i / n, TAU * (i + 1) / n; m = (a + b) / 2
@@ -471,7 +471,7 @@ def _ring(L, key, r_in, r_out, z0, z1, mat, keep=lambda th: True, skip=None, n=1
     return out
 
 def _along(L, key, off, step, keep=lambda th: True, skip=None):
-    """Titik berjarak sama (+-step m) di sepanjang garis dinding `key` digeser off m: [(titik, arah singgung, th)]."""
+    """Evenly spaced points (±step m) along wall line `key` offset by off m: [(point, tangent direction, th)]."""
     ths = np.linspace(0, TAU, 1441)
     pts = np.array([_polar(float(L.r_wall(key, t)) + off, t) for t in ths])
     seg = np.hypot(*np.diff(pts, axis=0).T); cum = np.concatenate([[0], np.cumsum(seg)])
@@ -491,8 +491,8 @@ def _umar(L, gates, coll):
     pr = _ring(L, 'umar', -W['th'] / 2, W['th'] / 2, -0.1, top, 'stone_dark', skip=skip)
     for c, t, th in _along(L, 'umar', 0.0, W['lamp_step'], skip=skip):
         z = top(th)
-        pr.append((_sq(c, t, 0.09), z - 0.05, z + 0.55, 'wood'))       # tiang lampu kecil
-        pr.append((_sq(c, t, 0.22), z + 0.55, z + 0.75, 'gold'))       # lampu minyak (abstrak)
+        pr.append((_sq(c, t, 0.09), z - 0.05, z + 0.55, 'wood'))       # small lamp post
+        pr.append((_sq(c, t, 0.22), z + 0.55, z + 0.75, 'gold'))       # oil lamp (abstract)
     ob, H = _mesh('umar_dinding', pr, coll)
     t_in, d_in, t_out, d_out = T_UMAR_WALL
     era.span(ob, t_in, t_out, 'grow', 'sink', d_in, d_out, height=H)
@@ -507,7 +507,7 @@ def _portico_parts(L, key, gates, keep=lambda th: True):
     for c, t, th in _along(L, key, -P['depth'] + 0.05, P['post'], keep=keep):
         if P['col'] == 'marble':
             pr.append((_oct(c, 0.24), -0.1, z_roof + 0.05, 'marble'))
-            pr.append((_sq(c, t, 0.62), -0.1, 0.35, 'marble'))         # alas tiang
+            pr.append((_sq(c, t, 0.62), -0.1, 0.35, 'marble'))         # column base
         else:
             pr.append((_sq(c, t, 0.26), -0.1, z_roof + 0.05, 'wood'))
     return pr
@@ -561,4 +561,4 @@ def build(scene):
     waves = {}
     for h in houses:
         waves[h['wave']] = waves.get(h['wave'], 0) + 1
-    print(f'[early] rumah {len(houses)} dalam {n_obj} objek; pelataran 630 {abs(_area(cp)):.0f} m2; gelombang {waves}', flush=True)
+    print(f'[early] houses {len(houses)} in {n_obj} objects; 630 forecourt {abs(_area(cp)):.0f} m2; waves {waves}', flush=True)

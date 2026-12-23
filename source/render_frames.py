@@ -1,4 +1,4 @@
-"""Render frame animatic dari cache/animatic.blend. Bisa dilanjutkan: frame yang sudah ada dilewati.
+"""Render animatic frames from cache/animatic.blend. Resumable: existing frames are skipped.
 
     blender -b cache/animatic.blend --python source/render_frames.py -- [--step 2] [--from 0] [--to 80]
         [--stills 0,13.5,40,78] [--out cache/animatic/frames] [--res 960]
@@ -16,7 +16,7 @@ for i, k in enumerate(a):
 scene = bpy.context.scene
 sys.path.insert(0, HERE)
 from lib import render as _render
-print(f'[render] perangkat: {_render.use_gpu(scene) or "CPU"}', flush=True)
+print(f'[render] device: {_render.use_gpu(scene) or "CPU"}', flush=True)
 if opt['res']:
     scene.render.resolution_x = int(opt['res']); scene.render.resolution_y = int(opt['res'] * 9 / 16)
 if opt['spp']:
@@ -35,4 +35,4 @@ for f in frames:
     scene.render.filepath = p + '.tmp.png'
     bpy.ops.render.render(write_still=True)
     os.replace(p + '.tmp.png', p)
-    print(f'[render] f{f:04d} t={(f - 1) / 24:6.2f}s {time.time() - t:5.1f} dtk', flush=True)
+    print(f'[render] f{f:04d} t={(f - 1) / 24:6.2f}s {time.time() - t:5.1f} s', flush=True)

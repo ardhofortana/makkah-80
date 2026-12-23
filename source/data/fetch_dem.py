@@ -1,11 +1,11 @@
-"""Unduh elevasi di sekitar Haram dan simpan sebagai grid meter di cache/.
+"""Download the elevation around the Haram and store it as a metre grid in cache/.
 
     python3 source/data/fetch_dem.py            # SRTM 2000 (AWS Terrain Tiles, terrarium z14)
 
-Hasil: cache/dem_srtm.npz berisi
-    z  : float32 [ny, nx], meter di atas permukaan laut
-    x0, y0, dx : koordinat adegan (meter, +X timur, +Y utara) untuk sel [0,0] (pojok barat laut) dan ukuran sel
-Grid diambil ulang ke sel 10 m dalam koordinat adegan (bukan Mercator), radius RADIUS meter dari Ka'bah.
+Result: cache/dem_srtm.npz containing
+    z  : float32 [ny, nx], metres above sea level
+    x0, y0, dx : scene coordinates (metres, +X east, +Y north) of cell [0,0] (northwest corner) and the cell size
+The grid is resampled to 10 m cells in scene coordinates (not Mercator), radius RADIUS metres from the Ka'bah.
 """
 import io, math, os, sys, urllib.request
 import numpy as np

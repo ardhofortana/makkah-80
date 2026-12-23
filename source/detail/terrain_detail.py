@@ -1,43 +1,43 @@
-"""Seluruh tanah film di luar plan.COURT (tahap 4: tanah dekat babak 1; tahap 5: bukit, dasar lembah, lantai Saudi).
-Dirakit sesudah medan dasar (build_animatic.terrain_objs) dan sebelum modul lain:
-`--modules terrain_detail,kaaba,kiswah,early,...`. Bagian 1-2 di berkas ini, bagian 3-7 di detail/terrain_hills.py.
+"""All of the film's ground outside plan.COURT (stage 4: the near ground of act 1; stage 5: hills, valley floor, Saudi floor).
+Assembled after the base terrain (build_animatic.terrain_objs) and before the other modules:
+`--modules terrain_detail,kaaba,kiswah,early,...`. Parts 1-2 are in this file, parts 3-7 in detail/terrain_hills.py.
 
-1. `tanah_detail`: mesh tanah di sekitar Ka'bah, permukaan yang sama dengan `lantai_pasir`. Segitiga Delaunay
-   dengan kerapatan menurut jarak ke kamera (±5 cm di depan lensa dtk 0-3, sampai 3 m di tepi). Relief mikro
-   prosedural 0,5-5,5 cm di atas medan: rata dan padat di lingkar tawaf dan jalur orang (greybox.crowd PATHS, lorong
-   early), lebih kasar dan bergunduk (pasir lepas) di tepi pelataran, kaki dinding rumah dan tepi lorong. Atribut
-   titik 'injak' (terinjak), 'lorong' (di luar pelataran 630: tanah padat lorong), 'gundukan' (pasir lepas) dan
-   'dekat' (kerikil 3D rapat) mengubah salinan bahan M('sand') `terrain_detail_tanah` (warna packed_earth dari
-   detail.materials bila ada): warna, kekasaran, bump tambahan 2 skala (lebih halus di tempat terinjak), dan
-   kerapatan kerikil voronoi bawaan bahan diturunkan di dekat kamera (kerikil 3D menggantikannya).
-   Tepi (atribut 'tepi', r ±90-150 m, bergelombang): warna beralih ke pasir wadi yang sama dengan medan_detail, lalu
-   mesh menyelam ke bawah medan dan dipangkas; tidak ada lingkaran. Ada sejak awal, hilang dtk 55 ('pop'); sejak dtk
-   51,5 warnanya sudah menjadi pasir wadi, jadi pergantiannya tidak tampak. `lantai_pasir` disembunyikan.
-   Tinggi: z = medan + 0,5 cm + relief. Di elips mataf Utsmani (+0,8 m; lantai marmer halaman z 0,02 sejak dtk 30,5)
-   puncak <= 0,016 m, di tempat lain <= 0,055 m (kerikil, lantai kedua, pita halaman z 0,06): lantai yang muncul
-   belakangan menutupnya tanpa tembus. Bagian yang medannya > 0,4 m (kaki bukit tenggara) dibuang: batuan medan.
-2. Kerikil (1-5 cm) dan batu (5-25 cm, 3% sampai 45 cm): titik + Geometry Nodes Instance on Points dari koleksi bentuk
-   (`terrain_detail_bentuk`, dikecualikan dari view layer): 8 bentuk kerikil (bulat aus air dan bersudut), 10 bentuk
-   batu berfaset, bahan lokal `terrain_detail_batu` (gelap) dan `terrain_detail_batu_terang` (warna palet
-   stone_dark/rock/stone_yellow, acak per instance, debu di sisi atas). Kerikil hanya di dalam bingkai kamera dtk 0-3
-   dan 12,5-16,5, rapat sampai 12 m dari lensa lalu memudar sampai ±38 m; batu di seluruh pelataran, lorong dan jalan
-   sampai r 160 m (lebih jarang di lingkar tawaf, lebih banyak di kaki dinding). Tidak ada di Ka'bah, Hijr, Maqam,
-   sumur Zamzam, rumah early (tata letak greybox.early dengan seed yang sama), garis dinding Umar-al-Walid, atau
-   kapling hijaz yang sudah berdiri. Setiap titik menyimpan 'f_out' (frame hilang); node menghapus titik bila frame
-   adegan >= f_out. f_out = lantai halaman yang menutup titik itu (mataf/lantai kedua/pita dtk 30,5-30,7, kerikil
-   Abbasiyah per petak greybox.courtyard.t_gravel), tapak masjid Abbasiyah di luar halaman
-   (al-Mansur/al-Mahdi/Ziyadah/Bab Ibrahim), kapling hijaz yang tumbuh kemudian (+0,5 dtk, rumah naik dari bawah
-   tanah), paling lambat dtk 55.
-3. `medan_detail`, `bukit_bulbul_detail`, `bukit_omar_detail`: menggantikan medan_dekat, medan_jauh, bukit_bulbul, dan
-   bukit_omar dari build_animatic (disembunyikan; objeknya tetap ada karena modul lain membaca t_out-nya). Siluet besar
-   = DEM; di atasnya alur air, singkapan bersendi, dan rombakan. Tapak rumah, bangunan, dan jalan tetap = DEM.
-4. Bongkah (0,5-4,5 m) di lereng r 165-1.300 m, padat di singkapan, talus, dan alur. Yang di topi Bulbul/Omar ikut objek
-   tersendiri yang turun bersama topinya. Tidak di kapling hijaz yang sudah berdiri, bangunan OSM, atau jalan OSM.
-5. Tanah gusuran sesudah rumah lama hilang (bahan medan) dan timbunan puing yang di-instance (`puing`, dtk 52-70).
-6. `lantai_saudi` + `kansteen_saudi`: pengganti lantai_marmer (disembunyikan), dipasang petak demi petak dtk 55-57,6 di
-   sekitar galeri pertama, lalu menyusul sayap Fahd dan perluasan ketiga.
-7. `teras_*`: dinding penahan dan undakan di kaki lereng modern.
-Tanpa tumbuhan. Deterministik (SEED). Data (c) OpenStreetMap contributors, ODbL.
+1. `tanah_detail`: ground mesh around the Ka'bah, the same surface as `lantai_pasir` (sand floor). Delaunay triangles
+   with density by distance to the camera (±5 cm in front of the lens at 0-3 s, up to 3 m at the edge). Procedural
+   micro relief 0.5-5.5 cm above the terrain: flat and compact on the tawaf circle and people's paths (greybox.crowd
+   PATHS, early lanes), rougher and hummocky (loose sand) at the edge of the open ground, house wall feet and lane
+   edges. Point attributes 'injak' (trodden), 'lorong' (outside the 630 open ground: compact lane soil), 'gundukan'
+   (loose sand) and 'dekat' (dense 3D gravel) modify a copy of material M('sand') `terrain_detail_tanah` (packed_earth
+   colour from detail.materials if present): colour, roughness, extra 2-scale bump (finer where trodden), and the
+   density of the material's built-in voronoi gravel is lowered near the camera (3D gravel replaces it).
+   Edge (attribute 'tepi', r ±90-150 m, wavy): the colour turns into the same wadi sand as medan_detail, then the
+   mesh dives below the terrain and is trimmed; there is no circle. Present from the start, gone at 55 s ('pop'); from
+   51.5 s its colour is already wadi sand, so the swap does not show. `lantai_pasir` is hidden.
+   Height: z = terrain + 0.5 cm + relief. In the Ottoman mataf ellipse (+0.8 m; courtyard marble floor z 0.02 from
+   30.5 s) the peak is <= 0.016 m, elsewhere <= 0.055 m (gravel, second floor, courtyard strip z 0.06): floors that
+   appear later cover it without poke-through. Parts with terrain > 0.4 m (southeast hill foot) are removed (terrain rock shows).
+2. Gravel (1-5 cm) and stones (5-25 cm, 3% up to 45 cm): points + Geometry Nodes Instance on Points from a shape
+   collection (`terrain_detail_bentuk` [shapes], excluded from the view layer): 8 gravel shapes (water-worn round and
+   angular), 10 faceted stone shapes, local materials `terrain_detail_batu` (dark) and `terrain_detail_batu_terang`
+   (palette colours stone_dark/rock/stone_yellow, random per instance, dust on the top side). Gravel only inside the
+   camera frame at 0-3 s and 12.5-16.5 s, dense up to 12 m from the lens then fading out to ±38 m; stones all over the
+   open ground, lanes and roads up to r 160 m (sparser on the tawaf circle, more at wall feet). None on the Ka'bah,
+   Hijr, Maqam, Zamzam well, early houses (greybox.early layout with the same seed), the Umar-al-Walid wall line, or
+   hijaz plots already built. Each point stores 'f_out' (vanish frame); the node deletes the point when the scene
+   frame >= f_out. f_out = the courtyard floor covering that point (mataf/second floor/strip at 30.5-30.7 s, Abbasid
+   gravel per bay greybox.courtyard.t_gravel), the Abbasid mosque footprint outside the courtyard
+   (al-Mansur/al-Mahdi/Ziyadah/Bab Ibrahim), hijaz plots that grow later (+0.5 s, the house rises from below
+   ground), at the latest 55 s.
+3. `medan_detail`, `bukit_bulbul_detail`, `bukit_omar_detail`: replace medan_dekat, medan_jauh, bukit_bulbul and
+   bukit_omar from build_animatic (hidden; the objects remain because other modules read their t_out). Large silhouette
+   = DEM; on top of it water channels, jointed outcrops and scree. House, building and road footprints stay = DEM.
+4. Boulders (0.5-4.5 m) on slopes r 165-1,300 m, dense on outcrops, talus and channels. Those on the Bulbul/Omar caps
+   go into separate objects that sink with their caps. None on hijaz plots already built, OSM buildings or OSM roads.
+5. Cleared ground after the old houses are gone (terrain material) and instanced rubble heaps (`puing`, 52-70 s).
+6. `lantai_saudi` + `kansteen_saudi` (Saudi floor and kerb): replace lantai_marmer (hidden), laid bay by bay at
+   55-57.6 s around the first gallery, then following the Fahd wing and the third expansion.
+7. `teras_*`: retaining walls and steps at the foot of the modern slopes.
+No vegetation. Deterministic (SEED). Data (c) OpenStreetMap contributors, ODbL.
 """
 import math, random, time
 import numpy as np
@@ -53,28 +53,28 @@ from detail.terrain_hills import _hash, _perlin, _ss, _blur
 NAME = 'terrain_detail'
 SEED = 6302
 TAU = 2 * math.pi
-T_SAND = 55.0                  # build_animatic: lantai_pasir hilang, lantai_marmer muncul (pop)
-R_PATCH = 160.0                # = jari-jari lantai_pasir
-Z0 = 0.005                     # tanah di atas medan (medan dasar z 0 di tapak Haram)
+T_SAND = 55.0                  # build_animatic: lantai_pasir vanishes, lantai_marmer appears (pop)
+R_PATCH = 160.0                # = radius of lantai_pasir
+Z0 = 0.005                     # ground above the terrain (base terrain z 0 in the Haram footprint)
 Z_CAP_MATAF, Z_CAP = 0.016, 0.055
-TEPI = (92.0, 140.0)           # tepi tanah_detail: mulai berganti warna wadi, terpangkas (jarak + derau, m)
-BASE_CUT = 0.4                 # segitiga yang medannya lebih tinggi dari ini dibuang (batuan medan terlihat)
-K_SPASI, H_MIN, H_MAX = 0.018, 0.05, 3.0   # jarak titik mesh = K x jarak ke kamera, dijepit
-# waktu kamera dekat tanah: dtk 0-3 (pelataran), 12,5-16,5 (batu dan ambang, kelim merah), 27,5-31 (kain hitam)
+TEPI = (92.0, 140.0)           # tanah_detail edge: starts turning wadi colour, trimmed (distance + noise, m)
+BASE_CUT = 0.4                 # triangles whose terrain is higher than this are removed (terrain rock shows)
+K_SPASI, H_MIN, H_MAX = 0.018, 0.05, 3.0   # mesh point spacing = K x distance to camera, clamped
+# times the camera is near the ground: 0-3 s (open ground), 12.5-16.5 s (stones and sill, red hem), 27.5-31 s (black cloth)
 T_DEKAT = [round(t, 3) for t in np.arange(0.0, 3.01, 0.25)] + [round(t, 3) for t in np.arange(12.5, 16.51, 0.5)]
 T_MESH = T_DEKAT + [round(t, 3) for t in np.arange(27.5, 31.01, 0.5)] + [round(t, 3) for t in np.arange(3.5, 11.01, 0.5)]
 
-# kerikil 1-5 cm
-PEB_RHO, PEB_D0, PEB_D1, PEB_FADE = 110.0, 12.0, 30.0, 38.0     # per m2; rapat sampai D0, memudar, habis di FADE
+# gravel 1-5 cm
+PEB_RHO, PEB_D0, PEB_D1, PEB_FADE = 110.0, 12.0, 30.0, 38.0     # per m2; dense up to D0, fading, gone at FADE
 PEB_SIZE, PEB_POW = (0.012, 0.060), 2.1
-# batu 5-25 cm (+ sedikit 25-45 cm)
+# stones 5-25 cm (+ a few 25-45 cm)
 STONE_RHO, STONE_SIZE, STONE_POW, ROCK_FRAC, ROCK_SIZE = 0.9, (0.05, 0.25), 2.4, 0.03, (0.25, 0.45)
-# bongkah lereng
+# slope boulders
 BOUL_R, BOUL_SIZE, BOUL_POW, BOUL_STEP = (165.0, 1300.0), (0.5, 4.5), 2.4, 2.0
-LOT_M = 3.0                            # jarak bebas bongkah ke kapling hijaz
+LOT_M = 3.0                            # boulder clearance to hijaz plots
 
 
-# ============================================================================== geometri dasar (derau: terrain_hills)
+# ============================================================================== base geometry (noise: terrain_hills)
 
 def _seg_d(px, py, a, b):
     dx, dy = b[0] - a[0], b[1] - a[1]
@@ -92,7 +92,7 @@ def _in_poly(px, py, poly):
 
 
 def _poly_d(px, py, poly):
-    """Jarak ke poligon (0 di dalam)."""
+    """Distance to a polygon (0 inside)."""
     d = np.full(np.shape(px), np.inf)
     for i in range(len(poly)):
         d = np.minimum(d, _seg_d(px, py, poly[i], poly[(i + 1) % len(poly)]))
@@ -105,7 +105,7 @@ def _powerlaw(rng, n, d0, d1, a):
 
 
 class _Raster:
-    """Grid persegi (sel `cell` m, ±half m) untuk uji titik cepat. Baris j naik bersama y."""
+    """Square grid (cell `cell` m, ±half m) for fast point tests. Row j increases with y."""
 
     def __init__(self, half, cell, fill):
         self.half, self.cell = half, cell
@@ -120,7 +120,7 @@ class _Raster:
         return (i0, i1, j0, j1) if i0 < i1 and j0 < j1 else None
 
     def convex(self, poly, g, val, op):
-        """Isi poligon cembung (arah putar bebas) yang diperbesar g m."""
+        """Fill a convex polygon (either winding) enlarged by g m."""
         b = self._box([p[0] for p in poly], [p[1] for p in poly], g)
         if b is None:
             return
@@ -145,7 +145,7 @@ class _Raster:
         sub = self.a[j0:j1, i0:i1]; sub[m] = op(sub[m], val)
 
     def segment(self, a, b, r, fn, op=np.maximum):
-        """fn(jarak) -> nilai, untuk sel sampai r m dari ruas a-b."""
+        """fn(distance) -> value, for cells up to r m from segment a-b."""
         bb = self._box([a[0], b[0]], [a[1], b[1]], r)
         if bb is None:
             return
@@ -171,7 +171,7 @@ class _Raster:
                 + A[j0 + 1, i0] * (1 - fu) * fv + A[j0 + 1, i0 + 1] * fu * fv)
 
 
-# ============================================================================== kamera
+# ============================================================================== camera
 
 def _cams(times):
     out = []
@@ -202,21 +202,21 @@ def _in_frame(x, y, z, cams, m=1.15):
     return vis
 
 
-# ============================================================================== konteks dari modul lain
+# ============================================================================== context from other modules
 
 class _Ctx:
-    """Tata letak yang dibaca dari modul kotak abu-abu (tanpa membuat objek)."""
+    """Layout read from the grey-box modules (without creating objects)."""
 
     def __init__(self):
         t0 = time.time()
         from greybox import early as E, kaaba as KB, courtyard as HL, crowd as CR
-        rng = random.Random(E.SEED)                       # urutan panggilan sama dengan early.build
+        rng = random.Random(E.SEED)                       # call order same as early.build
         self.E = E
         self.L = E.Layout(rng)
         self.alleys, _ = E._alleys(rng, self.L)
         self.houses = E._pack(rng, self.L, self.alleys)
-        self.zones = E._zones()                           # [(persegi lokal plan, detik berdiri)]
-        self.kaaba = KB.plan('zubair')                    # tapak terbesar (Quraisy + perpanjangan Ibnu Zubair)
+        self.zones = E._zones()                           # [(plan-local rectangle, second it stands)]
+        self.kaaba = KB.plan('zubair')                    # largest footprint (Quraysh + Ibn al-Zubayr's extension)
         self.kaaba_q = KB.plan('quraisy')
         self.hijr = osm.way_xy(315911894)
         mq = osm.way_xy(473301379)
@@ -241,7 +241,7 @@ class _Ctx:
             if tins:
                 self.lots.append((Lt['corners'], float(min(tins))))
 
-    # ---------------------------------------------------------------- halaman (lantai per petak)
+    # ---------------------------------------------------------------- courtyard (floor per bay)
     def _halaman_table(self):
         HL = self.HL
         self.ANG = np.array(HL.angles()); n = len(self.ANG); nr = HL.N_RAD
@@ -257,7 +257,7 @@ class _Ctx:
         self.gravel_t = tab
 
     def local_k(self, x, y):
-        """Koordinat sumbu masjid relatif Ka'bah (greybox.courtyard.Lc)."""
+        """Mosque axis coordinates relative to the Ka'bah (greybox.courtyard.Lc)."""
         r = math.radians(plan.ROT)
         return x * math.cos(r) + y * math.sin(r), -x * math.sin(r) + y * math.cos(r)
 
@@ -280,7 +280,7 @@ class _Ctx:
         return np.hypot(u, v) < self._rell(R, phi)
 
     def t_cover(self, x, y):
-        """Detik lantai/bangunan yang menutup titik ini (inf bila tidak ada sampai lantai marmer dtk 55)."""
+        """Second a floor/building covers this point (inf if none before the marble floor at 55 s)."""
         HL = self.HL
         u, v = self.local_k(x, y); rr = np.hypot(u, v); phi = np.arctan2(v, u) % TAU
         n = len(self.ANG)
@@ -297,7 +297,7 @@ class _Ctx:
         t = np.where(rr < self._rell(HL.R_B, phi), HL.T_OTT + 0.2, t)
         t = np.where(rr < self._rell(HL.R_P, phi), HL.T_OTT + 0.1, t)
         t = np.where(rr < self._rell(HL.R_M, phi), HL.T_OTT, t)
-        # tapak masjid Abbasiyah di luar halaman: hilang saat bagian itu berdiri
+        # Abbasid mosque footprint outside the courtyard: vanishes when that part stands
         ux, vx = self._to_local(x, y)
         tz = np.full(np.shape(x), np.inf)
         for (u0, u1, v0, v1), tt in self.zones:
@@ -313,14 +313,14 @@ class _Ctx:
     # ---------------------------------------------------------------- raster
     def _rasters(self):
         E, L = self.E, self.L
-        # rumah early dan kapling hijaz yang sudah berdiri dtk 0 (okupansi tanpa margin, untuk gundukan pasir)
+        # early houses and hijaz plots already standing at 0 s (occupancy without margin, for sand mounds)
         self.occ = _Raster(R_PATCH + 6, 0.25, 0.0)
-        self.house_m = _Raster(R_PATCH + 6, 0.25, 0.0)     # rumah + 0,45 m (titik batu ditolak)
+        self.house_m = _Raster(R_PATCH + 6, 0.25, 0.0)     # house + 0.45 m (stone points rejected)
         for h in self.houses:
             self.occ.convex(h['poly'], 0.0, 1.0, np.maximum)
             self.house_m.convex(h['poly'], 0.45, 1.0, np.maximum)
-        self.lot_t = _Raster(R_PATCH + 6, 0.25, 999.0)     # detik kapling hijaz berdiri (min), + 0,45 m
-        self.lot_far = _Raster(BOUL_R[1] + 20, 1.0, 999.0)  # sama untuk bongkah, + LOT_M
+        self.lot_t = _Raster(R_PATCH + 6, 0.25, 999.0)     # second a hijaz plot stands (min), + 0.45 m
+        self.lot_far = _Raster(BOUL_R[1] + 20, 1.0, 999.0)  # same for boulders, + LOT_M
         for corners, tin in self.lots:
             cx = sum(p[0] for p in corners) / 4; cy = sum(p[1] for p in corners) / 4
             r = math.hypot(cx, cy)
@@ -331,15 +331,15 @@ class _Ctx:
             if BOUL_R[0] - 40 < r < BOUL_R[1] + 40:
                 self.lot_far.convex(corners, LOT_M, tin, np.minimum)
         self.occ_b = _Raster(R_PATCH + 6, 0.25, 0.0); self.occ_b.a = _blur(self.occ.a, 4)   # ±1 m
-        # lorong early: 1 di garis tengah, 0 di dinding
+        # early lanes: 1 at the centreline, 0 at the walls
         self.alley = _Raster(R_PATCH + 6, 0.25, 0.0)
         for pts, w in self.alleys:
             for a, b in zip(pts[:-1], pts[1:]):
                 self.alley.segment(a, b, w / 2 + 0.3, lambda d, w=w: 1.0 - _ss(0.15 * w, 0.5 * w, d))
 
-    # ---------------------------------------------------------------- uji tolak titik taburan
+    # ---------------------------------------------------------------- scatter point rejection test
     def blocked(self, x, y, rad):
-        """True bila titik (dengan jari-jari benda rad) jatuh di Ka'bah, Hijr, Maqam, Zamzam, rumah, dinding pagar."""
+        """True if the point (with object radius rad) falls on the Ka'bah, Hijr, Maqam, Zamzam, a house, the enclosure wall."""
         bad = _poly_d(x, y, self.kaaba) < 0.5 + rad
         bad |= _poly_d(x, y, self.hijr) < 0.4 + rad
         bad |= np.hypot(x - self.maqam[0], y - self.maqam[1]) < 1.3 + rad
@@ -352,7 +352,7 @@ class _Ctx:
         return bad
 
     def f_out(self, x, y):
-        """Frame hilang tiap titik taburan dekat; -1 = tolak (kapling hijaz sudah berdiri sejak awal)."""
+        """Vanish frame of each near scatter point; -1 = reject (hijaz plot standing from the start)."""
         t = np.minimum(self.t_cover(x, y), T_SAND)
         tl = self.lot_t.at(x, y, 999.0)
         t = np.where(tl < 900, np.minimum(t, tl + 0.5), t)
@@ -360,18 +360,18 @@ class _Ctx:
         return np.where(tl <= 0, -1.0, f)
 
 
-# ============================================================================== bidang tanah (atribut + relief)
+# ============================================================================== ground fields (attributes + relief)
 
 def _fields(ctx, x, y):
-    """Atribut tanah di titik (x, y): injak, lorong, gundukan, bank (kaki dinding)."""
+    """Ground attributes at points (x, y): injak (trodden), lorong (lane), gundukan (mound), bank (wall foot)."""
     L = ctx.L
     r = np.hypot(x, y); th = np.arctan2(y, x) - math.radians(plan.ROT)
     rc = L.r_court(th)
     lorong = 0.65 * _ss(rc - 2.0, rc + 6.0, r)
-    # lingkar tawaf: dari dinding Ka'bah/Hijr ke luar, habis di tepi lingkar (greybox.crowd R_TAWAF dtk 0: 17,5 m)
+    # tawaf circle: from the Ka'bah/Hijr wall outward, ending at the circle's edge (greybox.crowd R_TAWAF at 0 s: 17.5 m)
     dk = np.minimum(_poly_d(x, y, ctx.kaaba_q), _poly_d(x, y, ctx.hijr))
     tawaf = (1.0 - _ss(14.5, 21.0, r)) * _ss(0.2, 1.4, dk)
-    # jalur pelataran ke lorong (bearing greybox.crowd.PATHS) dan garis tengah lorong
+    # open-ground paths to the lanes (bearings greybox.crowd.PATHS) and lane centrelines
     path = np.zeros_like(x)
     for b in ctx.paths:
         a = math.radians(b); ux, uy = math.sin(a), math.cos(a)
@@ -380,7 +380,7 @@ def _fields(ctx, x, y):
     alley = ctx.alley.bilin(x, y)
     nz = 0.5 + 0.5 * _perlin(x, y, 9.0, SEED + 1)
     injak = np.clip(np.maximum.reduce([tawaf, 0.8 * path, 0.7 * alley]) * (0.75 + 0.5 * nz), 0, 1)
-    # gundukan pasir lepas: kaki dinding rumah, tepi pelataran, alur angin di bagian yang jarang diinjak
+    # loose sand mounds: house wall feet, open ground edge, wind channels in little-trodden parts
     occ = ctx.occ.at(x, y, 0.0); ob = ctx.occ_b.bilin(x, y)
     bank = _ss(0.02, 0.45, ob) * (occ < 0.5)
     edge = _ss(rc - 5.0, rc - 0.5, r) * (1.0 - lorong * 0.5)
@@ -390,7 +390,7 @@ def _fields(ctx, x, y):
 
 
 def _relief(ctx, x, y, h, F):
-    """Relief (m) di atas medan; oktaf yang lebih halus dari 3x jarak titik mesh dibuang (h = jarak titik)."""
+    """Relief (m) above the terrain; octaves finer than 3x the mesh point spacing are dropped (h = point spacing)."""
     def w(lam):
         return np.clip((lam / np.maximum(h, 1e-3) - 2.5) / 1.5, 0, 1)
     loose = 1.0 - F['injak']
@@ -402,15 +402,15 @@ def _relief(ctx, x, y, h, F):
     z += 0.022 * F['gund'] * np.clip(0.55 + 0.6 * _perlin(x, y, 1.7, SEED + 20) * w(1.7), 0, 1)
     z += 0.018 * F['bank']
     cap = np.where(ctx.in_mataf(x, y), Z_CAP_MATAF, Z_CAP) - Z0
-    z = cap - np.logaddexp(0.0, (cap - z) / 0.002) * 0.002       # jepit halus ke atas
+    z = cap - np.logaddexp(0.0, (cap - z) / 0.002) * 0.002       # soft clamp from above
     return Z0 + np.maximum(z, 0.0)
 
 
-# ============================================================================== mesh tanah
+# ============================================================================== ground mesh
 
 def _patch_points(cams):
-    """Titik Delaunay: kisi bertingkat (jarak 5 cm x 2^L) yang dijitter, tiap tingkat dipakai di tempat jarak
-    sasaran K x jarak-kamera jatuh di [s, 2s). Hanya blok kisi yang cukup dekat kamera yang dievaluasi."""
+    """Delaunay points: jittered nested grid (spacing 5 cm x 2^L), each level used where the target spacing
+    K x camera-distance falls in [s, 2s). Only grid blocks close enough to the camera are evaluated."""
     rng = np.random.default_rng(SEED)
     camp = np.array([c[0] for c in cams])
     levels = [H_MIN * 2 ** L for L in range(7)]
@@ -448,7 +448,7 @@ def _patch_points(cams):
 
 
 class _Surf:
-    """Permukaan medan dasar (mesh medan_dekat dan topi bukit) lewat raycast, sama dengan tesselasi render."""
+    """Base terrain surface (medan_dekat mesh and hill caps) via raycast, same as the render tessellation."""
 
     def __init__(self):
         dg = bpy.context.evaluated_depsgraph_get()
@@ -459,7 +459,7 @@ class _Surf:
                 self.trees[nm] = (BVHTree.FromObject(ob, dg), ob.matrix_world.copy())
 
     def hit(self, x, y, names=None):
-        """(z, normal, nama) permukaan tertinggi; z = nan bila tidak kena."""
+        """(z, normal, name) of the highest surface; z = nan if nothing is hit."""
         n = len(x); Z = np.full(n, np.nan); N = np.zeros((n, 3)); W = np.empty(n, object)
         down = Vector((0, 0, -1))
         for nm, (tr, mw) in self.trees.items():
@@ -483,7 +483,7 @@ def _patch(ctx, coll, surf):
     res = delaunay_2d_cdt([Vector((float(a), float(b))) for a, b in zip(X, Y)], [], [], 0, 1e-6, True)
     V2 = np.array([v[:2] for v in res[0]], float)
     T = np.array(res[2], np.int32)
-    # jarak titik untuk vertex keluaran (indeks asal; vertex yang digabung memakai yang pertama)
+    # point spacing for output vertices (original index; merged vertices use the first one)
     hv = np.full(len(V2), 1.0)
     for i, orig in enumerate(res[3]):
         if orig:
@@ -500,12 +500,12 @@ def _patch(ctx, coll, surf):
     z = base + _relief(ctx, x, y, hv, F)
     keep = ~np.all(base[T] > BASE_CUT, axis=1)
     T = T[keep]
-    full = (np.stack([x, y, z], 1).astype(np.float32), T.copy())      # permukaan utuh: taburan batu tetap di tempatnya
-    # tepi tidak beraturan: r 125-150 m tenggelam ke bawah medan_detail (z -3 cm) dan dipangkas; tidak ada lingkaran
+    full = (np.stack([x, y, z], 1).astype(np.float32), T.copy())      # intact surface: scattered stones stay in place
+    # irregular edge: r 125-150 m sinks below medan_detail (z -3 cm) and is trimmed; there is no circle
     q = np.hypot(x, y) + 15.0 * _perlin(x, y, 70.0, SEED + 143) + 11.0 * _perlin(x, y, 37.0, SEED + 140) \
         + 5.0 * _perlin(x, y, 12.0, SEED + 141) \
         + 1.5 * _perlin(x, y, 4.0, SEED + 142)
-    r_ = np.hypot(x, y); q = q + 40.0 * _ss(145.0, 157.0, r_)        # selalu terpangkas sebelum tepi mesh (r 160)
+    r_ = np.hypot(x, y); q = q + 40.0 * _ss(145.0, 157.0, r_)        # always trimmed before the mesh edge (r 160)
     z = z + (np.minimum(base, z) - 0.08 - z) * _ss(TEPI[1] - 6.0, TEPI[1], q)
     F['tepi'] = _ss(TEPI[0], TEPI[1] - 6.0, q) * _ss(82.0, 100.0, r_)
     T = T[~np.all(q[T] > TEPI[1] + 0.5, axis=1)]
@@ -532,7 +532,7 @@ def _patch(ctx, coll, surf):
 
 
 def _hide_lantai_pasir():
-    """lantai_pasir (build_animatic) = permukaan yang sama; tanah_detail menggantikannya sepanjang masa pasir."""
+    """lantai_pasir (build_animatic) = the same surface; tanah_detail replaces it for the whole sand period."""
     lp = bpy.data.objects.get('lantai_pasir')
     if lp is None:
         return False
@@ -542,7 +542,7 @@ def _hide_lantai_pasir():
     return True
 
 
-# ============================================================================== bahan
+# ============================================================================== materials
 
 def _F(name):
     try:
@@ -563,8 +563,8 @@ def _sock(socks, name, typ):
 
 
 def _mat_tanah():
-    """Salinan M('sand') dengan warna dan kekasaran diubah atribut titik: 'lorong' -> warna tanah padat lorong
-    (packed_earth), 'injak' -> sedikit lebih gelap dan halus, 'gundukan' -> pasir lepas lebih terang dan kasar."""
+    """Copy of M('sand') with colour and roughness driven by point attributes: 'lorong' -> compact lane soil colour
+    (packed_earth), 'injak' -> slightly darker and smoother, 'gundukan' -> loose sand, lighter and rougher."""
     src = M('sand')
     m = src.copy(); m.name = NAME + '_tanah'
     nt = m.node_tree; N, Lk = nt.nodes, nt.links
@@ -603,7 +603,7 @@ def _mat_tanah():
     m2 = N.new('ShaderNodeMath'); m2.operation = 'MULTIPLY_ADD'; m2.use_clamp = True
     Lk.new(attr('injak'), m2.inputs[0]); m2.inputs[1].default_value = -0.05; Lk.new(m1.outputs[0], m2.inputs[2])
     Lk.new(m2.outputs[0], ri)
-    # kerikil bump bahan pasir (sel voronoi berisi batu bila acak < kerapatan) dikurangi di tempat kerikil 3D rapat
+    # the sand material's bump gravel (voronoi cell holds a stone if random < density) is reduced where 3D gravel is dense
     for n in list(N):
         if n.type == 'MATH' and n.operation == 'LESS_THAN' and not n.inputs[1].is_linked \
                 and 0.02 < n.inputs[1].default_value < 0.5:
@@ -611,8 +611,8 @@ def _mat_tanah():
             k = N.new('ShaderNodeMath'); k.operation = 'MULTIPLY_ADD'
             Lk.new(attr('dekat'), k.inputs[0]); k.inputs[1].default_value = -0.8 * den; k.inputs[2].default_value = den
             Lk.new(k.outputs[0], n.inputs[1])
-    # relief tambahan lewat bump (elips mataf hanya memberi 1 cm relief geometri): gelombang injakan 0,2-1,5 m,
-    # lebih kuat di pasir lepas; dan belang gelap-terang ±2 m di lingkar tawaf
+    # extra relief through bump (the mataf ellipse only gives 1 cm of geometric relief): tread waves 0.2-1.5 m,
+    # stronger in loose sand; plus light-dark mottling ±2 m on the tawaf circle
     tc = N.new('ShaderNodeTexCoord')
     nzs = []
     for sc, det in ((0.7, 3.0), (2.6, 3.0)):
@@ -643,22 +643,22 @@ def _mat_tanah():
     for i in range(3):
         Lk.new(mt.outputs['Result'], cmb.inputs[i])
     Lk.new(cmb.outputs[0], _sock(mix.inputs, 'B', 'RGBA'))
-    # ke tepi: warna pasir wadi yang sama dengan medan_detail (terrain_hills.wadi), jadi tidak ada batas
+    # to the edge: the same wadi sand colour as medan_detail (terrain_hills.wadi), so there is no boundary
     from detail.materials import _T
     t = _T.__new__(_T); t.mat, t.nt, t.L, t._c = m, nt, Lk, {}
     wd, _ = TH.wadi(t, t.Pw())
-    # dtk 51,5-54,5 seluruh tanah menjadi warna itu: saat tanah_detail hilang (dtk 55) medan di bawahnya sama
+    # 51.5-54.5 s the whole ground turns that colour: when tanah_detail vanishes (55 s) the terrain below is the same
     te = t.m('MAXIMUM', attr('tepi'), t.ss(TH.detik(t), 51.5, 54.5))
     Lk.new(t.mix(te, _sock(mix.outputs, 'Result', 'RGBA'), wd), ci)
-    sp = b.inputs['Specular IOR Level']                    # kilau langit biru juga menyamai medan (0,08)
+    sp = b.inputs['Specular IOR Level']                    # blue sky sheen also matches the terrain (0.08)
     Lk.new(t.mixf(te, sp.default_value, 0.08), sp)
     return m
 
 
 def _mat_batu(name, stops, rough=(0.68, 0.9), speck=0.5):
-    """Batu/kerikil lepas: warna per instans (Object Info Random -> stops warna palet), belang dan bintik butir
-    (diorit 'garam merica'), debu pasir di muka atas dan di bagian bawah dekat garis pasir, kilau pernis gurun tipis.
-    Koordinat objek (bentuk berukuran 1), jadi pola ikut ukuran batu."""
+    """Loose stones/gravel: per-instance colour (Object Info Random -> palette colour stops), grain mottling and speckles
+    ('salt and pepper' diorite), sand dust on the top face and low down near the sand line, thin desert varnish sheen.
+    Object coordinates (shapes of size 1), so the pattern follows the stone size."""
     m = bpy.data.materials.get(name)
     if m is not None:
         return m
@@ -672,7 +672,7 @@ def _mat_batu(name, stops, rough=(0.68, 0.9), speck=0.5):
     for p, c in stops[1:-1]:
         e = cr.elements.new(p); e.color = (*lin(c), 1)
     Lk.new(oi.outputs['Random'], ramp.inputs[0])
-    # geser pola per instans
+    # shift the pattern per instance
     off = N.new('ShaderNodeVectorMath'); off.operation = 'MULTIPLY_ADD'
     Lk.new(tc.outputs['Object'], off.inputs[0]); off.inputs[1].default_value = (1.0, 1.0, 1.0)
     rv = N.new('ShaderNodeCombineXYZ'); mr0 = N.new('ShaderNodeMath'); mr0.operation = 'MULTIPLY'
@@ -706,11 +706,11 @@ def _mat_batu(name, stops, rough=(0.68, 0.9), speck=0.5):
         return _sock(mx.outputs, 'Result', 'RGBA')
     nA = noise(2.2, 3.0); nB = noise(9.0, 2.0); nS = noise(60.0, 1.0)
     col = cmul(ramp.outputs['Color'], rng_(nA, 0.3, 0.7, 0.82, 1.12))
-    col = cmul(col, rng_(nS, 0.35, 0.65, 1.0 - 0.35 * speck, 1.0 + 0.25 * speck))      # butir mineral
+    col = cmul(col, rng_(nS, 0.35, 0.65, 1.0 - 0.35 * speck, 1.0 + 0.25 * speck))      # mineral grains
     gn = N.new('ShaderNodeNewGeometry'); sep = N.new('ShaderNodeSeparateXYZ'); Lk.new(gn.outputs['Normal'], sep.inputs[0])
     so = N.new('ShaderNodeSeparateXYZ'); Lk.new(tc.outputs['Object'], so.inputs[0])
     top = rng_(sep.outputs['Z'], 0.6, 0.97, 0.0, 0.45)
-    low = rng_(so.outputs['Z'], -0.25, 0.05, 0.55, 0.0)                                  # bagian bawah berdebu
+    low = rng_(so.outputs['Z'], -0.25, 0.05, 0.55, 0.0)                                  # dusty lower part
     dust = N.new('ShaderNodeMath'); dust.operation = 'MAXIMUM'; dust.use_clamp = True
     Lk.new(top, dust.inputs[0]); Lk.new(low, dust.inputs[1])
     dm = N.new('ShaderNodeMath'); dm.operation = 'MULTIPLY'; Lk.new(dust.outputs[0], dm.inputs[0])
@@ -733,23 +733,23 @@ def _mat_batu(name, stops, rough=(0.68, 0.9), speck=0.5):
 
 
 def _mat_batu_gelap():
-    """Diorit dan granodiorit setempat (BRIEF 6): abu-abu kehijauan sampai gelap, lapuk cokelat; palet rock/stone_dark."""
+    """Local diorite and granodiorite (BRIEF 6): greenish grey to dark, weathered brown; rock/stone_dark palette."""
     return _mat_batu(NAME + '_batu', [(0.0, PALETTE['stone_dark'][0]), (0.3, (0.30, 0.30, 0.27)),
                                       (0.55, PALETTE['rock'][0]), (0.75, (0.40, 0.33, 0.26)), (1.0, (0.46, 0.43, 0.38))])
 
 
 def _mat_batu_terang():
-    """Kerikil/batu terang: Syumaisi kuning-kemerahan (palet stone_yellow), krem, kemerahan, sedikit kuarsa."""
+    """Light gravel/stones: yellow-reddish Shumaysi (palette stone_yellow), cream, reddish, a little quartz."""
     return _mat_batu(NAME + '_batu_terang', [(0.0, PALETTE['stone_yellow'][0]), (0.3, (0.64, 0.58, 0.49)),
                                              (0.55, (0.50, 0.37, 0.27)), (0.8, (0.47, 0.45, 0.41)),
                                              (1.0, (0.63, 0.60, 0.54))], rough=(0.72, 0.92), speck=0.3)
 
 
-# ============================================================================== bentuk batu (prototipe instans)
+# ============================================================================== stone shapes (instance prototypes)
 
 def _shape(name, rng, subdiv, lobes, cuts, aniso, mat, coll):
-    """Batu tak beraturan dari ikosfer: tonjolan frekuensi rendah, pipih, faset potongan bidang (tepi membulat karena
-    shading halus). Ukuran terbesar 1 (skala instans = ukuran dalam meter), pusat kotak di asal."""
+    """Irregular stone from an icosphere: low-frequency bumps, flattened, plane-cut facets (edges rounded by
+    smooth shading). Largest dimension 1 (instance scale = size in metres), box centre at the origin."""
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=1.0)
     co = np.array([v.co[:] for v in bm.verts]); n = co / np.linalg.norm(co, axis=1)[:, None]
@@ -762,7 +762,7 @@ def _shape(name, rng, subdiv, lobes, cuts, aniso, mat, coll):
         d = rng.normal(size=3); d[2] *= 0.6; d /= np.linalg.norm(d)
         p = co @ d; off = np.quantile(p, rng.uniform(0.72, 0.9))
         co -= np.maximum(p - off, 0)[:, None] * d[None, :] * 0.93
-    zl = co[:, 2].min(); zcut = zl + 0.18 * (co[:, 2].max() - zl)       # alas agak datar (terbenam)
+    zl = co[:, 2].min(); zcut = zl + 0.18 * (co[:, 2].max() - zl)       # fairly flat base (buried)
     co[:, 2] = np.where(co[:, 2] < zcut, zcut - (zcut - co[:, 2]) * 0.3, co[:, 2])
     lo, hi = co.min(0), co.max(0); co -= (lo + hi) / 2; co /= (hi - lo).max()
     for v, c in zip(bm.verts, co):
@@ -803,7 +803,7 @@ def _make_protos(subs):
     rng = np.random.default_rng(SEED + 7)
     rock = TH.mat_bongkah(); dark = _mat_batu_gelap(); light = _mat_batu_terang()
     P = {'kerikil': [], 'batu': [], 'bongkah': [], 'puing': []}
-    # kerikil: 5 diorit (2 aus air, 3 bersudut), 3 terang (1 aus air, 2 bersudut); kerikil wadi kebanyakan bersudut
+    # gravel: 5 diorite (2 water-worn, 3 angular), 3 light (1 water-worn, 2 angular); wadi gravel is mostly angular
     for i in range(8):
         rounded = i in (0, 1, 5)
         P['kerikil'].append(_shape(f'{NAME}_kerikil_{i:02d}', rng, 3,
@@ -811,17 +811,17 @@ def _make_protos(subs):
                                    0 if rounded else int(rng.integers(2, 5)),
                                    (1.0, rng.uniform(0.7, 0.95), rng.uniform(0.5, 0.75)),
                                    dark if i < 5 else light, subs['kerikil']))
-    # batu: 8 diorit berfaset, 2 terang (Syumaisi)
+    # stones: 8 faceted diorite, 2 light (Shumaysi)
     for i in range(10):
         P['batu'].append(_shape(f'{NAME}_batu_{i:02d}', rng, 4, [(0.12, 1.4), (0.08, 2.6), (0.03, 5.0)],
                                 int(rng.integers(3, 6)), (1.0, rng.uniform(0.65, 0.95), rng.uniform(0.5, 0.8)),
                                 dark if i < 8 else light, subs['batu']))
-    # bongkah: 6 bentuk, lebih kasar
+    # boulders: 6 shapes, rougher
     for i in range(6):
         P['bongkah'].append(_shape(f'{NAME}_bongkah_{i:02d}', rng, 4, [(0.14, 1.3), (0.10, 2.4), (0.05, 4.5)],
                                    int(rng.integers(4, 8)), (1.0, rng.uniform(0.7, 0.95), rng.uniform(0.55, 0.85)),
                                    rock, subs['bongkah']))
-    # puing bongkaran (dtk 52-70): batu dinding dan pecahan plester, bersudut
+    # demolition rubble (52-70 s): wall stones and plaster fragments, angular
     puing = TH.mat_puing()
     for i in range(6):
         P['puing'].append(_shape(f'{NAME}_puing_{i:02d}', rng, 3, [(0.10, 1.6), (0.05, 3.5)], int(rng.integers(6, 10)),
@@ -829,10 +829,10 @@ def _make_protos(subs):
     return P
 
 
-# ============================================================================== Geometry Nodes taburan
+# ============================================================================== Geometry Nodes scatter
 
 def _tree(proto_coll):
-    """Pohon node per koleksi bentuk (koleksi dipasang di node Collection Info, tidak lewat input modifier)."""
+    """Node tree per shape collection (the collection is set on the Collection Info node, not via a modifier input)."""
     nm = NAME + '_tabur_' + proto_coll.name.split('_')[-1]
     ng = bpy.data.node_groups.get(nm)
     if ng is not None:
@@ -850,7 +850,7 @@ def _tree(proto_coll):
     st = N.new('GeometryNodeInputSceneTime')
     cmp = N.new('FunctionNodeCompare'); cmp.data_type = 'FLOAT'; cmp.operation = 'GREATER_EQUAL'
     L.new(st.outputs['Frame'], cmp.inputs[0]); L.new(named('f_out', 'FLOAT'), cmp.inputs[1])
-    # f_in (hanya puing): belum ada sebelum frame itu; atribut yang tidak ada terbaca 0
+    # f_in (rubble only): absent before that frame; a missing attribute reads as 0
     cm2 = N.new('FunctionNodeCompare'); cm2.data_type = 'FLOAT'; cm2.operation = 'LESS_THAN'
     L.new(st.outputs['Frame'], cm2.inputs[0]); L.new(named('f_in', 'FLOAT'), cm2.inputs[1])
     orr = N.new('FunctionNodeBooleanMath'); orr.operation = 'OR'
@@ -899,7 +899,7 @@ def _ray_patch(bvh, x, y):
 
 
 def _place(rng, protos, idx, size, flat, bury, zsurf, tilt):
-    """Skala, rotasi, z pusat untuk instans: alas bentuk terbenam `bury` x tinggi di bawah permukaan."""
+    """Scale, rotation, centre z for instances: shape base buried `bury` x height below the surface."""
     n = len(idx)
     sx = size * rng.uniform(0.85, 1.15, n); sy = size * flat[0]; sz = size * flat[1]
     zlo = np.array([protos[i][1] for i in idx]); zhi = np.array([protos[i][2] for i in idx])
@@ -909,20 +909,20 @@ def _place(rng, protos, idx, size, flat, bury, zsurf, tilt):
 
 
 def _peb_fade(x, y, z, cams):
-    """Peluang kerikil instans (0-1) menurut jarak ke kamera dekat dan bingkainya. Disimpan juga di tanah sebagai
-    atribut 'dekat': kerikil bump bahan pasir dikurangi di tempat kerikil 3D rapat (serah terima tanpa batas)."""
+    """Gravel instance probability (0-1) by distance to the near camera and its frame. Also stored on the ground as
+    attribute 'dekat': the sand material's bump gravel is reduced where 3D gravel is dense (seamless handover)."""
     D = _dist_cam(x, y, z, cams)
     p = np.where(D < PEB_D0, 1.0, (PEB_D0 / np.maximum(D, 1e-3)) ** 1.5) * (1.0 - _ss(PEB_D1, PEB_FADE, D))
     return p * _in_frame(x, y, z, cams)
 
 
 def _scatter_near(ctx, coll, subs, protos, bvh):
-    """Kerikil di depan lensa dan batu di seluruh tanah."""
+    """Gravel in front of the lens and stones over the whole ground."""
     rng = np.random.default_rng(SEED + 3)
     cams = _cams(T_DEKAT)
     camp = np.array([c[0] for c in cams])
     out = {}
-    # ---- kerikil
+    # ---- gravel
     x0, x1 = camp[:, 0].min() - PEB_FADE, camp[:, 0].max() + PEB_FADE
     y0, y1 = camp[:, 1].min() - PEB_FADE, camp[:, 1].max() + PEB_FADE
     n = rng.poisson((x1 - x0) * (y1 - y0) * PEB_RHO)
@@ -947,7 +947,7 @@ def _scatter_near(ctx, coll, subs, protos, bvh):
     sk, rot, z = _place(rng, protos['kerikil'], idx, size, flat, rng.uniform(0.3, 0.5, m), zs, 0.25)
     out['kerikil'] = _scatter_obj('kerikil_detail', coll, subs['kerikil'], np.stack([x, y, z], 1), idx, rot, sk, f)
     n_peb = m
-    # ---- batu
+    # ---- stones
     A = np.pi * R_PATCH ** 2
     n = rng.poisson(A * STONE_RHO * 2.0)
     rr = R_PATCH * np.sqrt(rng.random(n)); aa = rng.uniform(0, TAU, n)
@@ -980,11 +980,11 @@ def _scatter_near(ctx, coll, subs, protos, bvh):
     return out, n_peb, m
 
 
-# ============================================================================== bongkah lereng
+# ============================================================================== slope boulders
 
 def _boulders(ctx, coll, subs, protos, H):
-    """Bongkah granit di lereng: padat di bawah singkapan dan di alur, jarang di pasir. Tinggi dan kemiringan dari
-    terrain_hills.Heights (sama dengan medan_detail)."""
+    """Granite boulders on slopes: dense below outcrops and in channels, sparse on sand. Height and slope from
+    terrain_hills.Heights (same as medan_detail)."""
     rng = np.random.default_rng(SEED + 5)
     s = BOUL_STEP; g = np.arange(-BOUL_R[1], BOUL_R[1] + s, s)
     X, Y = np.meshgrid(g, g); x = X.ravel() + rng.uniform(-0.5, 0.5, X.size) * s
@@ -1001,7 +1001,7 @@ def _boulders(ctx, coll, subs, protos, H):
     tl = ctx.lot_far.at(x, y, 999.0); keep = tl > 0
     x, y, tl = x[keep], y[keep], tl[keep]
     size = _powerlaw(rng, len(x), *BOUL_SIZE, BOUL_POW)
-    far = np.minimum(1.0, 420.0 / np.hypot(x, y))                      # jauh: hanya yang masih tampak
+    far = np.minimum(1.0, 420.0 / np.hypot(x, y))                      # far: only those still visible
     keep = size > 0.5 / far * 0.8
     x, y, tl, size = x[keep], y[keep], tl[keep], size[keep]; m = len(x)
     t = np.where(tl < 900, tl + 0.5, 999.0)
@@ -1017,7 +1017,7 @@ def _boulders(ctx, coll, subs, protos, H):
     flat = (rng.uniform(0.7, 1.0, m), rng.uniform(0.5, 0.85, m))
     sk, rot, z = _place(rng, protos['bongkah'], idx, size, flat, rng.uniform(0.28, 0.45, m), zs, 0.0)
     up = Vector((0, 0, 1))
-    for i in range(m):                                                  # condong mengikuti lereng (setengahnya)
+    for i in range(m):                                                  # tilted to follow the slope (halfway)
         nv = Vector((-gx[i], -gy[i], 1.0)).normalized()
         q = up.rotation_difference(nv.lerp(up, 0.5).normalized())
         e_ = (q.to_matrix() @ Matrix.Rotation(rot[i, 2], 3, 'Z')).to_euler('XYZ')
@@ -1043,8 +1043,8 @@ def _boulders(ctx, coll, subs, protos, H):
 
 
 def _puing(coll, subs, protos, H, D):
-    """Timbunan puing di tanah gusuran: muncul sesudah rumah di titik itu hilang (citytime.trad_out), diangkut sebelum
-    lantai, plaza, atau kota modern menutupnya."""
+    """Rubble heaps on cleared ground: appear after the house at that point is gone (citytime.trad_out), hauled away
+    before a floor, plaza or modern city covers them."""
     rng = np.random.default_rng(SEED + 9); W = TH.waktu(); n = 5200
     a = rng.uniform(0, TAU, n); r = np.sqrt(rng.uniform(95.0 ** 2, 620.0 ** 2, n)); x, y = r * np.cos(a), r * np.sin(a)
     tb = W['bersih'].at(x, y, 80.0); dl = H.M['lama'].at(x, y, 40.0)
@@ -1055,7 +1055,7 @@ def _puing(coll, subs, protos, H, D):
     plz = TH.plaza_mask().at(u, v, 40.0) < 4.0
     for i in range(len(x)):
         R = 1.6 + 6.0 * rng.random() ** 1.6; hh = R * rng.uniform(0.14, 0.30); m = int(rng.uniform(11, 17) * R)
-        q = rng.uniform(0, TAU, m); rr = R * rng.power(1.5, m) * np.where(rng.random(m) < 0.12, 2.2, 1.0)      # 12% tercecer
+        q = rng.uniform(0, TAU, m); rr = R * rng.power(1.5, m) * np.where(rng.random(m) < 0.12, 2.2, 1.0)      # 12% strewn about
         el = rng.uniform(0.55, 1.0); b = rng.uniform(0, TAU)
         px, py = rr * np.cos(q), rr * np.sin(q) * el
         X.append(x[i] + px * math.cos(b) - py * math.sin(b)); Y.append(y[i] + px * math.sin(b) + py * math.cos(b))
@@ -1104,7 +1104,7 @@ def build(scene):
     n_pu = _puing(coll, subs, protos, H, D)
     t5 = time.time()
     nb = ', '.join(f'{k} {n}' for k, (_, n) in bould.items())
-    print(f'[terrain_detail] tanah {n_patch[0]} titik / {n_patch[1]} segitiga; kerikil {n_peb}, batu {n_stone}, '
-          f'bongkah {nb}, puing {n_pu}; lantai_pasir disembunyikan={hid}; waktu: tata letak early {ctx.t_layout[0]:.0f} + hijaz '
-          f'{ctx.t_layout[1]:.0f} + raster {t1 - t0 - sum(ctx.t_layout):.0f}, tanah {t2 - t1:.0f} (delaunay '
-          f'{t_dt:.0f}), taburan {t3 - t2:.0f}, medan {t4 - t3:.0f}, bongkah {t5 - t4:.0f}, total {t5 - t0:.0f} dtk', flush=True)
+    print(f'[terrain_detail] ground {n_patch[0]} points / {n_patch[1]} triangles; gravel {n_peb}, stones {n_stone}, '
+          f'boulders {nb}, rubble {n_pu}; lantai_pasir hidden={hid}; time: early layout {ctx.t_layout[0]:.0f} + hijaz '
+          f'{ctx.t_layout[1]:.0f} + raster {t1 - t0 - sum(ctx.t_layout):.0f}, ground {t2 - t1:.0f} (delaunay '
+          f'{t_dt:.0f}), scatter {t3 - t2:.0f}, terrain {t4 - t3:.0f}, boulders {t5 - t4:.0f}, total {t5 - t0:.0f} s', flush=True)

@@ -1,51 +1,22 @@
-# Arsip proses: bahan film breakdown
+# Gallery
 
-Bahan untuk film breakdown ±30 detik (tahap 11 di [`docs/PLAN.md`](../docs/PLAN.md)) yang menunjukkan proses dari riset sampai hasil sinematik. Setiap tahap menyimpan **bidikan pahlawan** yang sama (detik dan kamera sama), supaya breakdown bisa berpindah tahap dengan wipe tanpa ada yang bergeser.
+Stills from every stage of the production. The same moments were rendered again and again, so you can follow one shot from boxes to the final image. Small labels such as "dtk 9.0" mean "second 9.0" (Indonesian *detik*).
 
-Gambar di sini JPG ringan. Video dan data mentah ada di cabang `arsip-media` (tanpa riwayat bersama `main`). Commit setiap tahap dicatat di tabel bawah, supaya adegannya bisa dirakit dan dirender ulang kapan pun dengan `git checkout <commit>`.
-
-## Bidikan pahlawan
-
-Daftar ada di `tools/arsip.py` (`PAHLAWAN`):
-
-| Detik | Isi |
+| Folder | What it shows |
 |---|---|
-| 9,0 | Kain putih turun, rumah tepi runtuh berdebu (babak 1) |
-| 14,0 | Close-up batu Ka'bah saat kain terangkat |
-| 46,5 | Halaman Utsmani dari udara |
-| 54,0 | Perluasan Saudi pertama, rumah tepi dibongkar |
-| 78,5 | Senja, komposisi akhir |
+| [`stage2_animatic/v1`](stage2_animatic/v1/contact_sheet.jpg) | The first complete version in boxes. The camera still jumps |
+| [`stage2_animatic/v2`](stage2_animatic/v2/contact_sheet.jpg) | Smooth camera, and a higher view at seconds 42 to 49 so the Ka'bah stays visible |
+| [`stage2_animatic/v4`](stage2_animatic/v4/contact_sheet.jpg) | The approved version, with the corrected Ottoman mosque and more sky at the end |
+| [`stage2_ottoman_plan`](stage2_ottoman_plan/stills_final.jpg) | Correcting the Ottoman mosque: the plan from above, several rounds of stills, and the 1880 panorama it was compared with |
+| [`stage3_look/v2`](stage3_look/v2/comp_0690.jpg) | Light, haze and colour for each of the eight eras, still on simple boxes |
+| [`stage3_look/v3_final_camera`](stage3_look/v3_final_camera/contact_sheet.jpg) | The new ending with a lower camera and a larger sky |
+| [`stage4_act1`](stage4_act1/act1_4k_contact_sheet.jpg) | The first ten seconds in final quality, used as a test: sunrise, collapse, dust and the fixes |
+| [`stage4_film_preview`](stage4_film_preview/preview_v1_contact_sheet.jpg) | The first complete GPU render. Only the first ten seconds are detailed |
+| [`stage5_detail`](stage5_detail/wave2_combined.jpg) | Detailed modules: courtyard, old houses, hills, Saudi mosque, Clock Tower, modern city |
+| [`final_film`](final_film/contact_sheet.jpg) | Twelve frames of the finished film before the final grade, and the last frame in 4K |
 
-Setiap tahap berikutnya menjalankan:
+The hero moments (`hero_*.jpg`) are second 9.0 (houses collapse), 14.0 (stonework of the Ka'bah), 46.5 (Ottoman courtyard), 54.0 (first Saudi expansion) and 78.5 (dusk).
 
-```bash
-python tools/arsip.py frames DIR_FRAMES arsip/tahapN_nama/vX
-```
+The renders are by ardhofortana, [CC BY-NC 4.0](../LICENSE-MEDIA.md). `stage2_ottoman_plan/1880_panorama_sadiq_bey.jpg` is a photograph by Muhammad Sadiq Bey from the Khalili Collections, CC BY-SA 3.0.
 
-## Isi
-
-| Folder | Tahap | Isi | Commit |
-|---|---|---|---|
-| `tahap2_animatic/v1` | Animatic kotak abu-abu pertama | Pahlawan + lembar kontak, 960 px | `38b4f55` |
-| `tahap2_animatic/v2` | Kamera dihaluskan, dtk 42–49,5 sudut tinggi | Pahlawan + lembar kontak | `98ad140` |
-| `tahap2_animatic/v4` | Masjid Utsmani timur–barat, 19 pintu, 7 menara; kamera akhir langit lapang | Pahlawan + lembar kontak (versi disetujui) | `84b69cb` |
-| `tahap2_rework_utsmani` | Perbaikan bentuk masjid Utsmani | Denah dari atas dengan label pintu dan menara, iterasi still arkade, perbandingan dengan lukisan akhir abad ke-19 (Khalili Collection, MSS 1169) dan panorama 1880 (Muhammad Sadiq Bey) | `84b69cb` |
-| `tahap3_tampilan/v2` | 8 still tampilan per babak, 1920 px: haze, langit senja, grade | Still disetujui (masjid Utsmani masih denah lama) | `4983997` |
-| `tahap3_tampilan/v3_kamera_akhir` | Kamera akhir didongakkan, langit ±36% bingkai | Still dtk 72,5 / 75 / 78,5 dan perbandingan | `0ff6a7f` |
-
-Gambar acuan pihak lain (lukisan Khalili, panorama 1880) disertakan untuk film breakdown nonkomersial, atas keputusan pemilik proyek; cantumkan sumbernya bila ditampilkan.
-
-## Cabang `arsip-media`
-
-Video animatic v1, v2, potongan kamera akhir v3, dan v4 (tanpa kode waktu), ditambah snapshot data medan, OpenStreetMap, dan matchmove. Ambil hanya bila perlu:
-
-```bash
-git clone --branch arsip-media --single-branch https://github.com/ardhofortana/makkah-80 makkah-80-media
-```
-
-Commit tahap lain: setup server `2d316ce`, BRIEF dan foto senja HD `44f3480`.
-
-- `tahap4_pratinjau_film/pratinjau_film_v1_kontak.jpg`: 16 frame dari pratinjau pertama seluruh film di GPU (1280 px, 22 Desember 2026). Detik 10-80 masih kotak abu-abu.
-- `tahap9_final/`: 12 frame dari film final 85 detik dan frame terakhirnya dalam 4K (23 Desember 2026).
-- `tahap11_breakdown/`: papan cerita film proses 30 detik (10 panel contoh, 23 Desember 2026). Dibuat dengan `making_of/layers.py` (lapisan clay dan rangka dari adegan final) dan `making_of/papan.py`.
-- `tahap11_breakdown/film_proses_kontak.jpg`: 12 frame dari film proses 30 detik yang sudah jadi (23 Desember 2026). Videonya (1080p) di cabang `arsip-media`, `video/film_proses_1080p.mp4`.
+Videos of the earlier versions are on the separate branch [`arsip-media`](https://github.com/ardhofortana/makkah-80/tree/arsip-media).

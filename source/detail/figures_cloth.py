@@ -1,41 +1,41 @@
-"""Rangka, badan, dan KAIN SIMULASI untuk figur jamaah (tahap 5). Dipakai oleh detail/figures.py.
+"""Skeleton, body and SIMULATED CLOTH for the crowd figures (stage 5). Used by detail/figures.py.
 
-Tiap busana adalah pola kain sungguhan (kemeja potongan T, jubah lebar, kerudung lonceng dengan lubang muka, kain ihram
-yang dililit) yang dikenakan pada badan polos dan disimulasikan (XPBD, numpy) sepanjang satu garis waktu pose:
-    berpakaian (lengan terentang -> turun) -> jalan langkah panjang (siklus berulang) -> jalan langkah pendek -> pose diam.
-Siklus jalan terakhir dijadikan putaran tertutup (silang-pudar dua siklus), lalu dicuplik NW pose; jadi lipatan, patahan
-di siku, dan ayunan kelim adalah hasil fisika, bukan pahatan. Topologi tetap di semua pose.
+Each garment is a real cloth pattern (T-cut shirt, wide robe, bell veil with a face opening, wrapped ihram cloth)
+put on a plain body and simulated (XPBD, numpy) along one pose timeline:
+    dressing (arms spread -> lowered) -> walking with long steps (repeating cycle) -> walking with short steps -> standing poses.
+The last walk cycle is made into a closed loop (cross-fade of two cycles), then sampled into NW poses; so the folds, the creases
+at the elbow and the swing of the hem are results of physics, not sculpted. The topology is fixed across all poses.
 
-    badan(wanita)          badan polos (tanpa kepala) dari primitif anatomi yang disatukan (voxel remesh) + bobot rangka
-    param_jalan/param_diam pose kinematik; tulang() -> transformasi tulang; kulit() -> verteks badan pada pose itu
-    pola_*                 pembuat pola kain: dict(init, rest, F, uv, pin, pin_w)
-    simulasi()             satu lapis kain di atas badan + lapisan sebelumnya
-    bake(nama, resep)      semua lapisan satu resep -> npz di cache/bake/crowd (hash masukan)
-Dijalankan sendiri sebagai proses anak:  blender -b -t 1 --factory-startup --python figures_cloth.py -- <resep> <keluaran.npz>
+    badan(wanita)          plain body (no head) from anatomical primitives merged together (voxel remesh) + skeleton weights
+    param_jalan/param_diam kinematic poses; tulang() -> bone transforms; kulit() -> body vertices in that pose
+    pola_*                 cloth pattern makers: dict(init, rest, F, uv, pin, pin_w)
+    simulasi()             one layer of cloth over the body + the previous layers
+    bake(nama, resep)      all layers of one recipe -> npz in cache/bake/crowd (input hash)
+Run on its own as a child process:  blender -b -t 1 --factory-startup --python figures_cloth.py -- <recipe> <output.npz>
 
-Sumbu lokal figur: +X arah hadap, +Y kiri, +Z atas, asal di tanah di bawah panggul; tinggi model 1,70 m.
+Figure local axes: +X facing direction, +Y left, +Z up, origin on the ground below the pelvis; model height 1.70 m.
 """
 import hashlib, json, math, os, sys, time
 import numpy as np
 import bpy
 
-VERSI = 8                       # naikkan bila cara simulasi berubah (hash bake ikut berubah)
+VERSI = 8                       # raise when the way of simulating changes (the bake hash changes with it)
 FPS = 24
-NW = 24                         # pose per siklus jalan yang disimpan
+NW = 24                         # stored poses per walk cycle
 GAITS = ('panjang', 'pendek')
-DIAM = ('diam0', 'diam1', 'diam2', 'diam3')      # berdiri santai, bersedekap, berdoa, bertumpu satu kaki
+DIAM = ('diam0', 'diam1', 'diam2', 'diam3')      # standing at ease, arms folded, praying, weight on one leg
 NI = len(DIAM)
 
-# panjang langkah (m), bagian tumpu, angkat kaki ayun, ayun lengan, bengkok siku, condong, puntir, goyang, laju acuan (m/s)
+# step length (m), stance fraction, swing-foot lift, arm swing, elbow bend, lean, twist, sway, reference speed (m/s)
 GAIT = {
     'panjang': dict(step=0.60, beta=0.62, clear=0.055, arm=math.radians(17), elbow=math.radians(17),
                     lean=math.radians(3.5), twist=math.radians(4.5), sway=0.014, v=1.15),
     'pendek':  dict(step=0.42, beta=0.65, clear=0.040, arm=math.radians(9), elbow=math.radians(13),
                     lean=math.radians(2.5), twist=math.radians(3.0), sway=0.011, v=0.66),
 }
-L1, L2 = 0.42, 0.41             # paha, betis
-HEEL_ANK = (0.055, 0.075)       # pergelangan kaki relatif tumit (maju, naik)
-BALL, TOE = 0.17, 0.245         # pangkal jari / ujung jari dari tumit
+L1, L2 = 0.42, 0.41             # thigh, shin
+HEEL_ANK = (0.055, 0.075)       # ankle relative to the heel (forward, up)
+BALL, TOE = 0.17, 0.245         # ball of the foot / toe tip from the heel
 HIP = 0.895
 
 TORSO_M = [(0.80, 0.100, 0.150), (0.92, 0.116, 0.172), (1.04, 0.106, 0.150), (1.16, 0.112, 0.160),
@@ -49,7 +49,7 @@ BODY = {False: dict(torso=TORSO_M, sh=(0.185, 1.415), hip_y=0.088, ua=0.30, fa=0
 Z_PINGGANG = 1.04
 
 
-# ---------------------------------------------------------------- matematika kecil
+# ---------------------------------------------------------------- small maths
 
 def _ss(x):
     x = min(max(x, 0.0), 1.0)
@@ -74,7 +74,7 @@ def _rz(a):
 
 
 def _rmin(a, b):
-    """Rotasi terkecil yang membawa arah a ke b."""
+    """Smallest rotation that takes direction a to b."""
     a, b = _n(a), _n(b); v = np.cross(a, b); c = float(a @ b)
     K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
     return np.eye(3) + K + K @ K / max(1 + c, 1e-6)
@@ -90,14 +90,14 @@ def _tegak(v, d):
 
 
 def _ik2(a, b, la, lb, pole):
-    """Sendi tengah dan ujung nyata dua ruas a -> b, bengkok ke arah pole."""
+    """Middle joint and actual end of a two-segment chain a -> b, bent towards pole."""
     d = b - a; D = min(max(float(np.linalg.norm(d)), 1e-4), la + lb - 1e-4); e = _n(d)
     x = (la * la - lb * lb + D * D) / (2 * D); h = math.sqrt(max(la * la - x * x, 0.0))
     n = pole - e * float(pole @ e)
     return a + e * x + _n(n) * h, a + e * D
 
 
-# ---------------------------------------------------------------- kaki
+# ---------------------------------------------------------------- legs
 
 def _rot2(v, a):
     c, s = math.cos(a), math.sin(a)
@@ -105,8 +105,8 @@ def _rot2(v, a):
 
 
 def _kaki(p, g):
-    """Tumit (x, z), pergelangan, sudut telapak (+ = jari naik), sudut jari, tumpu? untuk fase kaki p (0 = tumit menapak).
-    x relatif panggul; kaki tumpu diam terhadap tanah (mundur Lc per siklus terhadap badan)."""
+    """Heel (x, z), ankle, sole angle (+ = toes up), toe angle, stance? for leg phase p (0 = heel strike).
+    x relative to the pelvis; the stance foot is still relative to the ground (moves back Lc per cycle relative to the body)."""
     Lc, be = 2 * g['step'], g['beta']
     x_hs = Lc * be / 2 - HEEL_ANK[0] - 0.05
     p1, p2 = 0.07, be - 0.22
@@ -138,7 +138,7 @@ _HIPZ = {}
 
 
 def _hip_curve(gname):
-    """Tinggi panggul sepanjang siklus: dibatasi kaki tumpu (hampir lurus), dihaluskan."""
+    """Pelvis height along the cycle: limited by the stance leg (almost straight), smoothed."""
     if gname not in _HIPZ:
         g = GAIT[gname]; us = np.arange(120) / 120; z = np.zeros(120); Lk = 0.992 * (L1 + L2)
         for i, u in enumerate(us):
@@ -153,13 +153,13 @@ def _hip_curve(gname):
     return _HIPZ[gname]
 
 
-# ---------------------------------------------------------------- pose (parameter), sendi, tulang
+# ---------------------------------------------------------------- pose (parameters), joints, bones
 
 SISI = (('R', -1, 0.0), ('L', 1, 0.5))
 
 
 def _sendi(par, B):
-    """Titik sendi dari parameter pose: panggul, pinggang, bahu, leher + rotasi panggul/dada/kepala."""
+    """Joint points from the pose parameters: pelvis, waist, shoulders, neck + pelvis/chest/head rotations."""
     hz, sway = par['hz'], par['sway']
     po = np.array([0.0, sway, hz]); Rp = _rz(par['tw_p']) @ _ry(par['lean'] * 0.4)
     wo = po + Rp @ np.array([0, 0, Z_PINGGANG - 0.90]); Rc = _ry(par['lean'] + par['bungkuk'] * 0.5) @ _rx(par['miring']) @ _rz(par['tw_c'])
@@ -182,11 +182,11 @@ def _dasar():
 
 
 def _lengan(par, B, gaya, kind, g=None, u=0.0):
-    """Isi arah lengan (atas, bawah, tangan) per sisi menurut mode lengan gaya['lengan']: {sisi: mode}."""
+    """Fill the arm directions (upper, lower, hand) per side from the arm mode gaya['lengan']: {side: mode}."""
     J = _sendi(par, B); Rc = J['dada'][1]; wo = J['dada'][0]
     dz = par['hz'] - 0.90
     mode = dict(R='ayun', L='ayun'); mode.update(gaya.get('lengan', {}))
-    if kind == 'diam1':                      # bersedekap di atas pusar (kanan di atas kiri)
+    if kind == 'diam1':                      # arms folded above the navel (right over left)
         mode = {s: ('sedekap' if m in ('ayun', 'kerudung') else m) for s, m in mode.items()}
     if kind == 'diam2':
         mode = {s: ('doa' if m in ('ayun', 'kerudung') else m) for s, m in mode.items()}
@@ -195,7 +195,7 @@ def _lengan(par, B, gaya, kind, g=None, u=0.0):
         sh = J['bahu' + s]; m = mode[s]
         sw = 0.0
         if g is not None:
-            sw = -par['ank'][s][0] / 0.33             # -1..1 berlawanan kaki sisi yang sama
+            sw = -par['ank'][s][0] / 0.33             # -1..1 opposite to the leg on the same side
         if m == 'ayun':
             if g is not None:
                 th = g['arm'] * sw; ab = ARM_DOWN + math.radians(1.5)
@@ -225,7 +225,7 @@ def _lengan(par, B, gaya, kind, g=None, u=0.0):
 
 
 def _jempol(d):
-    """Arah jempol alami untuk arah lengan bawah d: ke depan saat lengan tergantung, ke atas saat mendatar."""
+    """Natural thumb direction for forearm direction d: forwards when the arm hangs, up when it is horizontal."""
     return _n(np.array([max(-d[2], 0.0) + 0.15, 0.0, max(0.0, 1.0 - abs(d[2])) * 1.4]))
 
 
@@ -246,7 +246,7 @@ def param_diam(kind, wanita, gaya=None):
     par.update(lean=math.radians(1.0) + 0.5 * gaya.get('lean', 0.0), bungkuk=gaya.get('bungkuk', 0.0), toleh=gaya.get('toleh', 0.0),
                angguk=math.radians({'diam1': 13, 'diam2': 8}.get(kind, 4)) + gaya.get('angguk', 0.0))
     ank = {'R': (-0.035, -0.115), 'L': (0.0, 0.105)}
-    if kind == 'diam3':                      # berat di kaki kanan, kaki kiri lepas ke depan samping
+    if kind == 'diam3':                      # weight on the right leg, left leg loose out to the front and side
         par.update(sway=-0.040, miring=math.radians(-2.0), tw_p=math.radians(5), hz=HIP - 0.006, toleh=par['toleh'] + math.radians(9))
         ank = {'R': (-0.02, -0.085), 'L': (0.10, 0.165)}
     par['ank'] = {s: np.array([ank[s][0] + HEEL_ANK[0], ank[s][1], HEEL_ANK[1]]) for s in 'RL'}
@@ -255,15 +255,15 @@ def param_diam(kind, wanita, gaya=None):
 
 
 def param_duduk(wanita, gaya=None):
-    """Duduk di kursi roda: tungkai ke depan, telapak di pijakan. Dihitung dengan panggul setinggi orang berdiri (pola kain
-    memakai tinggi berdiri); perakit menurunkannya TURUN_DUDUK m."""
+    """Sitting in a wheelchair: legs forward, feet on the footrests. Computed with the pelvis at standing height (the cloth patterns
+    use the standing height); the assembly code lowers it by TURUN_DUDUK m."""
     par = param_diam('diam0', wanita, gaya); par.update(hz=0.535 + TURUN_DUDUK, lean=math.radians(-6.0), angguk=math.radians(8) + (gaya or {}).get('angguk', 0.0))
     par['ank'] = {s: np.array([0.47, sg * 0.10, 0.175 + TURUN_DUDUK]) for s, sg, _ in SISI}; par['fa'] = {'R': 0.12, 'L': 0.12}; par['ft'] = dict(par['fa'])
     return _lengan(par, BODY[wanita], gaya or {}, 'duduk')
 
 
 def param_rentang(wanita, naik=0.0):
-    """Berpakaian: berdiri, lengan terentang mendatar (naik: sudut di atas mendatar)."""
+    """Dressing: standing, arms spread horizontally (naik: angle above horizontal)."""
     par = param_diam('diam0', wanita)
     for s, sg, _ in SISI:
         d = _n(np.array([0.0, sg * math.cos(naik), math.sin(naik)])); par['arm'][s] = (d, d, d, _jempol(d))
@@ -272,7 +272,7 @@ def param_rentang(wanita, naik=0.0):
 
 
 def param_rehat(wanita):
-    """Pose rehat badan untuk bobot kulit: lengan 45 derajat."""
+    """Body rest pose for the skin weights: arms at 45 degrees."""
     par = param_rentang(wanita); par['lean'] = 0.0; par['angguk'] = 0.0
     for s, sg, _ in SISI:
         d = _n(np.array([0.0, sg, -1.0])); par['arm'][s] = (d, d, d, _jempol(d))
@@ -280,7 +280,7 @@ def param_rehat(wanita):
 
 
 def campur(a, b, t):
-    """Antara dua parameter pose (arah lengan dinormalkan)."""
+    """Blend between two sets of pose parameters (arm directions normalised)."""
     if t <= 0: return a
     if t >= 1: return b
     out = {}
@@ -300,7 +300,7 @@ TULANG = ['panggul', 'dada', 'kepala', 'lenganAtasR', 'lenganBawahR', 'tanganR',
 
 
 def _kerangka(par, B):
-    """{tulang: (titik pangkal, R bingkai, arah)}."""
+    """{bone: (base point, frame R, direction)}."""
     J = _sendi(par, B); out = {k: (J[k][0], J[k][1], None) for k in ('panggul', 'dada', 'kepala')}
     for s, sg, _ in SISI:
         sh = J['bahu' + s]; d1, d2, dh, _ = par['arm'][s]; el = sh + B['ua'] * d1; wr = el + B['fa'] * d2
@@ -315,7 +315,7 @@ _REST = {}
 
 
 def tulang(par, wanita):
-    """{tulang: (R, o_rehat, o_pose)}: p' = R (p - o_rehat) + o_pose terhadap badan rehat."""
+    """{bone: (R, o_rehat, o_pose)}: p' = R (p - o_rehat) + o_pose relative to the rest body."""
     B = BODY[wanita]
     if wanita not in _REST:
         _REST[wanita] = _kerangka(param_rehat(wanita), B)
@@ -327,7 +327,7 @@ def tulang(par, wanita):
             Rp = out[root][0]
             for nm in chain:
                 R = _rmin(Rp @ K0[nm + s][2], K1[nm + s][2]) @ Rp
-                if nm == 'lenganBawah':                       # putaran lengan bawah: jempol ke arah acuan pose
+                if nm == 'lenganBawah':                       # forearm rotation: thumb towards the pose's reference direction
                     d0, d = K0[nm + s][2], K1[nm + s][2]; e = R @ _tegak(_jempol(d0), d0); q = _tegak(par['arm'][s][3], d)
                     R = _raxis(d, math.atan2(float(np.cross(e, q) @ d), float(e @ q))) @ R
                 out[nm + s] = (R, K0[nm + s][0], K1[nm + s][0]); Rp = R
@@ -336,7 +336,7 @@ def tulang(par, wanita):
 
 
 def kulit(V, W, T):
-    """Verteks rehat V berbobot W (n, tulang) pada transformasi T."""
+    """Rest vertices V with weights W (n, bones) under transforms T."""
     out = np.zeros_like(V, float)
     for i, k in enumerate(TULANG):
         w = W[:, i]
@@ -346,10 +346,10 @@ def kulit(V, W, T):
     return out
 
 
-# ---------------------------------------------------------------- badan
+# ---------------------------------------------------------------- body
 
 def _loft(rings, tutup=True):
-    """Kulit di antara cincin (nr, M, 3) + tutup kipas: verteks, muka (normal ke luar untuk cincin bawah -> atas CCW)."""
+    """Skin between rings (nr, M, 3) + fan caps: vertices, faces (normals outwards for rings bottom -> top, CCW)."""
     R = np.asarray(rings, float); nr, M = R.shape[:2]; V = R.reshape(-1, 3); F = []
     for i in range(nr - 1):
         for j in range(M):
@@ -361,7 +361,7 @@ def _loft(rings, tutup=True):
 
 
 def _anggota(P, r, M=16, pipih=None):
-    """Tabung sepanjang garis lurus/patah P dengan jari-jari r (dan rasio pipih sumbu kedua)."""
+    """Tube along the straight line or polyline P with radii r (and flattening ratio of the second axis)."""
     P = np.asarray(P, float); T = np.gradient(P, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True)
     n = _n(np.cross(T[0], (1.0, 0.02, 0.01))); a = np.linspace(0, 2 * math.pi, M, endpoint=False); rings = []
     for i in range(len(P)):
@@ -376,7 +376,7 @@ def _mesh(name, V, F):
 
 
 def _tetangga_rata(n, E, X, it=1, lam=0.5):
-    """Penghalusan Laplacian X (n, k) lewat rusuk E."""
+    """Laplacian smoothing of X (n, k) over edges E."""
     E = np.asarray(E); deg = np.bincount(E.ravel(), minlength=n).astype(float)[:, None]
     for _ in range(it):
         S = np.zeros_like(X); np.add.at(S, E[:, 0], X[E[:, 1]]); np.add.at(S, E[:, 1], X[E[:, 0]])
@@ -396,19 +396,19 @@ _BADAN = {}
 
 
 def badan(wanita, voxel=0.016):
-    """Badan rehat tanpa kepala, tangan, dan telapak kaki: dict(V, F, W, E). Leher naik ke dalam kepala."""
+    """Rest body without head, hands and feet: dict(V, F, W, E). The neck rises into the head."""
     if (wanita, voxel) in _BADAN:
         return _BADAN[wanita, voxel]
     B = BODY[wanita]; K = _kerangka(param_rehat(wanita), B); q = B['tebal']; parts = []
     a = np.linspace(0, 2 * math.pi, 28, endpoint=False)
     parts.append(_loft([np.stack([ax * np.cos(a) + (0.006 if z > 1.2 else -0.004), by * np.sin(a), np.full(28, z)], -1) for z, ax, by in B['torso']]))
-    # leher + bidang trapezius
+    # neck + trapezius planes
     hc = np.array(B['head'][0]); nk = B['neck']
     parts.append(_anggota([(-0.012, 0, 1.40), (-0.010, 0, 1.45), (-0.004, 0, 1.50), (0.006, 0, 1.55), (hc[0] - 0.01, 0, 1.60)], [nk * 1.5, nk * 1.25, nk, nk * 0.97, nk * 0.95]))
     for s, sg, _ in SISI:
         sh, el, wr = K['lenganAtas' + s][0], K['lenganBawah' + s][0], K['tangan' + s][0]; d = _n(el - sh); d2 = _n(wr - el)
         base = np.array([0.0, sg * 0.045, 1.440 if not wanita else 1.425])
-        parts.append(_anggota([base, (base + sh) / 2 + np.array([0, 0, 0.004]), sh], [0.040, 0.046, 0.052 * q]))                   # trapezius ke bahu
+        parts.append(_anggota([base, (base + sh) / 2 + np.array([0, 0, 0.004]), sh], [0.040, 0.046, 0.052 * q]))                   # trapezius to the shoulder
         parts.append(_anggota([sh - d * 0.03, sh + d * 0.02, sh + d * 0.07, sh + d * 0.15, sh + d * 0.24, el], np.array([0.044, 0.058, 0.057, 0.049, 0.043, 0.041]) * q))
         parts.append(_anggota([el - d2 * 0.01, el + d2 * 0.05, el + d2 * 0.12, el + d2 * 0.20, wr + d2 * 0.02], np.array([0.040, 0.043, 0.038, 0.031, 0.027]) * q, pipih=[1, 1, 1, 0.9, 0.78]))
         hp, kn, an = K['paha' + s][0], K['betis' + s][0], K['kaki' + s][0]; t = _n(kn - hp); u = _n(an - kn); bk = np.array([-0.012, 0, 0])
@@ -426,7 +426,7 @@ def badan(wanita, voxel=0.016):
     f = [tuple(p.vertices) for p in me.polygons]
     ob.evaluated_get(dg).to_mesh_clear(); d = ob.data; bpy.data.objects.remove(ob); bpy.data.meshes.remove(d)
     E = _rusuk(f); v = _tetangga_rata(len(v), E, v, 4 if voxel < 0.02 else 1, 0.5)
-    # bobot: kapsul ternormalkan terdekat, lalu dihaluskan sepanjang permukaan
+    # weights: nearest normalised capsule, then smoothed along the surface
     seg = {'panggul': ((0, 0, 0.84), (0, 0, 0.99), 0.17), 'dada': ((0, 0, 1.10), (0, 0, 1.42), 0.17), 'kepala': ((0.0, 0, 1.515), (0.015, 0, 1.62), 0.055)}
     for s in 'RL':
         for nm, ln, r in (('lenganAtas', B['ua'], 0.052), ('lenganBawah', B['fa'], 0.036), ('paha', L1, 0.085), ('betis', L2, 0.05)):
@@ -447,14 +447,14 @@ def _bobot_satu(n, k):
     return W
 
 
-# ---------------------------------------------------------------- tangan dan telapak kaki (geometri tampil dan penabrak)
+# ---------------------------------------------------------------- hands and feet (visible geometry and colliders)
 
 def tangan(wanita, s, halus=True):
-    """Tangan sederhana berjari pada posisi rehat: telapak, jempol terpisah, telunjuk sedikit lepas, jari lain merapat dan
-    sedikit menekuk. Mengembalikan (V, F) dalam koordinat rehat (dibawa tulang 'tangan')."""
+    """Simple hand with fingers at the rest position: palm, separate thumb, index finger slightly apart, the other fingers
+    together and slightly bent. Returns (V, F) in rest coordinates (carried by the 'tangan' [hand] bone)."""
     B = BODY[wanita]; o, _, d = _kerangka(param_rehat(wanita), B)['tangan' + s]; sg = -1 if s == 'R' else 1
     e1 = d; e2 = _tegak(_jempol(d), d); e3 = _n(np.cross(e1, e2)) * 1.0
-    if e3 @ np.array([0, -sg, -1.0]) < 0: e3 = -e3                          # normal telapak: ke dalam/bawah
+    if e3 @ np.array([0, -sg, -1.0]) < 0: e3 = -e3                          # palm normal: inwards/downwards
     k = 0.92 if wanita else 1.0
     P = lambda a, b, c: o + k * (a * e1 + b * e2 + c * e3)
     V, F, n = [], [], 0
@@ -493,8 +493,8 @@ def tangan(wanita, s, halus=True):
 
 
 def telapak(wanita, s, halus=True, sandal=False):
-    """Telapak kaki rehat relatif bingkai tulang 'kaki' (asal = pergelangan). Mengembalikan daftar (V, F, bahan, ruas):
-    ruas 1 = jari (ikut sudut jari), 0 = telapak."""
+    """Rest foot relative to the frame of bone 'kaki' [foot] (origin = ankle). Returns a list of (V, F, material, segment):
+    segment 1 = toes (follow the toe angle), 0 = sole."""
     M = 10 if halus else 6; k = 0.93 if wanita else 1.0
     sec = [(-0.012, 0.020, 0.030, 0.016), (0.000, 0.052, 0.052, 0.004), (0.030, 0.064, 0.078, 0.0), (0.070, 0.066, 0.088, 0.0), (0.110, 0.076, 0.066, 0.0),
            (0.155, 0.092, 0.046, 0.0), (0.185, 0.095, 0.036, 0.0), (0.215, 0.090, 0.027, 0.001), (0.240, 0.072, 0.021, 0.002), (0.254, 0.040, 0.013, 0.004)]
@@ -502,7 +502,7 @@ def telapak(wanita, s, halus=True, sandal=False):
         sec = [sec[i] for i in (0, 2, 4, 6, 9)]
     a = np.linspace(0, 2 * math.pi, M, endpoint=False); sg = -1 if s == 'R' else 1; rings = []
     for x, w, h, z0 in sec:
-        yc = -sg * 0.010 * max(0.0, (x - 0.12) / 0.13)                       # sisi jempol lebih maju
+        yc = -sg * 0.010 * max(0.0, (x - 0.12) / 0.13)                       # big-toe side reaches further forward
         c, q = np.cos(a), np.sin(a); zz = np.where(q > 0, z0 + h * (0.42 + 0.58 * np.abs(q) ** 0.9), z0 + h * 0.42 * (1 - np.abs(q) ** 0.45))
         rings.append(np.stack([np.full(M, x), yc + 0.5 * w * c, zz], -1) * k)
     v, f = _loft(rings); f = [tuple(reversed(x)) for x in f] if _isi(v, f) < 0 else f
@@ -513,7 +513,7 @@ def telapak(wanita, s, halus=True, sandal=False):
         ol = [(cx + lx * math.cos(q) * 1.0, (1 if math.sin(q) >= 0 else -1) * wy(cx + lx * math.cos(q)) * abs(math.sin(q)) ** 0.6) for q in t]
         rr = [np.array([(x, y, z) for x, y in ol]) * k for z in (-0.013, 0.002)]
         v, f = _loft(rr); f = [tuple(reversed(x)) for x in f] if _isi(v, f) < 0 else f; out.append((v, f, 'sandal'))
-        if halus:                                                          # tali: pita di punggung kaki dan di belakang tumit
+        if halus:                                                          # straps: bands over the instep and behind the heel
             for xs, zc, hw in (((0.150, 0.165), 0.047, 0.052), ((0.055, 0.045), 0.088, 0.040)):
                 q = np.linspace(0, math.pi, 9); r0 = np.array([(xs[0] + 0.012, hw * math.cos(b), 0.002 + (zc) * math.sin(b) ** 0.8) for b in q]); r1 = r0 + np.array([xs[1] - xs[0] - 0.018, 0, 0.003])
                 v = np.concatenate([r0, r1]) * k; f = [(i, i + 9, i + 10, i + 1) for i in range(8)]; out.append((v, f, 'sandal'))
@@ -522,7 +522,7 @@ def telapak(wanita, s, halus=True, sandal=False):
 
 
 def _isi(V, F):
-    """Volume bertanda (untuk arah normal)."""
+    """Signed volume (for the normal direction)."""
     s = 0.0
     for f in F:
         for i in range(1, len(f) - 1):
@@ -531,17 +531,17 @@ def _isi(V, F):
 
 
 def pose_telapak(v, par, s, K):
-    """Telapak pada pose: ruas jari menekuk di pangkal jari (kaki tumpu berjinjit, jari tetap rata)."""
+    """Foot in a pose: the toe segment bends at the ball (the stance foot rises onto its toes, which stay flat)."""
     o, R, _ = K['kaki' + s]; sg = -1 if s == 'R' else 1; bx = BALL - HEEL_ANK[0]; w = np.clip((v[:, 0] - bx + 0.012) / 0.024, 0, 1)[:, None]
     A = v @ R.T; pb = np.array([bx, 0, -HEEL_ANK[1] + 0.006]); Rt = _rz(sg * math.radians(7)) @ _ry(-par['ft'][s])
     return o + (1 - w) * A + w * (R @ pb + (v - pb) @ Rt.T)
 
 
-# ---------------------------------------------------------------- garis waktu pose
+# ---------------------------------------------------------------- pose timeline
 
 def garis_waktu(wanita, gaya, dress):
-    """[(parameter pose)] per frame simulasi + daftar cuplikan: {'panjang': (f0, periode)}, {'diam0': f}."""
-    if gaya.get('duduk'):                    # satu pose diam saja
+    """[(pose parameters)] per simulation frame + list of samples: {'panjang': (f0, period)}, {'diam0': f}."""
+    if gaya.get('duduk'):                    # one standing pose only
         D = param_duduk(wanita, gaya); return [D] * 70, {k: 69 for k in DIAM}
     D = {k: param_diam(k, wanita, gaya) for k in DIAM}; P = []
     mulai = param_rentang(wanita, math.radians(6)) if dress == 'T' else D['diam0']
@@ -555,14 +555,14 @@ def garis_waktu(wanita, gaya, dress):
         g = GAIT[gn]; T = 2 * g['step'] / g['v'] * FPS; n = int(math.ceil(3.0 * T)) + 2; f0 = len(P); nb = 10
         for i in range(n):
             q = param_jalan(gn, (i / T) % 1.0, wanita, gaya); P.append(campur(prev, q, _ss((i + 1) / nb)))
-        mark[gn] = (f0 + T, T); prev = P[-1]              # fase 0 tepat di awal siklus ke-2
+        mark[gn] = (f0 + T, T); prev = P[-1]              # phase 0 exactly at the start of the 2nd cycle
     for k in DIAM:
         P += [campur(prev, D[k], _ss((i + 1) / 14)) for i in range(14)] + [D[k]] * 22
         mark[k] = len(P) - 1; prev = D[k]
     return P, mark
 
 
-# ---------------------------------------------------------------- pola kain
+# ---------------------------------------------------------------- cloth patterns
 
 def _uvF(F, uv):
     return [[tuple(map(float, uv[i])) for i in f] for f in F]
@@ -570,9 +570,9 @@ def _uvF(F, uv):
 
 def pola_T(B, panjang=0.12, dada=0.27, kelim=0.40, lengan=0.52, lebar_l=0.17, ujung_l=0.13, leher=0.078, buka=False, h=0.027, bahu=0.006,
            dalam=0.17, celah=0.05, z_leher=None, pin='leher'):
-    """Potongan T: panel depan dan belakang dilas di sisi, bawah lengan, dan bahu. panjang: tinggi kelim dari tanah; dada/kelim:
-    setengah lebar panel; lengan: jangkauan lengan dari sisi badan; lebar_l/ujung_l: tinggi lubang lengan di pangkal/ujung.
-    lebar_l besar + dada besar = jubah/aba (lengan = lebar kain). buka: panel depan terbelah (jubah)."""
+    """T cut: front and back panels welded at the sides, under the arms and at the shoulders. panjang: hem height above the ground;
+    dada/kelim [chest/hem]: half panel width; lengan: sleeve reach from the side of the body; lebar_l/ujung_l: armhole height at root/end.
+    Large lebar_l + large dada = robe/aba (sleeve = cloth width). buka: front panel split open (robe)."""
     zt = z_leher or (B['sh'][1] + 0.080); H = zt - panjang; nr = int(round(H / h)); ns = max(3, int(round(lebar_l / h)))
     nb = max(4, int(round(0.5 * (dada + kelim) / h))); nl = max(0, int(round(lengan / h)))
     jn = max(2, int(round(leher / (dada / nb))))
@@ -586,7 +586,7 @@ def pola_T(B, panjang=0.12, dada=0.27, kelim=0.40, lengan=0.52, lebar_l=0.17, uj
     wrow = lambda i: dada + (kelim - dada) * max(0.0, (i - ns) / max(nr - ns, 1)) ** 0.9
 
     def titik(side, i, j):
-        """side +1 depan / -1 belakang; i baris dari bahu; j kolom (|j| <= nb badan, > nb lengan)."""
+        """side +1 front / -1 back; i row from the shoulder; j column (|j| <= nb body, > nb sleeve)."""
         s = zrow(i); aj = abs(j); sg = 1 if j >= 0 else -1
         if aj <= nb:
             c = aj / nb; w = wrow(i); y = c * w; ztop = -bahu * c
@@ -620,7 +620,7 @@ def pola_T(B, panjang=0.12, dada=0.27, kelim=0.40, lengan=0.52, lebar_l=0.17, uj
                     pass
                 q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
                 if buka and side > 0 and 0 in (j, j + 1):
-                    # belahan: kolom tengah digandakan (tepi kanan dan kiri terpisah)
+                    # front opening: the middle column is doubled (right and left edges separate)
                     r = []
                     for a, b in q:
                         if b == 0:
@@ -633,8 +633,8 @@ def pola_T(B, panjang=0.12, dada=0.27, kelim=0.40, lengan=0.52, lebar_l=0.17, uj
                     r = [add(*titik(side, a, b)) for a, b in q]
                 F.append(tuple(r) if side > 0 else tuple(reversed(r)))
     VI = np.array(VI)
-    # bentuk rehat: tabung (bukan panel terlipat datar, supaya jahitan tidak menarik depan dan belakang jadi satu). Panjang busur
-    # mendatar = lebar panel, tegak = panjang panel; di bahu kain membulat dari depan ke belakang.
+    # rest shape: a tube (not flat folded panels, so that the seams do not pull front and back into one). Horizontal
+    # arc length = panel width, vertical = panel length; at the shoulders the cloth rounds over from front to back.
     R = np.zeros((len(VI), 3))
     for k_, v_ in idx.items():
         if k_[0] == 't':
@@ -669,23 +669,23 @@ def pola_T(B, panjang=0.12, dada=0.27, kelim=0.40, lengan=0.52, lebar_l=0.17, uj
 
 def pola_lonceng(B, atas=0.022, s_dpn=0.70, s_blk=0.80, s_smp=0.74, penuh=0.30, muka=(0.092, 0.066), muka_dz=-0.010, terbuka=False, h=0.026,
                  longgar=0.012, dagu=0.0, bahu_y=0.30, bahu_x=0.20, celah=0.05, tudung=0.0, putar=0.0):
-    """Kerudung/jubah berkerudung sebagai lonceng berpusat di ubun-ubun: jarak s sepanjang kain, keliling rehat 2 pi rho(s) dengan
-    rho mengikuti bulat kepala lalu melebar dengan lereng 'penuh'. Lubang muka = oval (setengah tinggi, setengah lebar) dijepit di
-    kepala. terbuka: belahan depan dari dagu ke bawah (ghutra, burnus, abaya kepala). s_*: panjang kain dari ubun-ubun ke kelim."""
+    """Veil / hooded robe as a bell centred on the crown: distance s along the cloth, rest circumference 2 pi rho(s), where
+    rho follows the roundness of the head and then widens with slope 'penuh'. Face opening = oval (half height, half width) clamped
+    to the head. terbuka: front opening from the chin down (ghutra, burnus, head abaya). s_*: cloth length from crown to hem."""
     hc, hr = np.array(B['head'][0]), np.array(B['head'][1]); top = hc + np.array([-0.012, 0, hr[2] + atas]); S = max(s_dpn, s_blk, s_smp)
     n = int(round(S / h)); r_kep = hr[1] + longgar + 0.004
-    s_kep = 0.155                                               # panjang busur ubun-ubun -> sisi kepala
+    s_kep = 0.155                                               # arc length crown -> side of the head
     sh = lambda ph: s_blk + (s_dpn - s_blk) * 0.5 * (1 + np.cos(ph)) + (s_smp - 0.5 * (s_dpn + s_blk)) * np.sin(ph) ** 2
     rho = lambda s: np.where(s < s_kep, r_kep * 1.18 * np.sin(np.minimum(s / s_kep, 1) * math.pi / 2), r_kep * 1.18 + penuh * (s - s_kep))
-    # profil awal (di luar badan): setengah lebar Y dan X pada panjang s
+    # initial profile (outside the body): half widths in Y and X at length s
     zz = [0.0]; ss = np.linspace(0, S, 200); wy = np.zeros(200); wx = np.zeros(200); z = np.zeros(200)
-    sh_drop = (top[2] - (B['sh'][1] + 0.065))                   # turun dari ubun-ubun ke bahu
+    sh_drop = (top[2] - (B['sh'][1] + 0.065))                   # drop from the crown to the shoulders
     for i, s in enumerate(ss):
         if s < s_kep:
             a = s / s_kep * math.pi / 2; wy[i] = (hr[1] + longgar) * math.sin(a); wx[i] = (hr[0] + longgar + tudung) * math.sin(a); z[i] = -(hr[2] * 0.9 + atas) * (1 - math.cos(a))
         else:
             q = s - s_kep; z0 = -(hr[2] * 0.9 + atas); d1 = max(sh_drop + z0 + 0.0, 0.0) if False else sh_drop + z0
-            if q < 0.12:                                       # leher: turun hampir tegak
+            if q < 0.12:                                       # neck: drops almost vertically
                 f = q / 0.12; wy[i] = hr[1] + longgar + 0.012 * f; wx[i] = hr[0] + longgar + tudung + 0.004 * f; z[i] = z0 - 0.118 * f
             else:
                 L = 0.24; f = min(1.0, (q - 0.12) / L); e = _ss(f)
@@ -693,7 +693,7 @@ def pola_lonceng(B, atas=0.022, s_dpn=0.70, s_blk=0.80, s_smp=0.74, penuh=0.30, 
                 wx[i] = hr[0] + longgar + tudung + 0.004 + (bahu_x - hr[0] - longgar - 0.004 - tudung) * e + max(0, q - 0.12 - L) * 0.16
                 dz = math.sqrt(max(L * L - (bahu_y - 0.10) ** 2, 0.0025)); z[i] = z0 - 0.118 - dz * f - max(0, q - 0.12 - L) * 0.985
     VI, VR, UV = [top.copy()], [np.zeros(3)], [(0.0, 0.0)]
-    # bentuk rehat: permukaan putar berjari-jari rho(s), tinggi dari ds^2 - drho^2
+    # rest shape: surface of revolution with radius rho(s), height from ds^2 - drho^2
     rr = rho(ss); hh = np.concatenate([[0], np.cumsum(np.sqrt(np.maximum(np.diff(ss) ** 2 - np.diff(rr) ** 2, 1e-10)))])
     fz, fy = muka; zf = hc[2] + muka_dz
     s_of_z = lambda zq: float(np.interp(top[2] - zq, -z, ss))
@@ -701,7 +701,7 @@ def pola_lonceng(B, atas=0.022, s_dpn=0.70, s_blk=0.80, s_smp=0.74, penuh=0.30, 
     rings, pins, pw = [], [], []
     rng = np.random.default_rng(int(S * 1e4) + int(penuh * 1e4)); ph0 = rng.uniform(0, 6.28, 4)
 
-    def lubang(s):                                             # setengah sudut lubang muka pada s
+    def lubang(s):                                             # half angle of the face opening at s
         if s <= s0 or (s >= s1 and not terbuka): return 0.0
         if s >= s1: return math.asin(min(0.9, celah * 0.5 / max(float(np.interp(s, ss, wx)), 0.05)))
         t = (s - s0) / (s1 - s0) * 2 - 1; y = fy * math.sqrt(max(1 - t * t, 0.0))
@@ -713,7 +713,7 @@ def pola_lonceng(B, atas=0.022, s_dpn=0.70, s_blk=0.80, s_smp=0.74, penuh=0.30, 
         ph = (np.arange(m) + 0.5 * (k % 2)) * 2 * math.pi / m if tutup else a0 + (2 * math.pi - 2 * a0) * np.arange(m + 1) / m
         ids = []
         for j, p in enumerate(ph):
-            sp = s if s < 0.33 else 0.33 + (s - 0.33) * (float(sh(p)) - 0.33) / (S - 0.33)      # kelim miring
+            sp = s if s < 0.33 else 0.33 + (s - 0.33) * (float(sh(p)) - 0.33) / (S - 0.33)      # slanted hem
             a, b = float(np.interp(sp, ss, wx)), float(np.interp(sp, ss, wy)); zc = float(np.interp(sp, ss, z)); rs = float(np.interp(sp, ss, rr)); hs = float(np.interp(sp, ss, hh))
             lip = 1 + (0.045 * _ss((sp - 0.40) / 0.3)) * (math.sin(7 * p + ph0[0]) + 0.7 * math.sin(11 * p + ph0[1]) + 0.5 * math.sin(4 * p + ph0[2]))
             ids.append(len(VI)); VI.append(top + np.array([a * math.cos(p) * lip, b * math.sin(p) * lip, zc]))
@@ -735,7 +735,7 @@ def pola_lonceng(B, atas=0.022, s_dpn=0.70, s_blk=0.80, s_smp=0.74, penuh=0.30, 
 
 
 def _selimut(V, zs, longgar, dua=None):
-    """Jari-jari kutub selubung cembung titik V per tingkat zs (72 arah) terhadap pusat (cx, cy) per tingkat."""
+    """Polar radii of the convex envelope of points V per level zs (72 directions) about the centre (cx, cy) of each level."""
     th = np.linspace(0, 2 * math.pi, 72, endpoint=False); C = np.stack([np.cos(th), np.sin(th)], 1); out, cen = [], []
     for z in zs:
         m = np.abs(V[:, 2] - z) < 0.02
@@ -747,14 +747,14 @@ def _selimut(V, zs, longgar, dua=None):
 
 def pola_lilit(V, z_atas, z_bawah, keliling=1.12, tumpang=0.7, mulai=-0.6, longgar=0.016, kelim=1.25, h=0.026, miring=None, gulung=0.014, pin_h=0.03,
                a3=True, pin_w=1.0, pin_f=None):
-    """Kain persegi yang dililit di badan V (verteks pose awal, m): izar, rida', burd. Tepi atas z_atas(phi), bawah z_bawah(phi);
-    mulai: sudut tepi awal; tumpang: sudut tumpang (rad), lapisan akhir di luar. keliling: kelonggaran keliling di atas; kelim: di bawah."""
+    """Rectangular cloth wrapped around body V (initial-pose vertices, m): izar, rida', burd. Top edge z_atas(phi), bottom z_bawah(phi);
+    mulai: angle of the starting edge; tumpang: overlap angle (rad), the last layer outside. keliling: girth slack at the top; kelim: at the bottom."""
     zs = np.arange(max(0.10, float(np.min(z_bawah(np.linspace(0, 6.28, 40)))) - 0.03), float(np.max(z_atas(np.linspace(0, 6.28, 40)))) + 0.03, 0.02)
     th, R, C = _selimut(V, zs, longgar)
-    if a3:                                                      # kain tegang di antara tingkat: selubung cekung terhadap z
+    if a3:                                                      # cloth taut between levels: the envelope is not concave along z
         for s in (16, 8, 4, 2, 1, 2, 4, 8):
             if 2 * s < len(zs): R[s:-s] = np.maximum(R[s:-s], 0.5 * (R[:-2 * s] + R[2 * s:]))
-    for i in range(len(zs) - 2, -1, -1): R[i] = np.maximum(R[i], R[i + 1] - 0.10 * 0.02)      # menggantung lurus
+    for i in range(len(zs) - 2, -1, -1): R[i] = np.maximum(R[i], R[i + 1] - 0.10 * 0.02)      # hangs straight down
     ker = np.ones(3) / 3; C = np.stack([np.convolve(np.pad(C[:, k], 1, mode='edge'), ker, 'valid') for k in (0, 1)], 1)
     tot = 2 * math.pi + tumpang; Lm = float(R.mean() * tot); nc = int(round(Lm * 0.5 * (keliling + kelim) / h)); u = np.linspace(0, 1, nc + 1); phi = mulai + u * tot
     Hm = float(np.mean(z_atas(phi) - z_bawah(phi))); nr = int(round(Hm / h)); VI, VR, UV = [], [], []
@@ -770,16 +770,16 @@ def pola_lilit(V, z_atas, z_bawah, keliling=1.12, tumpang=0.7, mulai=-0.6, longg
     N = nc + 1; F = [(i * N + j, (i + 1) * N + j, (i + 1) * N + j + 1, i * N + j + 1) for i in range(nr) for j in range(nc)]
     npr = max(1, int(round(pin_h / h))); pins = [i * N + j for i in range(npr) for j in range(N)]
     pwt = np.array([pin_w if pin_f is None else pin_f(float(phi[k % N])) for k in pins]); pins = np.array(pins, int)[pwt > 0]; pwt = pwt[pwt > 0]
-    luar = np.tile(0.012 * np.clip((u * tot - 2 * math.pi) / 0.35 + 1, 0, 1), nr + 1)          # tumpangan: lapisan luar lebih jauh dari badan
+    luar = np.tile(0.012 * np.clip((u * tot - 2 * math.pi) / 0.35 + 1, 0, 1), nr + 1)          # overlap: the outer layer is further from the body
     return dict(init=np.array(VI), rest=np.array(VR), F=F, uv=np.array(UV), pin=pins, pin_w=pwt.astype(float), luar=luar)
 
 
 def pola_selempang(V, sisi=1, y0=0.02, y1=0.17, dpn=0.36, blk=0.44, h=0.024, longgar=0.022, penuh=1.8):
-    """Ujung rida' yang disampirkan melewati bahu (sisi +1 = kiri): lembar tergantung di dada dan punggung, terlipat memanjang."""
+    """End of the rida' thrown over the shoulder (sisi [side] +1 = left): a sheet hanging on chest and back, folded lengthwise."""
     ny = int(round((y1 - y0) * penuh / h)); VI, VR, UV = [], [], []; col = []
     for j in range(ny + 1):
         y = sisi * (y0 + (y1 - y0) * j / ny); m = np.abs(V[:, 1] - y) < 0.022; p = V[m & (V[:, 2] > 0.95)]
-        # profil luar badan di bidang ini: depan (x maks per z), puncak, belakang
+        # outer body profile in this plane: front (max x per z), top, back
         zs = np.arange(0.96, p[:, 2].max() + 0.001, 0.03); f = []; b = []
         for z in zs:
             q = p[np.abs(p[:, 2] - z) < 0.035]
@@ -803,18 +803,18 @@ def pola_selempang(V, sisi=1, y0=0.02, y1=0.17, dpn=0.36, blk=0.44, h=0.024, lon
     return dict(init=np.array(VI), rest=np.array(VR), F=F, uv=np.array(UV), pin=np.array(pins, int), pin_w=np.full(len(pins), 1.0))
 
 
-# ---------------------------------------------------------------- simulasi (XPBD langkah kecil, numpy)
-# Kenapa bukan modifier Cloth: tabrakannya tanpa CCD, jadi kaki yang melangkah menembus gamis pada langkah waktu yang masuk akal.
-# Di sini badan = kapsul mengecil + irisan elips + elips kepala (rumus jarak), jadi titik kain selalu didorong keluar badan.
+# ---------------------------------------------------------------- simulation (small-step XPBD, numpy)
+# Why not the Cloth modifier: its collisions have no CCD, so a stepping leg passes through the gamis at any reasonable time step.
+# Here the body = tapered capsules + elliptical slices + head ellipsoid (distance formulas), so cloth points are always pushed out.
 
-SUB = 14                        # langkah kecil per frame
-KAIN = {  # lentur: kompliansi pasangan titik berseberangan (tak berdimensi, besar = lemas); geser: diagonal; mu: gesek dengan badan
+SUB = 14                        # substeps per frame
+KAIN = {  # lentur: compliance of opposite point pairs (dimensionless, large = limp); geser [shear]: diagonals; mu: friction with the body
     'katun': dict(lentur=160.0, geser=5.0, mu=0.55), 'wol': dict(lentur=40.0, geser=2.0, mu=0.7), 'halus': dict(lentur=500.0, geser=8.0, mu=0.35),
     'linen': dict(lentur=90.0, geser=3.0, mu=0.5)}
 
 
 def _prim_rehat(wanita):
-    """Kapsul badan rehat: (tulang0, titik0, tulang1, titik1, r0, r1)."""
+    """Capsules of the rest body: (bone0, point0, bone1, point1, r0, r1)."""
     B = BODY[wanita]; K = _kerangka(param_rehat(wanita), B); q = B['tebal']; out = []; nk = B['neck']; hc = np.array(B['head'][0])
     out.append(('dada', np.array([-0.010, 0, 1.43]), 'kepala', hc + np.array([-0.012, 0, -0.03]), nk * 1.15, nk))
     for s, sg, _ in SISI:
@@ -832,7 +832,7 @@ def _prim_rehat(wanita):
 
 
 class Kolider:
-    """Primitif badan per frame, diinterpolasi per langkah kecil."""
+    """Body primitives per frame, interpolated per substep."""
 
     def __init__(self, wanita, Ts):
         pr = _prim_rehat(wanita); B = BODY[wanita]; mv = lambda T, k, x: T[k][0] @ (x - T[k][1]) + T[k][2]; f32 = np.float32
@@ -845,13 +845,13 @@ class Kolider:
         c, r = B['head']; self.hr = np.array(r, f32); self.hR = np.array([T['kepala'][0] for T in Ts], f32); self.hc = np.array([mv(T, 'kepala', np.array(c)) for T in Ts], f32)
 
     def potong(self, m):
-        """Kolider yang sama mulai frame m."""
+        """The same collider starting at frame m."""
         import copy
         k = copy.copy(self); k.P0, k.P1, k.hR, k.hc = self.P0[m:], self.P1[m:], self.hR[m:], self.hc[m:]
         k.el = [(R[m:], o0, O[m:], *q) for R, o0, O, *q in self.el]; return k
 
     def dekat(self, X, f, K=4, lengan=None):
-        """Indeks K kapsul terdekat per titik pada frame f."""
+        """Indices of the K nearest capsules per point at frame f."""
         p0, p1 = self.P0[f], self.P1[f]; D = p1 - p0; A = X[:, None] - p0[None]; t = np.clip((A * D).sum(-1) / (D * D).sum(-1), 0, 1); d = np.linalg.norm(A - t[..., None] * D, axis=-1) - self.r0 - t * (self.r1 - self.r0)
         if lengan is not None:
             for sg, ii in self.sisi.items():
@@ -859,7 +859,7 @@ class Kolider:
         return np.argpartition(d, K, axis=1)[:, :K]
 
     def dorong(self, X, Xp, f, a, b, cand, off, mu, bdn):
-        """Keluarkan X dari badan pada waktu f + a (b = waktu langkah sebelumnya); gesek terhadap gerak permukaan badan."""
+        """Push X out of the body at time f + a (b = time of the previous step); friction against the motion of the body surface."""
         g = min(f + 1, len(self.P0) - 1); L = lambda A, t: A[f] + (A[g] - A[f]) * t
         p0, p1 = L(self.P0, a), L(self.P1, a); q0, q1 = L(self.P0, b), L(self.P1, b); n = np.arange(len(X))
         P = p0[cand]; D = p1[cand] - P; A = X[:, None] - P; t = np.clip((A * D).sum(-1) / (D * D).sum(-1), 0, 1); V = A - t[..., None] * D; d = np.sqrt((V * V).sum(-1)) + 1e-9
@@ -867,7 +867,7 @@ class Kolider:
         if len(m):
             jj = j[m]; N = V[m, jj] / d[m, jj][:, None]; tt = t[m, jj][:, None]; c = cand[m, jj]; mv = (1 - tt) * (p0[c] - q0[c]) + tt * (p1[c] - q1[c])
             self._geser(X, Xp, m, N, pm[m], mv, mu)
-        for R, o0, O, lo, hi, cx in self.el:                      # irisan elips panggul / dada
+        for R, o0, O, lo, hi, cx in self.el:                      # elliptical pelvis / chest slices
             Ra, oa = L(R, a), L(O, a); Y = (X - oa) @ Ra + o0; z = Y[:, 2]; m = np.flatnonzero((z > lo) & (z < hi + 0.02) & bdn)
             if not len(m): continue
             y = Y[m]; zz = np.clip(y[:, 2], lo, hi); ax = np.interp(zz, self.tz[:, 0], self.tz[:, 1]).astype(np.float32) + off[m]; by = np.interp(zz, self.tz[:, 0], self.tz[:, 2]).astype(np.float32) + off[m]
@@ -887,7 +887,7 @@ class Kolider:
 
 
 def _warna(pairs, n):
-    """Kelompok kendala tanpa titik bersama (pewarnaan serakah)."""
+    """Constraint groups without shared points (greedy colouring)."""
     used = [0] * n; col = np.zeros(len(pairs), int)
     for i, (a, b) in enumerate(pairs):
         u = used[a] | used[b]; c = 0
@@ -897,7 +897,7 @@ def _warna(pairs, n):
 
 
 def kendala(pola, k):
-    """Kendala jarak: rusuk (kaku), diagonal kotak (geser), pasangan berseberangan (lentur)."""
+    """Distance constraints: edges (stiff), quad diagonals (shear), opposite pairs (bending)."""
     F, R = pola['F'], pola['rest']; n = len(R); E = _rusuk([tuple(f) for f in F]); C = [np.zeros(len(E))]; P = [E]; opp = {}
     dg = []
     for f in F:
@@ -909,7 +909,7 @@ def kendala(pola, k):
     bd = set()
     for (a, b), o in opp.items():
         if len(o) != 2: continue
-        q0, q1 = o                                         # titik di seberang rusuk (a, b)
+        q0, q1 = o                                         # points across edge (a, b)
         for u in {(q0[0], q1[1]), (q0[1], q1[0])} if q0[0] != q0[1] else {(q0[0], q1[0])}:
             if u[0] != u[1]: bd.add((min(u), max(u)))
     bd = np.array(sorted(bd)); P.append(bd); C.append(np.full(len(bd), k['lentur'])); P = np.concatenate(P); C = np.concatenate(C)
@@ -917,8 +917,8 @@ def kendala(pola, k):
 
 
 def simulasi(pola, Xin, kol, kain='katun', tebal=0.010, lapis=(), angin=None, log=None):
-    """Satu lapis kain di atas badan kol + lapisan sebelumnya lapis = [(F, X (nf, m, 3))]. Xin (nf, n, 3): sasaran titik terjepit.
-    tebal: jarak ke badan (m) per titik atau tunggal. angin (nf,): laju udara relatif ke -X (orang berjalan maju). -> (nf, n, 3)."""
+    """One layer of cloth over body kol + the previous layers lapis = [(F, X (nf, m, 3))]. Xin (nf, n, 3): targets of pinned points.
+    tebal: distance to the body (m), per point or single. angin (nf,): relative air speed towards -X (a person walking forward). -> (nf, n, 3)."""
     from mathutils.bvhtree import BVHTree
     k = KAIN[kain]; f32 = np.float32; nf, n = Xin.shape[:2]; P, L, C = kendala(pola, k); grp = []
     pinw = np.zeros(n); pinw[pola['pin']] = pola['pin_w']; kaku = pinw > 0.99; soft = np.flatnonzero((pinw > 0) & ~kaku); w = np.where(kaku, 0.0, 1.0).astype(f32)
@@ -931,7 +931,7 @@ def simulasi(pola, Xin, kol, kain='katun', tebal=0.010, lapis=(), angin=None, lo
     X = Xin[0].astype(f32).copy(); V = np.zeros_like(X); out = np.zeros((nf, n, 3), f32); damp = math.exp(-1.6 * dt); drag = 1.0 - math.exp(-1.3 * dt); t0 = time.time(); pk = np.flatnonzero(kaku); lengan = pola.get('lengan'); bdn = np.ones(n, bool) if lengan is None else lengan == 0
     for f in range(nf):
         h = min(f + 1, nf - 1); cand = kol.dekat(X, f, 4, lengan); plane = []
-        for F, Xl in lapis:                                # bidang kain dalam terdekat (sekali per frame)
+        for F, Xl in lapis:                                # nearest inner cloth plane (once per frame)
             tr = BVHTree.FromPolygons(Xl[f].tolist(), F); hit = [tr.find_nearest(p, 0.06) for p in X.tolist()]; m = np.array([i for i, q in enumerate(hit) if q[0] is not None], int)
             if len(m):
                 Q = np.array([hit[i][0] for i in m], f32); fi = [hit[i][2] for i in m]; N = np.array([hit[i][1] for i in m], f32)
@@ -950,12 +950,12 @@ def simulasi(pola, Xin, kol, kain='katun', tebal=0.010, lapis=(), angin=None, lo
             low = X[:, 2] < 0.008; X[low, 2] = 0.008; X[low, :2] = Xp[low, :2] + 0.4 * (X[low, :2] - Xp[low, :2])
             V = (X - Xp) / dt * damp; sp = np.sqrt((V * V).sum(1)); fast = sp > 6.0; V[fast] *= (6.0 / sp[fast])[:, None]
         out[f] = X
-        if log and (f + 1) % 100 == 0: log(f'[crowd]   frame {f + 1}/{nf} {time.time() - t0:.0f} dtk')
+        if log and (f + 1) % 100 == 0: log(f'[crowd]   frame {f + 1}/{nf} {time.time() - t0:.0f} s')
     return out
 
 
 def ikat(V, dari, dW):
-    """Bobot tulang untuk titik kain V dari verteks badan terdekat (dipakai titik terjepit)."""
+    """Bone weights for cloth points V from the nearest body vertices (used by the pinned points)."""
     from mathutils.kdtree import KDTree
     kd = KDTree(len(dari))
     for i, p in enumerate(dari): kd.insert(p, i)
@@ -964,7 +964,7 @@ def ikat(V, dari, dW):
 
 
 def putaran(X, f0, T, n=NW):
-    """n pose satu siklus tertutup dari rekaman X: silang-pudar siklus [f0, f0 + T] dengan [f0 + T, f0 + 2T]."""
+    """n poses of one closed cycle from the recording X: cross-fade cycle [f0, f0 + T] with [f0 + T, f0 + 2T]."""
     def at(f):
         i = int(math.floor(f)); i = min(i, len(X) - 2); r = min(f - i, 1.0); return X[i] * (1 - r) + X[i + 1] * r
     out = []
@@ -974,17 +974,17 @@ def putaran(X, f0, T, n=NW):
 
 
 def bake(resep, log=print):
-    """Semua lapisan resep -> [dict(nama, P (pose, n, 3), F, uv)]. resep: dict(wanita, gaya, dress, lapis=[(nama, buat, opsi)])."""
+    """All layers of a recipe -> [dict(nama, P (pose, n, 3), F, uv)]. resep [recipe]: dict(wanita, gaya, dress, lapis=[(nama, buat, opsi)])."""
     w = resep['wanita']; B = BODY[w]; gaya = resep.get('gaya', {}); bd = badan(w, 0.028); par, mark = garis_waktu(w, gaya, resep.get('dress', 'T'))
-    from detail import figures as FG                                   # kepala polos hanya dari satu fungsi
+    from detail import figures as FG                                   # plain head from one function only
     hv, _ = FG.kepala_kolider(w); V = np.concatenate([bd['V'], hv]); W = np.concatenate([bd['W'], _bobot_satu(len(hv), 'kepala')])
     Ts = [tulang(p, w) for p in par]; kol = Kolider(w, Ts); awal = kulit(V, W, Ts[0]); res = []; lapis = []
     wl = {s: W[:, [TULANG.index(k + s) for k in ('lenganAtas', 'lenganBawah', 'tangan')]].sum(1) for s in 'RL'}
-    bagian = {'semua': awal, 'badan': awal[(wl['R'] < 0.3) & (wl['L'] < 0.3)], 'tanpaR': awal[wl['R'] < 0.3], 'tanpaL': awal[wl['L'] < 0.3]}      # titik badan pose awal
+    bagian = {'semua': awal, 'badan': awal[(wl['R'] < 0.3) & (wl['L'] < 0.3)], 'tanpaR': awal[wl['R'] < 0.3], 'tanpaL': awal[wl['L'] < 0.3]}      # body points of the initial pose
     angin = np.zeros(len(par))
     for g in GAITS if GAITS[0] in mark else (): a = int(mark[g][0] - mark[g][1]); angin[a:int(mark[g][0] + 2 * mark[g][1]) + 2] = GAIT[g]['v']
     for nm, buat, opt in resep['lapis']:
-        t0 = time.time(); m0 = opt.get('mulai', 0) if resep.get('dress', 'T') == 'T' else 0; pola = buat(B, bagian, res)      # m0: frame saat kain dikenakan
+        t0 = time.time(); m0 = opt.get('mulai', 0) if resep.get('dress', 'T') == 'T' else 0; pola = buat(B, bagian, res)      # m0: frame at which the cloth is put on
         Wk = ikat(pola['init'], kulit(V, W, Ts[m0]) if m0 else awal, W); Vr = _balik(pola['init'], Wk, Ts[m0]); pin = pola['pin']; Xin = np.repeat(pola['init'][None].astype(np.float32), len(par), 0)
         for f in range(len(par)): Xin[f, pin] = kulit(Vr[pin], Wk[pin], Ts[f])
         lp = lapis if opt.get('atas', True) else (); kl = kol
@@ -992,7 +992,7 @@ def bake(resep, log=print):
         X = simulasi(pola, Xin[m0:], kl, opt.get('kain', 'katun'), opt.get('tebal', 0.010 + 0.008 * len(res)), lp, angin[m0:], log)
         if m0: X = np.concatenate([np.repeat(X[:1], m0, 0), X])
         res.append(dict(nama=nm, X=X, pola=pola)); lapis = lapis + [([tuple(f) for f in pola['F']], X)]
-        log(f'[crowd]  lapis {nm}: {len(Vr)} verteks, {len(par)} frame, {time.time() - t0:.0f} dtk')
+        log(f'[crowd]  layer {nm}: {len(Vr)} vertices, {len(par)} frames, {time.time() - t0:.0f} s')
     out = []
     for r in res:
         P = np.concatenate([putaran(r['X'], *mark[g]) for g in GAITS if g in mark] + [r['X'][mark[k] - 2:mark[k] + 1].mean(0)[None] for k in DIAM])
@@ -1001,7 +1001,7 @@ def bake(resep, log=print):
 
 
 def _balik(P, W, T):
-    """Posisi rehat titik P (pose T) dengan bobot W: invers campuran affine."""
+    """Rest position of points P (pose T) with weights W: inverse of the affine blend."""
     A = np.zeros((len(P), 3, 3)); t = np.zeros((len(P), 3))
     for i, k in enumerate(TULANG):
         R, o0, o1 = T[k]; A += W[:, i, None, None] * R; t += W[:, i, None] * (o1 - R @ o0)
@@ -1009,7 +1009,7 @@ def _balik(P, W, T):
 
 
 def pose_list():
-    """(jenis, u) untuk indeks pose 0..NP-1 (2 x NW jalan, NI diam)."""
+    """(kind, u) for pose indices 0..NP-1 (2 x NW walking, NI standing)."""
     return [(g, k / NW) for g in GAITS for k in range(NW)] + [(k, 0.0) for k in DIAM]
 
 
@@ -1019,9 +1019,10 @@ def param_pose(i, wanita, gaya):
     return param_jalan(kd, u, wanita, gaya) if kd in GAIT else param_diam(kd, wanita, gaya)
 
 
-# ---------------------------------------------------------------- resep busana (simulasi); bahan dan hiasan kepala di detail/figures.py
+# ---------------------------------------------------------------- resep busana (outfit recipes: simulation); materials and headgear in detail/figures.py
+# Keep 'resep busana' at the start of the header above: sidik() splits this file on it.
 
-_za = lambda a, b=0.0, c=0.0, d=0.0: (lambda p: a + b * np.cos(p) + c * np.abs(np.sin(p)) + d * np.sin(p))      # tinggi tepi menurut sudut (0 = depan)
+_za = lambda a, b=0.0, c=0.0, d=0.0: (lambda p: a + b * np.cos(p) + c * np.abs(np.sin(p)) + d * np.sin(p))      # edge height by angle (0 = front)
 _LGN = lambda R='ayun', L='ayun', **k: dict(lengan=dict(R=R, L=L), **k)
 
 
@@ -1030,7 +1031,7 @@ def _izar(z0=0.17, **k):
 
 
 def _atas_bahu(p):
-    """Tepi atas rida' yang menutup kedua bahu: tinggi di samping leher dan tengkuk, turun di dada."""
+    """Top edge of a rida' covering both shoulders: high beside the neck and at the nape, lower on the chest."""
     return 1.475 - 0.070 * np.maximum(np.cos(p), 0) ** 2 - 0.004 * np.maximum(-np.cos(p), 0)
 
 
@@ -1040,7 +1041,7 @@ def _rida(z=0.86, bagian='semua', **k):
 
 
 def _rida_idt(z=0.90, **k):
-    """Idtiba': lewat bawah ketiak kanan, menutup bahu kiri; ujungnya menumpang di dada kiri."""
+    """Idtiba': passes under the right armpit and covers the left shoulder; its end rests on the left chest."""
     at = lambda p: 1.335 + 0.135 * np.sin(p) - 0.030 * np.maximum(np.cos(p), 0)
     f = lambda p: 1.0 if math.sin(p) > 0.35 else 0.30
     return ('rida', lambda B, V, L: pola_lilit(V['tanpaR'], at, _za(z, 0.02, 0.0, -0.03), **{**dict(keliling=1.06, kelim=1.12, tumpang=1.5, mulai=0.25, longgar=0.016, pin_f=f), **k}), dict(kain='katun', tebal=0.012))
@@ -1048,7 +1049,7 @@ def _rida_idt(z=0.90, **k):
 
 def _gamis(kain='katun', **k): return ('gamis', lambda B, V, L: pola_T(B, **k), dict(kain=kain))
 def _aba(kain='wol', **k): return ('aba', lambda B, V, L: pola_T(B, **{**dict(panjang=0.17, dada=0.50, kelim=0.52, lengan=0.16, lebar_l=0.25, ujung_l=0.23, buka=True, celah=0.10, dalam=0.2), **k}), dict(kain=kain, tebal=0.018))
-def _lonceng(nama='khimar', kain='katun', tebal=0.021, **k): return (nama, lambda B, V, L: pola_lonceng(B, **k), dict(kain=kain, tebal=tebal, mulai=40))      # dikenakan sesudah lengan turun
+def _lonceng(nama='khimar', kain='katun', tebal=0.021, **k): return (nama, lambda B, V, L: pola_lonceng(B, **k), dict(kain=kain, tebal=tebal, mulai=40))      # put on after the arms are lowered
 
 
 _KH = dict(s_dpn=0.74, s_blk=0.86, s_smp=0.80, penuh=0.30)
@@ -1083,18 +1084,18 @@ RESEP = {
 }
 
 
-_SRC = open(os.path.abspath(__file__), encoding='utf8').read()      # dibaca saat impor: hash selalu milik kode yang berjalan
+_SRC = open(os.path.abspath(__file__), encoding='utf8').read()      # read at import time: the hash always belongs to the running code
 
 
 def sidik(nama):
-    """Hash masukan bake satu resep: kode modul ini (tanpa komentar resep lain), kepala penabrak, dan resepnya."""
+    """Input hash of one recipe's bake: the code of this module (without other recipes' comments), the collider head and the recipe."""
     inti, ekor = _SRC.split('# ---------------------------------------------------------------- resep busana', 1)
     baris = [l for l in ekor.split('RESEP = {')[1].splitlines() if l.strip().startswith(f"'{nama}':")]
     return hashlib.sha1((inti + ekor.split('RESEP = {')[0] + ''.join(baris)).encode()).hexdigest()[:14]
 
 
 def muat(nama, folder):
-    """Hasil bake satu resep dari folder (None bila belum ada): [dict(nama, P, F, uv)]."""
+    """Bake result of one recipe from folder (None if not there yet): [dict(nama, P, F, uv)]."""
     f = os.path.join(folder, f'kain_{nama}_{sidik(nama)}.npz')
     if not os.path.exists(f): return None
     with np.load(f, allow_pickle=False) as Z:
@@ -1103,7 +1104,7 @@ def muat(nama, folder):
 
 def simpan(nama, folder, lapis):
     os.makedirs(folder, exist_ok=True); f = os.path.join(folder, f'kain_{nama}_{sidik(nama)}.npz')
-    for x in os.listdir(folder):                         # hasil lama resep yang sama
+    for x in os.listdir(folder):                         # old results of the same recipe
         if x.startswith(f'kain_{nama}_') and len(x) == len(os.path.basename(f)): os.remove(os.path.join(folder, x))
     d = dict(n=len(lapis))
     for i, r in enumerate(lapis):
@@ -1112,20 +1113,20 @@ def simpan(nama, folder, lapis):
 
 
 def siapkan(folder, daftar=None, paralel=None, log=print):
-    """Bake semua resep yang belum ada, tiap resep satu proses anak Blender (paralel: CROWD_BAKE_PAR, bawaan jumlah inti - 1, maks 8)."""
+    """Bake all missing recipes, one Blender child process per recipe (parallel: CROWD_BAKE_PAR, default core count - 1, max 8)."""
     import subprocess
     perlu = [n for n in (daftar or RESEP) if muat(n, folder) is None]
     if not perlu: return
-    npar = paralel or int(os.environ.get('CROWD_BAKE_PAR', 0)) or min(8, max(1, (os.cpu_count() or 2) - 1)); jalan = []; t0 = time.time(); log(f'[crowd] simulasi kain {len(perlu)} busana, {npar} proses')
+    npar = paralel or int(os.environ.get('CROWD_BAKE_PAR', 0)) or min(8, max(1, (os.cpu_count() or 2) - 1)); jalan = []; t0 = time.time(); log(f'[crowd] cloth simulation: {len(perlu)} outfits, {npar} processes')
     while perlu or jalan:
         while perlu and len(jalan) < npar:
             n = perlu.pop(0)
-            if muat(n, folder) is not None: continue            # sudah dibuat proses lain
+            if muat(n, folder) is not None: continue            # already made by another process
             jalan.append((n, subprocess.Popen([bpy.app.binary_path, '-b', '-t', '1', '--factory-startup', '--python-exit-code', '1', '--python', os.path.abspath(__file__), '--', n, folder], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)))
         for q in list(jalan):
             if q[1].poll() is not None:
-                jalan.remove(q); log(f'[crowd]   {q[0]} {"selesai" if q[1].returncode == 0 else "GAGAL"} {time.time() - t0:.0f} dtk')
-                if q[1].returncode: raise RuntimeError(f'simulasi kain {q[0]} gagal')
+                jalan.remove(q); log(f'[crowd]   {q[0]} {"done" if q[1].returncode == 0 else "FAILED"} {time.time() - t0:.0f} s')
+                if q[1].returncode: raise RuntimeError(f'cloth simulation {q[0]} failed')
         time.sleep(0.5)
 
 

@@ -1,14 +1,14 @@
-"""Rakit adegan animatic kotak abu-abu 80 detik.
+"""Assemble the 80-second grey-box animatic scene.
 
     blender -b --python source/build_animatic.py -- [--modules kaaba,kiswah,...] [--out cache/animatic.blend]
         [--detail kaaba,early,...] [--mats final] [--render final]
 
---detail: modul yang diambil dari source/detail/<nama>.py (versi kualitas final) bila berkasnya ada; modul lain
-dari source/greybox/. Modul yang hanya ada di detail (mis. terrain_detail, physika_fx, city_dust) ikut dirakit bila disebut di
---modules. city_dust membaca kejadian dari objek yang sudah ada, jadi disebut sesudah saudi dan city. --mats final: bahan detail (lib/mats.py MODE). --render final: preset render final (lib/render.py).
+--detail: modules taken from source/detail/<name>.py (final-quality version) when the file exists; other modules
+come from source/greybox/. Modules that exist only in detail (e.g. terrain_detail, physika_fx, city_dust) are assembled too when named in
+--modules. city_dust reads events from objects already in the scene, so name it after saudi and city. --mats final: detail materials (lib/mats.py MODE). --render final: final render preset (lib/render.py).
 
-Urutan: kosongkan adegan -> render -> langit dan matahari -> kamera -> medan -> modul source/greybox/*.py.
-Setiap modul punya fungsi build(scene) dan menaruh objeknya di koleksi bernama sama.
+Order: empty the scene -> render -> sky and sun -> camera -> terrain -> modules source/greybox/*.py.
+Every module has a build(scene) function and puts its objects in a collection of the same name.
 """
 import importlib, math, os, sys, time
 import bpy
@@ -35,7 +35,7 @@ def args():
     return opt
 
 def night(t):
-    """0 siang -> 1 senja penuh (lampu menyala)."""
+    """0 day -> 1 full dusk (lamps on)."""
     x = min(max((t - 72.0) / 6.0, 0.0), 1.0)
     return x * x * (3 - 2 * x)
 
@@ -54,15 +54,15 @@ def world_and_sun(scene):
     if hasattr(sky, 'air_density'): sky.air_density = 1.4
     if hasattr(sky, 'dust_density'): sky.dust_density = 3.0
     nt.links.new(sky.outputs[0], bg.inputs[0])
-    # cahaya senja: model langit Blender meredup terlalu cepat setelah matahari terbenam. Tambahan kubah biru dengan
-    # cakrawala hangat ke arah matahari menerangi kota pada detik 72-80 (langit yang tampak diganti di komposit,
+    # dusk light: Blender's sky model dims too quickly after sunset. An extra blue dome with a
+    # warm horizon towards the sun lights the city at 72-80 s (the visible sky is replaced in compositing,
     # pipeline/look/sky.py).
     tc = nt.nodes.new('ShaderNodeTexCoord'); sep = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(tc.outputs['Generated'], sep.inputs[0])
     up = nt.nodes.new('ShaderNodeMapRange'); up.inputs['From Min'].default_value = 0.0; up.inputs['From Max'].default_value = 0.5
     up.clamp = True; nt.links.new(sep.outputs['Z'], up.inputs['Value'])
     grad = nt.nodes.new('ShaderNodeMix'); grad.data_type = 'RGBA'; nt.links.new(up.outputs[0], grad.inputs['Factor'])
     grad.inputs['A'].default_value = (0.030, 0.028, 0.034, 1); grad.inputs['B'].default_value = (0.010, 0.016, 0.036, 1)
-    sund = nt.nodes.new('ShaderNodeCombineXYZ')                            # arah matahari mendatar, dikunci per 0,5 dtk
+    sund = nt.nodes.new('ShaderNodeCombineXYZ')                            # horizontal sun direction, keyed every 0.5 s
     flat = nt.nodes.new('ShaderNodeVectorMath'); flat.operation = 'MULTIPLY'; flat.inputs[1].default_value = (1, 1, 0)
     nt.links.new(tc.outputs['Generated'], flat.inputs[0])
     nrm = nt.nodes.new('ShaderNodeVectorMath'); nrm.operation = 'NORMALIZE'; nt.links.new(flat.outputs[0], nrm.inputs[0])
@@ -85,13 +85,13 @@ def world_and_sun(scene):
         e, a = sun.sun_at(t); d = Vector(sun.direction(t))
         lo.rotation_mode = 'QUATERNION'
         lo.rotation_quaternion = d.to_track_quat('Z', 'Y'); lo.keyframe_insert('rotation_quaternion', frame=era.frame(t))
-        ld.energy, ld.color = sun.light(e)                       # suhu warna dan massa udara (lib/sun.py)
+        ld.energy, ld.color = sun.light(e)                       # colour temperature and air mass (lib/sun.py)
         ld.keyframe_insert('energy', frame=era.frame(t)); ld.keyframe_insert('color', frame=era.frame(t))
         if hasattr(sky, 'sun_elevation'):
             sky.sun_elevation = math.radians(max(e, -6.0)); sky.keyframe_insert('sun_elevation', frame=era.frame(t))
             sky.sun_rotation = math.radians(a); sky.keyframe_insert('sun_rotation', frame=era.frame(t))
         bg.inputs[1].default_value = 0.28; bg.inputs[1].keyframe_insert('default_value', frame=era.frame(t))
-        dusk = min(max((6.0 - e) / 7.0, 0.0), 1.0)                 # 0 di atas 6°, 1 dari -1° ke bawah
+        dusk = min(max((6.0 - e) / 7.0, 0.0), 1.0)                 # 0 above 6°, 1 from -1° downwards
         bg2.inputs[1].default_value = dusk * dusk * (3 - 2 * dusk); bg2.inputs[1].keyframe_insert('default_value', frame=era.frame(t))
         sund.inputs[0].default_value = math.sin(math.radians(a)); sund.inputs[1].default_value = math.cos(math.radians(a))
         sund.inputs[0].keyframe_insert('default_value', frame=era.frame(t)); sund.inputs[1].keyframe_insert('default_value', frame=era.frame(t))
@@ -121,14 +121,14 @@ def terrain_objs(scene):
         ob = terrain.cap_mesh('bukit_' + name, name, mat=M('rock'), collection=c)
         if ob:
             era.span(ob, t_out=t_out, mode_out='drop', dur_out=dur, height=70.0)
-    # lantai pelataran: pasir sampai abad ke-16, lalu marmer (modul arcades/saudi menambah lantai mereka)
+    # courtyard floor: sand until the 16th century, then marble (the arcades/saudi modules add their own floors)
     sand = geo.cylinder('lantai_pasir', 160, 0.05, (0, 0, -0.04), seg=48, mat=M('sand'), collection=c)
     era.span(sand, t_out=55.0, mode_out='pop')
     marble = geo.cylinder('lantai_marmer', 160, 0.06, (0, 0, -0.04), seg=48, mat=M('marble'), collection=c)
     era.span(marble, t_in=55.0, mode_in='pop')
 
 def load_module(name, detail):
-    """Modul detail bila diminta dan berkasnya ada, selain itu kotak abu-abu."""
+    """The detail module if requested and its file exists, otherwise the grey-box."""
     if name in detail and os.path.exists(os.path.join(HERE, 'detail', name + '.py')):
         return importlib.import_module('detail.' + name), 'detail'
     return importlib.import_module('greybox.' + name), 'greybox'
@@ -142,20 +142,20 @@ def main():
     scene.frame_start, scene.frame_end = 1, era.FRAME_END
     render.setup(scene, o['render'])
     world_and_sun(scene); camera_rig(scene); terrain_objs(scene)
-    print(f'[build] dasar siap {time.time() - t0:.0f} dtk', flush=True)
+    print(f'[build] base ready {time.time() - t0:.0f} s', flush=True)
     for name in o['modules']:
         t1 = time.time()
         try:
             mod, kind = load_module(name, o['detail'])
         except ModuleNotFoundError as e:
-            print(f'[build] modul {name} belum ada ({e})', flush=True); continue
+            print(f'[build] module {name} does not exist yet ({e})', flush=True); continue
         mod.build(scene)
         cname = getattr(mod, 'NAME', name)
         n = len(bpy.data.collections[cname].all_objects) if cname in bpy.data.collections else 0
-        print(f'[build] {name} ({kind}): {n} objek, {time.time() - t1:.0f} dtk', flush=True)
+        print(f'[build] {name} ({kind}): {n} objects, {time.time() - t1:.0f} s', flush=True)
     os.makedirs(os.path.dirname(o['out']), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=o['out'], compress=True)
-    print(f'[build] tersimpan {o["out"]} dalam {time.time() - t0:.0f} dtk', flush=True)
+    print(f'[build] saved {o["out"]} in {time.time() - t0:.0f} s', flush=True)
 
 if __name__ == '__main__':
     main()

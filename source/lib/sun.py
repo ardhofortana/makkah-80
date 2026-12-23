@@ -1,16 +1,16 @@
-"""Matahari 20 Desember untuk setiap detik film (BRIEF bagian 11)."""
+"""The sun of 20 December for every second of the film (BRIEF section 11)."""
 import datetime as dt, math, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'tools'))
 from sun import sunpos, local   # tools/sun.py (NOAA)
 
 DATE = dt.date(2026, 12, 20)
-# detik film -> jam lokal (menit sejak tengah malam), interpolasi linear
-# dtk 0 = matahari terbit 06:58; bukit timur menahan sinar sampai +-07:40, jadi cahaya langsung pertama menyentuh
-# Ka'bah sekitar dtk 7,3, saat kain putih turun (tools/sun.py + medan cache/terrain_scene.npz)
+# film time (s) -> local time (minutes since midnight), linear interpolation
+# 0 s = sunrise 06:58; the eastern hills hold back the light until +-07:40, so the first direct light touches
+# the Ka'bah around 7.3 s, as the white cloth comes down (tools/sun.py + terrain cache/terrain_scene.npz)
 CLOCK = [(0, 6*60+58), (8, 7*60+44), (10, 8*60+10), (20, 9*60+50), (30, 11*60), (40, 12*60+20), (50, 13*60+50),
          (60, 15*60+20), (70, 16*60+45), (75, 17*60+30), (78.5, 17*60+52), (80, 18*60)]
 
-SENJA_TAU = 0.7      # dtk 80-85: laju jam (5,3 menit per dtk) meluruh dengan tetapan waktu ini, jadi langit senja bertahan
+SENJA_TAU = 0.7      # 80-85 s: the clock rate (5.3 minutes per s) decays with this time constant, so the dusk sky lingers
 
 def clock(t):
     (t0, m0), (t1, m1) = CLOCK[-2:]
@@ -22,19 +22,19 @@ def clock(t):
     return CLOCK[-1][1]
 
 def sun_at(t):
-    """(elevasi, azimut) derajat; azimut dari utara searah jarum jam."""
+    """(elevation, azimuth) in degrees; azimuth clockwise from north."""
     m = clock(t)
     hh, mm = int(m // 60), m % 60
     tt = local(DATE, hh, int(mm)) + dt.timedelta(seconds=(mm - int(mm)) * 60)
     return sunpos(tt)
 
 def direction(t):
-    """Vektor satuan ke arah matahari dalam koordinat adegan."""
+    """Unit vector towards the sun in scene coordinates."""
     e, a = map(math.radians, sun_at(t))
     return (math.cos(e) * math.sin(a), math.cos(e) * math.cos(a), math.sin(e))
 
 def _kelvin_rgb(k):
-    """Warna benda hitam (pendekatan Tanner Helland), dinormalkan ke kanal terbesar = 1, linear."""
+    """Blackbody colour (Tanner Helland approximation), normalised to largest channel = 1, linear."""
     t = k / 100.0
     r = 255.0 if t <= 66 else 329.698727446 * (t - 60) ** -0.1332047592
     g = 99.4708025861 * math.log(t) - 161.1195681661 if t <= 66 else 288.1221695283 * (t - 60) ** -0.0755148492
@@ -44,9 +44,9 @@ def _kelvin_rgb(k):
     m = max(c); return tuple(v / m for v in c)
 
 def light(e):
-    """(energi W/m², warna linear) lampu matahari pada elevasi e derajat.
-    Warna dari suhu warna yang turun di dekat cakrawala (±5.600 K tengah hari, ±4.200 K di 15°, ±2.900 K di 5°, ±2.000 K di cakrawala);
-    energi turun dengan massa udara (Kasten-Young) dan padam sedikit di bawah cakrawala."""
+    """(energy W/m², linear colour) of the sun lamp at elevation e degrees.
+    Colour from a colour temperature that drops near the horizon (±5,600 K at midday, ±4,200 K at 15°, ±2,900 K at 5°, ±2,000 K at the horizon);
+    energy falls with air mass (Kasten-Young) and fades out slightly below the horizon."""
     cct = 2000.0 + 3900.0 * (1 - math.exp(-max(e, 0.0) / 18.0))
     am = 1.0 / (math.sin(math.radians(max(e, 0.1))) + 0.50572 * (max(e, 0.1) + 6.07995) ** -1.6364)
     on = min(max((e + 1.0) / 4.0, 0.0), 1.0)

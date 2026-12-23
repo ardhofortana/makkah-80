@@ -1,59 +1,36 @@
-# Acuan
+# References
 
-Semua acuan dari atlas "Makkah: Atlas sejarah dan acuan visual 80 detik" (edisi 18 Desember 2026, film pembanding Makkah V6.1).
+Images that were studied for the film and may be shared, and the timeline numbers that the code reads. The images are for study: none of them is used as a texture or shown inside the 85-second film. Some appear as research cards in the [making-of film](../making_of/README.md). Each image keeps its own licence.
 
-**Hanya untuk kajian internal proyek.** Izin terbit ulang untuk foto senja, video drone, dan video pesawat belum diperiksa (atlas, bagian 10). Gambar arsip punya lisensi masing-masing (tabel di bawah). Jangan memakai berkas di folder ini sebagai tekstur atau gambar di dalam film.
+## Timeline data
 
-## Isi
-
-| Path | Isi |
+| File | Contents |
 |---|---|
-| `atlas/Makkah-Atlas-Sejarah-dan-Acuan-80-Detik.html` | Atlas asli, lengkap dengan cuplikan V6.1. Buka di browser |
-| `atlas/atlas.txt` | Teks atlas, untuk dicari dan dikutip |
-| `atlas/atlas_data.json` | Angka atlas untuk kode: babak, kiswah, jamaah per detik, jadwal 7 kawanan merpati, komposisi akhir, daftar cuplikan V6.1 |
-| `img/senja_acuan_pengguna_hd.jpg` | Foto senja pilihan pengguna, versi HD 2000×1498 dari pengguna. **Acuan utama komposisi akhir** (77–80 dtk) dan matchmove |
-| `img/senja_acuan_pengguna.png` | Foto yang sama, versi kecil 612×458 dari atlas |
-| `img/v61/tSS.SS.jpg` | 29 cuplikan film V6.1, nama berkas = detik |
-| `img/arsip/` | Ubin Utsmani, foto 1880, foto 1969, lukisan abad ke-18 dan akhir abad ke-19 |
-| `img/modern/` | Foto NASA 2023, 8 cuplikan drone, 3 cuplikan pesawat |
+| [`refs/atlas/atlas_data.json`](atlas/atlas_data.json) | Numbers from the project's own historical atlas (edition of 18 December 2026): the eight acts, times of the kiswah changes, pilgrims per second, the schedule of the 7 pigeon flocks, the final composition |
 
-## Cuplikan V6.1
+The atlas uses simplified compass directions: the door "in the east", the Black Stone "in the southeast". The 3D model follows the real orientation from OpenStreetMap. Details are in [`docs/BRIEF.md`](../docs/BRIEF.md#1-units-coordinates-orientation).
 
-Film pembanding yang mau dilampaui. Gunakan untuk timing, komposisi, dan ritme. Jangan meniru bentuk, warna, atau detailnya.
+## Images
 
-| Detik | Judul | Detik | Judul |
-|---|---|---|---|
-| 0,75 | Langkah dan skala tubuh | 42 | Permukiman merapat |
-| 4,5 | Lorong di antara rumah | 45,9 | Kisi, atap dan menara |
-| 7,46 | Kain putih mulai turun | 49,5 | Masjid di dalam kota |
-| 9,63 | Tepi halaman terbentuk | 51 | Atap lama masih utuh |
-| 10,5 | Bayang-bayang serambi | 54 | Massa dalam transisi (bidang bundar polos, harus diganti) |
-| 13,75 | Batu dan ambang pintu | 59,5 | Lapisan galeri baru |
-| 15,42 | Kelim merah tertahan | 61 | Mataf dilihat dari galeri |
-| 19,5 | Halaman kembali terbuka | 64 | Plaza dan massa sekitar |
-| 22 | Ruang baru di sekeliling | 67 | Bukit dan kota |
-| 25,5 | Deret lengkung batu | 69,8 | Menara mulai mendominasi |
-| 28,4 | Dua warna bertemu | 71 | Menara di kiri |
-| 29,5 | Kiswah hitam menutup | 75 | Warna lampu terpisah |
-| 31 | Dari halaman ke atap | 78,5 | Kawanan di langit senja |
-| 34 | Deretan kubah terbaca | 79,75 | Tawaf tetap berjalan |
-| 39,5 | Batas serambi utuh | | |
+| File | Title | Creator | Source | Licence | Used for |
+|---|---|---|---|---|---|
+| [`refs/img/archive/1720_ubin_kabah_met.jpg`](img/archive/1720_ubin_kabah_met.jpg) | Ka'ba Tile, about 1720–1730 | Osman Ibn Mehmed | [The Metropolitan Museum of Art, 2012.337](https://www.metmuseum.org/art/collection/search/457791) | Public domain | Order of the arches, minarets, small buildings. Not for measuring |
+| [`refs/img/archive/1880_panorama_sadiq_bey.jpg`](img/archive/1880_panorama_sadiq_bey.jpg) | Panorama of Makkah, 1297 AH / 1880 | Muhammad Sadiq Bey; edited version by AishaAbdel | Khalili Collections, ARC.pp 211.2, via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Edited_Khalili_Collection_Hajj_and_Arts_of_Pilgrimage_arc.pp_0211.02-Photo_of_Mecca_by_Muhammad_Sadiq_Bey_ca.1880-ccbysa3.0.png) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | Density of the houses, line of the hills, act 40–50 s |
+| [`refs/img/archive/1880_kabah_sadiq_bey.jpg`](img/archive/1880_kabah_sadiq_bey.jpg) | The Ka'bah, 1297 AH / 1880 | Muhammad Sadiq Bey; edited version by AishaAbdel | Khalili Collections, ARC.pp 211.4, via [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Edited_Khalili_Collection_Hajj_and_Arts_of_Pilgrimage_arc.pp_0211.04_The_Kaaba_photo_by_M_Sadiq_Bey_ca._1880-ccbysa3.0.jpg) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | Folds of the cloth, belt, scale against the portico |
+| [`refs/img/archive/1969_masjid_al_haram.jpg`](img/archive/1969_masjid_al_haram.jpg) | Masjid al-Haram, 1969 according to the catalogue | Photographer not named | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Masjid_al-Haram_1969.jpg), via KAU | Marked as public domain on Commons | Where the old portico meets the new gallery, act 50–60 s |
+| [`refs/img/modern/2023_nasa_iss069.jpg`](img/modern/2023_nasa_iss069.jpg) | Mecca From Above, ISS069-E-39069, 29 July 2023 | Crew of ISS Expedition 69, NASA Johnson Space Center | [NASA Earth Observatory](https://science.nasa.gov/earth/earth-observatory/mecca-from-above-153954/) | NASA image; the project notes record no separate licence, please check NASA's rules for image use. The place labels are from the source | Terrain, roads, tunnels, orientation |
 
-## Arsip dan pengamatan modern
+The two photographs of 1880 were scaled down and saved as JPEG for this project; they stay under CC BY-SA 3.0.
 
-| Berkas | Isi | Sumber dan lisensi | Pakai untuk |
-|---|---|---|---|
-| `arsip/1720_ubin_kabah_met.jpg` | Ubin Ka'bah, Osman Ibn Mehmed, sekitar 1720–1730 | The Met 2012.337, domain publik | Urutan lengkung, menara, bangunan kecil. Bukan untuk mengukur |
-| `arsip/1880_panorama_sadiq_bey.jpg` | Panorama Makkah, 1297 H / 1880 | Muhammad Sadiq Bey, Khalili Collections ARC.pp 211.2, versi AishaAbdel, CC BY-SA 3.0 | Kepadatan rumah, garis bukit, babak 40–50 |
-| `arsip/1880_kabah_sadiq_bey.jpg` | Ka'bah, 1297 H / 1880 | Muhammad Sadiq Bey, Khalili Collections ARC.pp 211.4, versi AishaAbdel, CC BY-SA 3.0 | Lipatan kain, sabuk, skala terhadap serambi |
-| `arsip/lukisan_akhir_abad19_khalili_mss1169.webp` | Lukisan Masjidil Haram berlabel Arab (Bab Ibrahim, Bab al-Nabi, Zamzam, maqam empat mazhab, Qal'at Makkah), akhir abad ke-19, pelukis tidak diketahui | Khalili Collections, Hajj and Arts of Pilgrimage MSS 1169; dikirim pengguna dari Middle East Eye. Hak cipta foto belum diperiksa | Tata letak halaman, 7 menara, halaman tambahan Bab Ibrahim dan Ziyadah. Bergaya, bukan untuk mengukur (`docs/research/E_ottoman_mosque.md`) |
-| `arsip/lukisan_1717_uppsala.jpg` | Lukisan Masjidil Haram abad ke-18 | Uppsala University Library, lewat Middle East Eye; status lisensi belum diperiksa | Kota menempel ke masjid, menara, jalur batu. Bergaya |
-| `arsip/1969_masjid_al_haram.jpg` | Masjid al-Haram 1969 menurut katalog | Wikimedia Commons via KAU, fotografer tidak tercantum, ditandai domain publik | Pertemuan serambi lama dan galeri baru, babak 50–60 |
-| `modern/2023_nasa_iss069.jpg` | Foto ISS, 29 Juli 2023 | NASA JSC ISS069-E-39069 | Medan, jalan, terowongan, orientasi |
-| `modern/drone_MMSS.jpg` | Video drone, waktu = menit:detik | "Makkah 4K Drone Video 2025", izin belum diperiksa | Bangunan, jalan, Menara Jam, lampu senja |
-| `modern/pesawat_SSSS.jpg` | Video pesawat malam, waktu = detik | "Aerial View of Mecca at Night from an Airplane", izin belum diperiksa | Warna lampu: marmer putih, emas di bawah lengkung, biru kota |
-| `senja_acuan_pengguna_hd.jpg` (dan `.png` versi kecil) | Foto senja pilihan pengguna | Fotografer dan waktu belum teridentifikasi, izin belum diperiksa. Berkas tanpa data EXIF lensa atau GPS | Komposisi akhir, cahaya, matchmove |
+## Not included
 
-## Arah di atlas disederhanakan
+These images were studied too, but they may not be redistributed or their rights could not be established, so they are not in this repo. Other documents mark them as "reference image, not included".
 
-Atlas memakai mata angin sederhana: pintu "di timur", Hajar Aswad "di tenggara". Model 3D mengikuti orientasi nyata dari peta (OpenStreetMap). Rinciannya ada di [`docs/BRIEF.md`](../docs/BRIEF.md).
+| Image | Origin | Used for |
+|---|---|---|
+| Photograph of Makkah at dusk, 2000 × 1498 | Photographer and date unknown | Final composition, light, matchmove (77–80 s) |
+| Stills of an aerial video | "Makkah 4K Drone Video 2025", [YouTube](https://www.youtube.com/watch?v=DtpOIfvbeRI) | Buildings, roads, Clock Tower, dusk lights |
+| Stills of a night video from an airplane | "Aerial View of Mecca at Night from an Airplane", [YouTube](https://www.youtube.com/shorts/ilyNha2s_6g) | Colours of the lamps: white marble, gold under the arches, blue city |
+| Painting of the Masjid al-Haram with Arabic labels, late 19th century, painter unknown | Khalili Collections, Hajj and the Arts of Pilgrimage, MSS 1169; seen in the Middle East Eye article "Depictions of the Kaaba and Mecca's Grand Mosque throughout history" (2023) | Layout of the courtyard, 7 minarets, annex courtyards. Stylised, not for measuring ([`docs/research/E_ottoman_mosque.md`](../docs/research/E_ottoman_mosque.md)) |
+| Painting of the Masjid al-Haram, 1717 | Uppsala University Library, seen through Middle East Eye | City built against the mosque, minarets, stone paths. Stylised |
+| Stills of an earlier version of this film | The project itself | Timing, composition and rhythm |

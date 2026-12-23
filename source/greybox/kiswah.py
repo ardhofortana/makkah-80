@@ -1,7 +1,7 @@
-"""Kiswah kotak abu-abu: cangkang kain per keadaan, turun dari atas (asal objek di tepi atap).
+"""Grey-box kiswah: a cloth shell per state, dropping from above (object origin at the roof edge).
 
-Jadwal (atlas_data.json): bergaris sejak awal -> putih turun 7-9 -> putih terangkat +-13 -> merah turun 14,7-16,5
--> (denah berubah 17,5-18,3) -> hitam turun 27,3-29,2, sabuk emas abstrak dan tirai pintu menyusul.
+Schedule (atlas_data.json): striped from the start -> white drops 7-9 -> white lifts +-13 -> red drops 14.7-16.5
+-> (plan changes 17.5-18.3) -> black drops 27.3-29.2, the abstract gold belt and door curtain follow.
 """
 import math
 import bmesh
@@ -11,8 +11,8 @@ from lib.mats import M
 from greybox import kaaba
 
 NAME = 'kiswah'
-GAP = 0.06          # tebal cangkang di luar dinding
-BOTTOM = 0.3        # kain berhenti di atas syadzarwan
+GAP = 0.06          # shell thickness outside the wall
+BOTTOM = 0.3        # cloth stops above the syadzarwan [shadharwan]
 
 def _shell(name, state, mat, coll, z_lo=BOTTOM, z_hi=None, gap=GAP):
     poly = kaaba.plan(state); h = kaaba.height(state)
@@ -21,12 +21,12 @@ def _shell(name, state, mat, coll, z_lo=BOTTOM, z_hi=None, gap=GAP):
     big = [(cx + (x - cx) * k, cy + (y - cy) * k) for x, y in poly]
     top = (z_hi if z_hi is not None else h + 0.03)
     ob = geo.prism(name, big, top - z_lo, z0=0.0, mat=mat, collection=coll)
-    # kain hanya menutup dinding: tanpa tutup atas dan bawah. Tutup atas yang berimpit dengan cangkang lain atau atap
-    # membuat atap tampak hitam pekat (saling menghalangi cahaya), terlihat di still tahap 3 dtk 7,5.
+    # the cloth covers only the walls: no top or bottom cap. A top cap coinciding with another shell or the roof
+    # makes the roof look pitch black (they block each other's light), seen in the stage 3 still at 7.5 s.
     bm = bmesh.new(); bm.from_mesh(ob.data)
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if abs(f.normal.z) > 0.9], context='FACES')
     bm.to_mesh(ob.data); bm.free()
-    for v in ob.data.vertices:          # asal objek di tepi atas -> turun = skala Z dari 0 ke 1
+    for v in ob.data.vertices:          # object origin at the top edge -> dropping = Z scale from 0 to 1
         v.co.z -= (top - z_lo)
     ob.location.z = top
     return ob
@@ -53,7 +53,7 @@ def build(scene):
     b = _shell('kiswah_hitam', 'now', M('kiswah_black'), coll, z_lo=BOTTOM - 0.02, gap=0.09); _vis(b, 27.3, None); _drop(b, 27.3, 29.2)
     belt = _shell('sabuk_emas', 'now', M('gold'), coll, z_lo=8.95, z_hi=9.9, gap=0.13)
     _vis(belt, 29.6, None)
-    # tirai pintu (sitara) abstrak di depan pintu kini, menyusul kain hitam
+    # abstract door curtain (sitara) in front of the present-day door, following the black cloth
     sh, iq, aw, ym = kaaba.plan('now')
     c = (iq[0] + (aw[0] - iq[0]) * 0.82, iq[1] + (aw[1] - iq[1]) * 0.82)
     ang = math.degrees(math.atan2(aw[1] - iq[1], aw[0] - iq[0]))

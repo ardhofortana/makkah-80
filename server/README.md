@@ -1,189 +1,162 @@
-# Server render di CloudRift
+# Rendering on a GPU server
 
-| Berkas | Isi |
+The film was rendered on a rented server with one NVIDIA RTX 4090 (24 GB) and Ubuntu 24.04. This folder holds everything that ran there, and a small gateway that lets you control such a server without logging in.
+
+| File | Task |
 |---|---|
-| `setup.sh` | Memasang Blender, physika, cinematic-city, lalu menguji semuanya |
-| `gpu_check.py` | Dipanggil oleh `setup.sh`: memilih OptiX untuk Cycles |
+| `setup.sh` | Installs Blender, Python packages and physika, then tests them |
+| `gpu_check.py` | Called by `setup.sh`: makes Cycles use OptiX |
+| `still_film.sh` | Final-quality stills at any second of the film |
+| `render_film.sh` | The whole film, or a range of frames |
+| `upload_segments.py` | Joins finished frames into 2-second segments, called by `render_film.sh` |
+| `worker.py`, `gateway/` | Optional: run jobs on the server from anywhere |
+| `prepare.sh` | Optional: first job on a new server |
+| `cloudrift.py` | Optional: rent and stop servers at [CloudRift](https://www.cloudrift.ai) |
 
-Sudah terbukti jalan di CloudRift, 1× RTX 4090, 20 Desember 2026: 6 uji lulus, 0 gagal, 13 menit. Hasilnya ada di [bagian 6](#6-hasil-uji-di-rtx-4090).
+## 1. The server
 
-## Patokan: Mac atau server?
+- Ubuntu 24.04 with the NVIDIA driver installed. 22.04 does not work: physika needs glibc 2.38.
+- A virtual machine, not a container.
+- 200 to 300 GB of free disk for the final 4K render. Ours had 10 CPU cores and 35 GB of memory.
 
-Lihat prompt di Terminal sebelum mengetik perintah.
+Rental is billed by the hour ($0.39 for an RTX 4090 in December 2026), so stop the server when you are done.
 
-| Prompt | Perintah jalan di |
-|---|---|
-| `ardhofortana@... %` | Mac |
-| `riftuser@riftvm:~$` | Server |
+## 2. Install
 
-`ssh` dan `scp` selalu dijalankan dari **Mac**. Dari dalam server, alamat publik server tidak bisa dihubungi (hasilnya `Connection timed out`). Untuk kembali ke Mac, ketik `exit` sampai prompt-nya `ardhofortana@`.
-
-## 1. Sewa VM
-
-1. Di CloudRift: **My Instances → New → VM Mode** (bukan container).
-2. **GPU:** 1× RTX 4090. Per frame lebih murah dari 5090.
-3. **SSH Key Configuration:** pilih **Add SSH Keys**, lalu tempel kunci publik Mac. Di Mac:
-
-   ```bash
-   ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519
-   ```
-
-   ```bash
-   pbcopy < ~/.ssh/id_ed25519.pub
-   ```
-
-   Yang dibagikan hanya berkas berakhiran `.pub`. Berkas `id_ed25519` tanpa `.pub` adalah kunci rahasia.
-4. **Open Port(s):** cukup **22**.
-5. **Linux:** **Ubuntu 24.04 Server (R580, CUDA 13.3)**. Jangan 22.04, karena physika butuh glibc 2.38.
-6. Tunggu sampai statusnya **Ready**. Kartu VM menunjukkan port SSH yang dipetakan, misalnya `22 → SERVER_IP:60024`. User-nya `riftuser`.
-
-Port SSH dari luar **bukan 22**. Di contoh di bawah, ganti `PORT` dan `IP` dengan angka dari kartu VM.
-
-| Perintah | Huruf port |
-|---|---|
-| `ssh -p PORT riftuser@IP` | `-p` kecil |
-| `scp -P PORT ... riftuser@IP:...` | `-P` besar |
-
-**Kalau diminta password:** kunci tidak ikut terpasang, biasanya karena opsi **Use Defaults** yang terpilih. Ambil password dari jendela **Connect** di CloudRift, lalu daftarkan kunci Mac sekali saja, supaya tidak ditanya lagi:
+Clone the repository into `~/makkah/makkah-80` and run the setup as a normal user with `sudo` rights, not as root. Use `tmux`, so it goes on when your connection drops.
 
 ```bash
-ssh-copy-id -p PORT riftuser@IP
+cd ~/makkah/makkah-80
+bash server/setup.sh
 ```
 
-**Mac kedua (misalnya Mac mini):** buat kunci di Mac itu, lalu dari Mac yang sudah bisa masuk, tambahkan kunci publiknya ke server:
+It installs the latest Blender 5.3 (checksum verified), a Python environment, physika 0.2.1 and two reference repositories, and writes `~/makkah/env.sh`, which the render scripts load. Then it tests all of it. This took 13 minutes. The report is in `~/makkah/setup_report.txt`, the logs in `~/makkah/logs/`. Running it again skips what is already there.
 
-```bash
-echo 'ssh-ed25519 AAAA...kunci-mac-kedua...' >> ~/.ssh/authorized_keys
-```
-
-Perintah itu dijalankan **di server**. Tambahkan juga kunci itu di profil CloudRift, supaya VM berikutnya langsung mengenalnya.
-
-## 2. Ambil skrip dari repo
-
-Repo ini private, jadi server butuh **deploy key**: kunci khusus server yang hanya bisa membaca repo ini.
-
-**a. Di server**, buat kunci dan tampilkan bagian publiknya:
-
-```bash
-ssh-keygen -t ed25519 -f ~/.ssh/makkah_deploy -N '' -C makkah-render
-```
-
-```bash
-cat ~/.ssh/makkah_deploy.pub
-```
-
-**b. Di GitHub**, buka repo **makkah-80 → Settings → Deploy keys → Add deploy key**. Tempel isinya, beri judul `cloudrift`, dan biarkan **Allow write access** tidak dicentang.
-
-**c. Di server**, ambil repo dan simpan pengaturan kuncinya:
-
-```bash
-GIT_SSH_COMMAND='ssh -i ~/.ssh/makkah_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new' git clone git@github.com:ardhofortana/makkah-80.git ~/makkah-80
-```
-
-```bash
-git -C ~/makkah-80 config core.sshCommand 'ssh -i ~/.ssh/makkah_deploy -o IdentitiesOnly=yes'
-```
-
-Setelah itu, kode terbaru cukup diambil dengan:
-
-```bash
-git -C ~/makkah-80 pull
-```
-
-Deploy key terikat ke VM. Kalau VM dihapus, hapus juga kuncinya dari Deploy keys, lalu buat lagi untuk VM baru.
-
-**Tanpa deploy key:** di Mac, unduh `setup.sh` dan `gpu_check.py` dari GitHub, lalu kirim ke server:
-
-```bash
-scp -P PORT ~/Downloads/setup.sh ~/Downloads/gpu_check.py riftuser@IP:~/
-```
-
-## 3. Jalankan setup
-
-Di server, buka tmux, supaya setup tetap jalan kalau koneksi putus atau Mac ditutup:
-
-```bash
-tmux new -s setup
-```
-
-```bash
-bash ~/makkah-80/server/setup.sh
-```
-
-Durasinya sekitar 13 menit di RTX 4090. Jalankan sebagai `riftuser`, bukan root; skrip memakai `sudo` sendiri. Aman dijalankan ulang: yang sudah terpasang dilewati.
-
-Kalau koneksi putus, masuk lagi dengan `ssh`, lalu sambung ke sesi tadi:
-
-```bash
-tmux attach -t setup
-```
-
-## 4. Yang dipasang dan diuji
-
-| Langkah | Isi |
-|---|---|
-| 1. Pemeriksaan | Ubuntu, glibc ≥ 2.38, GPU dan driver (`nvidia-smi`), CPU, RAM, disk |
-| 2. Paket sistem | ffmpeg, git, tmux, pustaka yang dibutuhkan Blender tanpa layar |
-| 3. Blender 5.3 | Rilis 5.3 terbaru dari download.blender.org, checksum SHA-256 diperiksa, dipasang di `/opt`, tersedia sebagai `blender` |
-| 4. Python | venv di `~/makkah/venv`: numpy, scipy, OpenImageIO, Pillow, uv |
-| 5. physika 0.2.1 | Extension dipasang ke Blender, lalu `physika doctor` |
-| 6. Repo acuan | physika dan cinematic-city-blender di `~/makkah/refs` |
-| 7. GPU | Cycles disetel ke OptiX; `~/makkah/env.sh` dimuat dari `~/.bashrc` |
-| 8. Uji | physika: bake kecil `agent-demo` dan `implosion` (fraktur, serpih, debu). cinematic-city: proyek starter, preview GPU, rantai penuh (render, denoise, haze, grade), benchmark 1 frame 3840 px 64 spp |
-
-Laporan:
-
-```bash
-cat ~/makkah/setup_report.txt
-```
-
-Kalau ada baris `GAGAL` atau `STOP`, lognya ada di `~/makkah/logs/`.
-
-## 5. Matikan VM
-
-Tagihan berjalan per jam selama VM menyala (RTX 4090 sekitar $0,39/jam). Saat GPU tidak dipakai, matikan VM di dashboard. Pakai **Stop** kalau tersedia di menu ⋮; kalau hanya ada **Terminate**, setup bisa diulang kapan saja dalam 13 menit.
-
-## 6. Hasil uji di RTX 4090
-
-`riftvm`, 20 Desember 2026:
-
-| | |
-|---|---|
-| Mesin | Ubuntu 24.04.1, glibc 2.39, 10 CPU, 35 GB RAM, disk kosong 558 GB |
-| GPU | RTX 4090 24 GB, driver 580.159.03 |
-| Perangkat lunak | Blender 5.3.1, Python 3.12.3, physika 0.2.1 (`doctor` OK) |
-| Cycles | OptiX |
-| physika | `agent-demo` 4 dtk, `implosion` 8 dtk |
-| cinematic-city | Preview 6,1 dtk; rantai penuh 1920 px 63 dtk |
-| Benchmark | 10,8 dtk/frame di 3840×1608 (2,39:1), 64 spp, adegan starter yang ringan |
-
-physika aslinya diuji di Blender 5.2.1, dan cinematic-city di macOS. Keduanya terbukti jalan di Blender 5.3.1 di Linux.
-
-## Pilihan lanjutan
-
-Semua bisa diubah dengan variabel di depan perintah, misalnya:
-
-```bash
-BENCH_SPP=128 bash ~/makkah-80/server/setup.sh
-```
-
-| Variabel | Bawaan | Arti |
+| Variable | Default | Meaning |
 |---|---|---|
-| `WORK` | `~/makkah` | Folder kerja |
-| `BLENDER_VERSION` | terbaru di seri 5.3 | Misalnya `5.3.1` |
-| `PHYSIKA_VERSION` | `0.2.1` | Versi physika dari PyPI |
-| `BENCH_W`, `BENCH_SPP` | `3840`, `64` | Ukuran dan sampel benchmark |
-| `LOOK_W`, `LOOK_SPP` | `1920`, `32` | Ukuran dan sampel uji rantai penuh |
-| `MIN_DISK_GB` | `200` | Batas peringatan disk kosong |
-| `SKIP_TESTS` | `0` | `1` untuk memasang tanpa uji |
-| `ALLOW_NO_GPU` | `0` | `1` untuk menguji skrip di mesin tanpa GPU |
+| `WORK` | `~/makkah` | Working folder |
+| `BLENDER_VERSION` | latest 5.3 | For example `5.3.1` |
+| `PHYSIKA_VERSION` | `0.2.1` | Version on PyPI |
+| `SKIP_TESTS` | `0` | `1`: install only |
+| `ALLOW_NO_GPU` | `0` | `1`: run on a machine without a GPU, to try the script |
+| `BENCH_W`, `BENCH_SPP`, `LOOK_W`, `LOOK_SPP` | `3840`, `64`, `1920`, `32` | Size and samples of the two render tests |
 
-## Pekerja otomatis (tanpa SSH dari sesi cloud)
+## 3. Render stills
 
-Sesi cloud tidak bisa SSH ke server GPU. Gantinya: `worker.py` di server mengambil tugas dari dan mengirim hasil ke bucket
-R2 `makkah-80` lewat satu Cloudflare Worker (`gateway/worker.js`). Server membuat tokennya sendiri dan hanya mendaftarkan
-sha256-nya; pintu terkunci sampai pemimpin build mengizinkan kodenya (`gateway/admin.py izin KODE`). Server hanya bisa menulis
-ke `hasil/` dan `berkas/bake/`. Alamat Worker diberikan lewat variabel `PINTU`, tidak disimpan di repo.
-VM disewa dan dimatikan dengan `cloudrift.py` (saldo, daftar, pilihan, sewa, matikan). VM baru memasang pekerjanya sendiri lewat
-cloud-init. Tugas pertamanya `prepare.sh`: memasang perangkat lunak dan mengambil hasil bake dari R2.
-Setelah film selesai: hapus Worker `makkah-80-pintu` dan cabut izinnya.
+```bash
+TIMES=0.5,28.7,78.5 bash server/still_film.sh
+```
+
+This renders 3840 px stills with 256 samples into `~/makkah/still_film/jpg/`. Smaller and faster: `W=1920 SPP=64`.
+
+**The first build takes long.** The simulations are not in the repository, so the first scene build runs them: about 55 minutes for the collapsing houses, 30 for the clothing, 8 for the cloth on the Ka'bah. The results are kept in `cache/bake/` and used again.
+
+The terrain and map come from the branch `arsip-media`. Without that branch they are downloaded again. OpenStreetMap changes, so today's city may then differ a little from the film.
+
+## 4. Render the film
+
+A preview at 1280 px with 64 samples:
+
+```bash
+bash server/render_film.sh
+```
+
+The final film, 80 seconds in 4K, then the closing orbit:
+
+```bash
+export W=3840 SPP=128 VIDEO=0 SEND_TO=- OUT=~/makkah/final
+RANGE=1-1921 bash server/render_film.sh
+. ~/makkah/env.sh; $BLENDER -b cache/film.blend --python source/extend_ending.py -- --out cache/film85.blend
+BLEND=cache/film85.blend RANGE=1922-2041 bash server/render_film.sh
+```
+
+`SEND_TO=-` writes the 2-second segments into `OUT`. Join them and add the sound (see `audio/`):
+
+```bash
+SEG=~/makkah/final FOLEY=foley.wav OUT=~/makkah/cut bash pipeline/final_cut.sh
+```
+
+- **Resume:** run the same command again. Finished frames are skipped, and if Blender stops halfway the script restarts it up to two times by itself.
+- **Compositing** (denoise, haze, grade) runs on the CPU while the GPU renders. `NW` sets the number of compositing processes.
+- **`NP=2`** starts two render processes on one GPU, because part of every frame is spent on the CPU.
+- **Report:** `OUT/report.txt` has times and memory, `OUT/log/` all logs.
+
+## 5. Measured
+
+| What | On one RTX 4090 |
+|---|---|
+| Setup and tests | 13 minutes |
+| Light starter scene, 3840 × 1608, 64 samples | 10.8 s per frame |
+| Preview of the film, 1280 px | 5.5 s per frame, 4.6 GB of GPU memory at most |
+| First 10 seconds in 4K, with dust | 39 s per frame, 5.1 GB |
+| Final film in 4K, 128 samples | about 24 s per finished frame, under 14 hours in total |
+
+Tested with Ubuntu 24.04.1, driver 580.159.03, Blender 5.3.1 and Python 3.12.3. More numbers are in [docs/PRODUCTION.md](../docs/PRODUCTION.md).
+
+## Optional: jobs without logging in
+
+Neither side needs to reach the other directly. Both talk to a private storage bucket (Cloudflare R2):
+
+```
+you  -- admin.py -->  R2 bucket  <-- gateway/worker.js <--  worker.py on the server
+```
+
+`worker.py` makes its own random token and registers only the hash of it. The gateway stays locked for that server until you allow it. After that the server can read its jobs and files, and write only results.
+
+| Key in the bucket | Contents | The server may |
+|---|---|---|
+| `jobs/<name>/<order>.sh` | Bash scripts, run in alphabetical order | read its own |
+| `files/` | Files for the server | read |
+| `files/bake/` | Simulation results, to use on the next server | read, write |
+| `results/` | Logs every minute, status, images, segments | write |
+
+### Deploy it with your own account
+
+1. In Cloudflare, create an R2 bucket called `makkah-80`, and an API token that may edit R2 storage.
+2. Deploy `gateway/worker.js` as a Worker with an R2 binding named `BUCKET`. With Wrangler, put this in `gateway/wrangler.toml` and run `npx wrangler deploy` in that folder:
+
+   ```toml
+   name = "makkah-gateway"
+   main = "worker.js"
+   compatibility_date = "2026-12-01"
+
+   [[r2_buckets]]
+   binding = "BUCKET"
+   bucket_name = "makkah-80"
+   ```
+
+   We deployed ours through the Cloudflare API, so this Wrangler file is not tested.
+3. On the server, start the worker. It prints a code of 8 characters:
+
+   ```bash
+   GATEWAY=https://your-worker-address python3 server/worker.py run gpu-1
+   ```
+4. On your own computer, check that the code is the same, allow it, and send jobs:
+
+   ```bash
+   export CF_ACCOUNT_ID=... CF_API_TOKEN=...
+   python3 server/gateway/admin.py list
+   python3 server/gateway/admin.py allow CODE
+   python3 server/gateway/admin.py job gpu-1 01.sh my_job.sh
+   python3 server/gateway/admin.py ls results/
+   ```
+
+A job is a normal script, for example `cd ~/makkah/makkah-80 && TIMES=10,40 bash server/still_film.sh`. Inside a job, `$WORKER` is the path of `worker.py` (to send and fetch files) and `$WORKER_NAME` the name of the server. With `SEND_TO=results/final`, `render_film.sh` uploads each segment as soon as it is ready, so a stopped server loses at most a few seconds of film.
+
+`prepare.sh` is meant as the first job on a new server. It runs `setup.sh` and fetches simulation results from `files/bake/` in your bucket. If they are not there, it says so, and the scene build simulates them.
+
+`admin.py link results/final/ 2` makes a download link that works for two days, `admin.py close` ends all links, and `admin.py revoke CODE` locks a server out. Keep the address of your Worker, the links and the tokens out of the repository.
+
+### Rent a server from the command line
+
+`cloudrift.py` uses the CloudRift API with your own key in `CLOUDRIFT_API_KEY`. Renting costs money until you stop the server.
+
+```bash
+python3 server/cloudrift.py options
+GATEWAY=https://your-worker-address python3 server/cloudrift.py rent TYPE gpu-1          # only shows the price
+GATEWAY=https://your-worker-address python3 server/cloudrift.py rent TYPE gpu-1 --yes    # rents it
+python3 server/cloudrift.py list
+python3 server/cloudrift.py stop ID                                                      # deletes the server and its files
+```
+
+A new server clones the repository, starts `worker.py` by itself and then waits until you allow its code.

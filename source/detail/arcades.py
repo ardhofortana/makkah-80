@@ -1,24 +1,24 @@
-"""Arkade masjid, kualitas final (tahap 5, dtk 22-67): masjid Abbasiyah, halaman tambahan Ziyadah dan Bab Ibrahim,
-pembangunan ulang Utsmani berkubah, 19 pintu (39 lengkung), menara 1 -> 4 -> 7. Pengganti penuh greybox/arcades.py.
+"""Mosque arcades, final quality (stage 5, 22-67 s): the Abbasid mosque, the Ziyadah and Bab Ibrahim annex courtyards,
+the domed Ottoman rebuilding, 19 gates (39 arches), minarets 1 -> 4 -> 7. Full replacement for greybox/arcades.py.
 
-Denah, jadwal, tinggi, dan urutan tumbuh DIIMPOR dari greybox.arcades (AB, OT, T_rebuild, _ott_key, _dome_key,
-_ott_wall_key, _abb_key, _abb_main_in, _annex_geom, _gates_on, _lines, ...), bukan disalin. Hanya bentuknya yang baru:
+Plan, schedule, heights and growth order are IMPORTED from greybox.arcades (AB, OT, T_rebuild, _ott_key, _dome_key,
+_ott_wall_key, _abb_key, _abb_main_in, _annex_geom, _gates_on, _lines, ...), not copied. Only the form is new:
 
-  - semua bagian berulang adalah instans purwarupa (detail/arcades_parts.py): tiang 3 + 4 ragam, pilar segi delapan 2
-    ragam, lengkung muka halaman dan lengkung dalam per panjang petak dan tumpuan, kubah 6 ragam, petak atap per
-    ukuran, pintu per (lengkung, beda tinggi, corak), jendela, lampu minyak, medali;
-  - satu objek titik (Geometry Nodes 'arcades_sebar') per kunci waktu (t_in, t_out) greybox, dengan era.span di objek
-    itu: skala Z objek menumbuhkan dan menenggelamkan semua instansnya, hide_render menyembunyikannya. Tidak ada frame
-    handler dan tidak ada berkas luar;
-  - dinding luar, lantai, dan menara adalah mesh biasa per kunci waktu yang sama.
+  - all repeated parts are instances of prototypes (detail/arcades_parts.py): 3 + 4 column variants, 2 octagonal pier
+    variants, courtyard-face arches and inner arches per bay length and support, 6 dome variants, roof bays per
+    size, gates per (arch, height difference, style), windows, oil lamps, medallions;
+  - one point object (Geometry Nodes 'arcades_sebar') per greybox time key (t_in, t_out), with era.span on that
+    object: the object's Z scale grows and sinks all its instances, hide_render hides them. No frame
+    handlers and no external files;
+  - outer walls, floors and minarets are ordinary meshes per the same time key.
 
-Jarak kamera (dihitung dari lib/camera): kamera melintas MUNDUR di atas serambi timur (muka halaman dtk 31,97 pada
-tinggi 13,4 m; dinding luar dtk 32,43 pada 22,4 m) sambil memandang ke barat, jadi yang tampak di dtk 30,5-32,6 adalah
-serambi barat, utara, dan selatan pada 97-135 m (±35 piksel/m di 4K). Serambi timur baru masuk bingkai dari bawah pada
-dtk 32,7 (35 m, saat masih tumbuh). Kubah terdekat lain: dtk 61,5, 41 m (±95 piksel/m). Tidak ada bagian modul ini
-yang lebih dekat dari 3,4 m ke lensa (dtk 31,92, muka serambi Abbasiyah timur di bawah kamera, di luar bingkai).
+Camera distance (computed from lib/camera): the camera flies BACKWARDS over the east portico (courtyard face at 31.97 s at
+a height of 13.4 m; outer wall at 32.43 s at 22.4 m) while looking west, so what is visible at 30.5-32.6 s is
+the west, north and south porticoes at 97-135 m (about 35 pixels/m at 4K). The east portico only enters the frame from below at
+32.7 s (35 m, while still growing). The other closest dome: 61.5 s, 41 m (about 95 pixels/m). No part of this module
+is closer than 3.4 m to the lens (31.92 s, the face of the east Abbasid portico below the camera, out of frame).
 
-Atribut titik: pid (indeks purwarupa), rz, scl, col_var (0-1, pemilih warna instans untuk detail/materials.py).
+Point attributes: pid (prototype index), rz, scl, col_var (0-1, instance colour picker for detail/materials.py).
 """
 import math, random
 import bpy
@@ -33,16 +33,16 @@ CT, OU, ZI, BI, WT = GB.CT, GB.OU, GB.ZI, GB.BI, GB.WT
 AB, OT = GB.AB, GB.OT
 L = GB.L
 ROT = math.radians(plan.ROT)
-ARAH = {'E': 0.0, 'N': 0.5 * math.pi, 'W': math.pi, 'S': 1.5 * math.pi}      # arah ke luar tiap sisi (sumbu masjid)
+ARAH = {'E': 0.0, 'N': 0.5 * math.pi, 'W': math.pi, 'S': 1.5 * math.pi}      # outward direction of each side (mosque axes)
 
 
 def _rz(a):
-    """Putaran instans supaya +y purwarupa menghadap arah a (radian, sumbu masjid)."""
+    """Instance rotation so that the prototype's +y faces direction a (radians, mosque axes)."""
     return a - 0.5 * math.pi + ROT
 
 
 class Site:
-    """Titik instans dan mesh biasa per kunci greybox (label, t_in, t_out, dur_in, dur_out[, base_z])."""
+    """Instance points and ordinary meshes per greybox key (label, t_in, t_out, dur_in, dur_out[, base_z])."""
 
     def __init__(self, protos):
         self.pr, self.pts, self.bag = protos, {}, {}
@@ -73,7 +73,7 @@ class Site:
         return out
 
 
-# ---------------------------------------------------------------- cincin serambi (logika greybox.ring, isi instans)
+# ---------------------------------------------------------------- portico ring (greybox.ring logic, filled with instances)
 
 def ring(S, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', gaps=None, stats=None, abb=False):
     ul, iua, iub = GB._lines(*U, rows['W'], rows['E'], n_u)
@@ -107,7 +107,7 @@ def ring(S, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', ga
             return (j - jva) % pe == 0 or j == jvb
         return False
 
-    # petak: lantai, atap, kubah
+    # bays: floor, roof, dome
     for i in range(nu):
         for j in range(nv):
             if not cell(i, j):
@@ -134,7 +134,7 @@ def ring(S, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', ga
                 S.put(dkey(uc, vc, row_of(i, j)), f'kubah_{(w := rnd.randrange(6))}', lambda: AP.dome(w, D), uc, vc, zr1,
                       rnd.uniform(0, 2 * math.pi), (q, q, rnd.uniform(0.96, 1.04) * (0.5 + 0.5 * q)))
                 st['domes'] = st.get('domes', 0) + 1
-    # tiang dan pilar
+    # columns and piers
     sup = {}
     for i in range(1, nu):
         for j in range(1, nv):
@@ -149,7 +149,7 @@ def ring(S, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', ga
                 w = rnd.randrange(4) if abb else rnd.choice((0, 0, 1, 2))
                 S.put(k, f'tiang_{tag}{w}', lambda: (AP.column_abb if abb else AP.column_ott)(D, w), u, v, 0.0, a); sup[(i, j)] = D['imp'] / 2
                 st['cols'] = st.get('cols', 0) + 1
-    # tumpuan di garis batas
+    # supports on the boundary line
     pw, pd = D['pilaster']
     for side in ends:
         if side in 'SN':
@@ -163,10 +163,10 @@ def ring(S, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', ga
             if side in pil:
                 S.put(key(ul[i], vl[j]), f'pilaster_{tag}', lambda: AP.pilaster(D, 'arcades_dinding_abb' if abb else 'arcades_batu', pw, pd), ul[i], vl[j], 0.0,
                       ARAH[side] + math.pi)
-    # lengkung
+    # arches
     front = AP.facade_abb if abb else AP.facade_ott
     inner = AP.inner_abb if abb else AP.inner_ott
-    for is_u in (True, False):                                  # is_u: bidang lengkung pada u tetap, memanjang v
+    for is_u in (True, False):                                  # is_u: arch plane at a fixed u, running along v
         fixed, along = (ul, vl) if is_u else (vl, ul); n_al = nv if is_u else nu
         for fi in range(1, len(fixed) - 1):
             if D['parallel_only'] and ((is_u and iua < fi < iub) or (not is_u and jva < fi < jvb)):
@@ -181,13 +181,13 @@ def ring(S, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', ga
                     continue
                 ln = along[k + 1] - along[k]; m = (along[k] + along[k + 1]) / 2
                 u, v = (c, m) if is_u else (m, c); kk = key(u, v)
-                # muka halaman: +y ke halaman; lengkung dalam: ke arah pusat halaman
+                # courtyard face: +y towards the courtyard; inner arches: towards the courtyard centre
                 cl, ch = court(*lo), court(*hi)
                 if cl or ch:
                     a = {(True, True): math.pi, (True, False): 0.0, (False, True): 1.5 * math.pi, (False, False): 0.5 * math.pi}[(is_u, cl)]
                 else:
                     a = 0.0 if is_u else 0.5 * math.pi
-                # sumbu x purwarupa = arah a - 90 derajat; searah 'along' bila komponennya positif
+                # prototype x axis = direction a - 90 degrees; along 'along' if its component is positive
                 ax = (math.cos(a - math.pi / 2), math.sin(a - math.pi / 2))
                 fwd = (ax[1] if is_u else ax[0]) > 0
                 sa, sb = (sup[p], sup[q]) if fwd else (sup[q], sup[p])
@@ -203,7 +203,7 @@ def ring(S, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', ga
                     if rnd.random() < 0.6:
                         w = rnd.uniform(0.92, 1.08)
                         S.put(kk, f'lampu_{int(abb)}', lambda: AP.lampu(int(abb)), u, v, D['spring'] + (0.03 if not abb else 1.2), rnd.uniform(0, 6.28), (w, w, w))
-    # hiasan muka di atas tiang: medali / relung buta, lis tegak di atas pilar
+    # face decoration above the columns: medallions / blind niches, upright mouldings above the piers
     zt = D['spring'] + (1.95 if not abb else 1.28)
     T = D['band_t'] / 2
     for (i, j) in sup:
@@ -219,7 +219,7 @@ def ring(S, D, U, V, rows, n_u, n_v, key, dkey=None, pil='WESN', ends='WESN', ga
                     S.put(k, 'lis_pilar', lambda: AP.strip_ott(D), u, v, 0.0, a)
             elif not corner:
                 S.put(k, 'relung' if abb else 'medali', AP.relung_abb if abb else AP.medali, u + T * math.cos(a), v + T * math.sin(a), zt, a)
-        if len(faces) == 2 and not abb:                         # sudut dalam: pasak parapet
+        if len(faces) == 2 and not abb:                         # inner corner: parapet peg
             S.put(key(ul[i], vl[j]), 'pasak', _pasak, ul[i], vl[j], zr1, 0.0)
     return ul, vl
 
@@ -231,16 +231,16 @@ def _pasak():
     return B
 
 
-# ---------------------------------------------------------------- dinding, pintu, bukaan lebar
+# ---------------------------------------------------------------- walls, gates, wide openings
 
-CORAK_DINDING = [None, 'arcades_kuning', 'arcades_merah', None, 'arcades_putih', 'arcades_biru']   # jalur cat pudar per bentang
+CORAK_DINDING = [None, 'arcades_kuning', 'arcades_merah', None, 'arcades_putih', 'arcades_biru']   # faded paint bands per span
 
 
 def _seg(S, D, k, side, q0, q1, h, abb, run, r, exterior):
-    """Satu ruas dinding 1,2 m: badan batu berlapis dengan jalur cat pudar yang MENERUS sepanjang bentang (run = nomor
-    bentang di antara dua pintu), alas, lis, tutup atas; muka luar diberi jendela bila tampak. r = acak per ruas."""
+    """One 1.2 m wall segment: coursed stone body with faded paint bands that CONTINUE along the span (run = number of the
+    span between two gates), base, moulding, coping; windows on the outer face when visible. r = random value per segment."""
     B = S.mesh(k); a = ARAH[side]
-    A = Bag()                                                   # bingkai lokal: x sepanjang dinding, +y ke luar
+    A = Bag()                                                   # local frame: x along the wall, +y outwards
     ln = q1 - q0; x0, x1 = -ln / 2, ln / 2
     ba = 'arcades_dinding_abb' if abb else 'arcades_dinding'
     A.box(x0, x1, -WT - 0.03, 0.08, 0.0, 0.9, ba, bev=0.05)
@@ -250,11 +250,11 @@ def _seg(S, D, k, side, q0, q1, h, abb, run, r, exterior):
         AP.crown(A, x0, x1, 0.80, h + 0.11, -0.24, -0.04, AP.TANGGA, 'arcades_kapur_tua')
     else:
         cat = CORAK_DINDING[run % len(CORAK_DINDING)]
-        if r < 0.16:                                            # muka rumah berplester
+        if r < 0.16:                                            # plastered house frontage
             A.box(x0, x1, -WT, 0.0, 0.8, h, 'arcades_kapur_tua' if r < 0.10 else 'arcades_kapur')
         elif cat is None:
             A.box(x0, x1, -WT, 0.0, 0.8, h, ba)
-        else:                                                   # lapis cat kuning / merah / biru / kapur (Burckhardt), jarang
+        else:                                                   # yellow / red / blue / lime paint layer (Burckhardt), rare
             z, i = 0.8, 0
             while z < h - 0.01:
                 z1 = min(z + (0.31 if i % 2 else 1.24), h); A.box(x0, x1, -WT, 0.0, z, z1, ba if i % 2 == 0 else cat); z = z1; i += 1
@@ -279,13 +279,13 @@ _FACE = {}
 
 
 def _pt(side, s, dx, o):
-    """Titik (u, v) di muka luar dinding sisi ini: s sepanjang dinding + dx menurut sumbu x purwarupa, o ke luar."""
-    f = _FACE[side]; sg = {'E': -1, 'W': 1, 'N': 1, 'S': -1}[side]           # arah x purwarupa terhadap s
+    """Point (u, v) on the outer face of this side's wall: s along the wall + dx along the prototype x axis, o outwards."""
+    f = _FACE[side]; sg = {'E': -1, 'W': 1, 'N': 1, 'S': -1}[side]           # prototype x direction relative to s
     return GB._frame(side, f)(s + sg * dx, o)
 
 
 def wall_side(S, D, key, side, f, a0, a1, openings, rnd, drop=0.0, abb=False, exterior=False):
-    """Seperti greybox.wall_side (urutan acak tinggi dinding sama), isi ruas, pintu, dan bukaan lebar versi detail."""
+    """Like greybox.wall_side (same random order of wall heights), filled with detail-version segments, gates and wide openings."""
     _FACE[side] = f
     P = GB._frame(side, f); g = D['gate']; cuts = []; deco = random.Random(SEED + int(a0 * 7) + ord(side))
     for op in openings:
@@ -360,7 +360,7 @@ def build(scene):
     anx = {w: GB._annex_geom(w) for w in ('ziyadah', 'ibrahim')}; anx_t = dict(ziyadah=ZI['t'], ibrahim=BI['t'])
     main_face = dict(N=OU['v1'], W=OU['u0'])
 
-    # --- Abbasiyah utama (dtk 22-26). Urutan pemakaian `rnd` sama dengan greybox.build supaya tinggi menara sama.
+    # --- main Abbasid (22-26 s). The order of `rnd` use is the same as greybox.build so that the minaret heights match.
     abb_main = lambda u, v: GB._abb_key(GB._abb_main_in(u, v), u, v)
     skip = {X['main_side']: [dict(kind='skip', s0=X['arcade']['s0'], s1=X['arcade']['s1'])] for X in anx.values()}
     gaps_abb = _main_walls(S, AB, abb_main, random.Random(SEED + 1), skip, drop=False, abb=True)
@@ -380,7 +380,7 @@ def build(scene):
         gaps = _annex_walls(S, AB, key, w, rnd, drop=False, abb=True)
         ring(S, AB, X['U'], X['V'], X['rows'], X['n_u'], X['n_v'], key, pil=X['pil'], gaps=gaps, stats=st_abb, abb=True)
 
-    # --- Utsmani utama (dtk 30-34) dan tambahannya
+    # --- main Ottoman (30-34 s) and its annexes
     ott_ops = {X['main_side']: [X['arcade']] for X in anx.values()}
     gaps_ott = _main_walls(S, OT, GB._ott_wall_key, random.Random(SEED + 4), ott_ops, drop=True)
     for nm, side, pos, H in plan.MINARETS_OTT:
@@ -393,7 +393,7 @@ def build(scene):
         ring(S, OT, X['U'], X['V'], X['rows'], X['n_u'], X['n_v'], key, dkey, pil=X['pil'], gaps=gaps, stats=st_anx)
     S.emit(coll)
 
-    # --- menara Abbasiyah 1 -> 4 (greybox.build: letak, tinggi, waktu)
+    # --- Abbasid minarets 1 -> 4 (greybox.build: positions, heights, times)
     corners = [('barat_laut', OU['u0'], OU['v1'], None), ('timur_laut', OU['u1'], OU['v1'], 25.2),
                ('tenggara', OU['u1'], OU['v0'], 25.4), ('barat_daya', OU['u0'], OU['v0'], 25.6)]
     tri = 0
@@ -402,20 +402,21 @@ def build(scene):
         B = AP.minaret_abb(rnd.uniform(28.0, 32.0), 4.6); tri += B.tris()
         t = GB._q(GB._abb_main_in(u, v) + 0.2) if t is None else t
         era.span(_tower(coll, 'menara_abbasiyah_' + nm, B, u, v), t, GB._q(GB.T_rebuild(u, v)), 'grow', 'sink', 0.8, GB.T_ABB_OUT)
-    # --- 7 menara Utsmani
+    # --- 7 Ottoman minarets
     for k, (nm, side, pos, H) in enumerate(plan.MINARETS_OTT):
         u, v = plan.wall_point(side, pos, -WT / 2)
         B = AP.minaret_ott(nm, H, small=(nm == 'qaitbay')); tri += B.tris()
         t_in = GB.T_MIN_IN_LATE.get(nm, GB._q(GB.T_rebuild(u, v)) + 0.6)
         era.span(_tower(coll, 'menara_utsmani_' + nm, B, u, v), t_in, GB.T_MIN_OUT + 0.2 * k, 'grow', 'sink', 1.2 if nm in GB.T_MIN_IN_LATE else 1.0, 0.6)
 
-    # --- laporan
+    # --- report
     ninst = sum(len(p) for p in S.pts.values()); tp = sum(S.pr.tri.values()); tb = sum(b.tris() for b in S.bag.values())
     names = {i: n for n, i in S.pr.id.items()}
     tv = sum(S.pr.tri[names[p[5]]] for pts in S.pts.values() for p in pts)
-    print(f'[arcades] Utsmani utama: {st_main.get("domes", 0)} kubah, {st_main.get("cols", 0)} tiang, {st_main.get("piers", 0)} pilar; tambahan '
-          f'{st_anx.get("domes", 0)} kubah; Abbasiyah {st_abb.get("cols", 0)} tiang', flush=True)
-    print(f'[arcades] segitiga unik {tp + tb + tri} (purwarupa {tp} dalam {len(S.pr.id)}, dinding/lantai {tb}, menara {tri}); instans {ninst} '
-          f'(= {tv / 1e6:.1f} juta segitiga tampil)', flush=True)
+    print(f'[arcades] main Ottoman: {st_main.get("domes", 0)} domes, {st_main.get("cols", 0)} columns, {st_main.get("piers", 0)} piers; '
+          f'annexes {st_anx.get("domes", 0)} domes; Abbasid {st_abb.get("cols", 0)} columns', flush=True)
+    print(f'[arcades] unique triangles {tp + tb + tri} (prototypes {tp} in {len(S.pr.id)}, walls/floors {tb}, minarets {tri}); '
+          f'instances {ninst} (= {tv / 1e6:.1f} million triangles shown)', flush=True)
     for n in sorted(S.pr.tri, key=S.pr.tri.get, reverse=True)[:6]:
-        print(f'[arcades]   {n}: {S.pr.tri[n]} segitiga', flush=True)
+        print(f'[arcades]   {n}: {S.pr.tri[n]} triangles', flush=True)
+

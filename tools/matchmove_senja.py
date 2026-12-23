@@ -1,12 +1,14 @@
-"""Matchmove foto senja HD (refs/img/senja_acuan_pengguna_hd.jpg) terhadap titik OSM.
+"""Matchmove of the HD dusk photo (refs/img/senja_acuan_pengguna_hd.jpg) against OSM points.
 
-    venv/bin/python tools/matchmove_senja.py      # butuh numpy dan scipy
+    venv/bin/python tools/matchmove_senja.py      # needs numpy and scipy
 
-Model kamera lubang jarum, sensor lebar 36 mm, gambar 2000 x 1498 px.
-Titik 3D dalam koordinat adegan (lib/coords.py): meter dari pusat Ka'bah, z dari lantai mataf.
-Piksel dibaca tangan dari foto (lihat catatan di tiap baris). Menara yang belum pasti identitasnya
-dicocokkan otomatis ke menara OSM terdekat setelah solusi awal.
-Keluaran: posisi kamera, arah pandang, lensa, galat per titik; ditulis juga ke cache/matchmove_senja.json.
+The input photo is not in this repository (there is no permission to share it). The script does not read the image itself:
+it uses the pixel positions typed in below.
+Pinhole camera model, sensor width 36 mm, image 2000 x 1498 px.
+3D points in scene coordinates (lib/coords.py): metres from the centre of the Ka'bah, z from the mataf floor.
+Pixels were read by hand from the photo (see the note on each line). Minarets whose identity is not certain
+are matched automatically to the nearest OSM minaret after an initial solution.
+Output: camera position, view direction, lens, error per point; also written to cache/matchmove_senja.json.
 """
 import json, math, os, sys
 import numpy as np
@@ -15,23 +17,23 @@ from scipy.optimize import least_squares
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 W, H, SENSOR = 2000, 1498, 36.0
 
-# Titik pasti: (nama, xyz adegan, piksel)
+# Certain points: (name, scene xyz, pixel)
 FIXED = [
-    ('Ka\'bah, tengah badan',        (0.0, 0.0, 7.0),        (984, 903)),
-    ('Bulan sabit Menara Jam, ujung', (-66.0, -486.0, 611.0), (829, 338)),
-    ('Muka jam utara, pusat',         (-66.0, -464.0, 420.0), (840, 467)),
-    ('Menara Safa, puncak',           (111.0, -100.0, 89.0),  (857, 828)),
+    ('Ka\'bah, middle of body',       (0.0, 0.0, 7.0),        (984, 903)),
+    ('Clock Tower crescent, tip',     (-66.0, -486.0, 611.0), (829, 338)),
+    ('North clock face, centre',      (-66.0, -464.0, 420.0), (840, 467)),
+    ('Safa minaret, top',             (111.0, -100.0, 89.0),  (857, 828)),
 ]
-# Puncak menara yang terlihat tapi identitasnya dicocokkan otomatis
+# Minaret tops that are visible but whose identity is matched automatically
 FREE_TOPS = [(1020, 870), (1052, 862), (1170, 940), (1287, 773), (1312, 838), (1301, 871)]
-MINARETS = [  # OSM: posisi, tinggi puncak (m di atas mataf)
+MINARETS = [  # OSM: position, top height (m above the mataf)
     ((-207, -153), 89), ((-226, -125), 89), ((-16, -159), 89), ((-51, -152), 89), ((111, -100), 89),
     ((15, 162), 89), ((49, 155), 89), ((-156, 50), 89), ((-163, 16), 89),
     ((-354, 119), 137.5), ((28, 372), 137.5), ((-184, 322), 137.5), ((-227, 294), 137.5),
 ]
 
 def rot(yaw, pitch, roll):
-    """Kamera: yaw = bearing arah pandang (derajat dari utara), pitch = sudut ke bawah (+), roll."""
+    """Camera: yaw = bearing of the view direction (degrees from north), pitch = downward angle (+), roll."""
     y, p, r = map(math.radians, (yaw, pitch, roll))
     fwd = np.array([math.sin(y) * math.cos(p), math.cos(y) * math.cos(p), -math.sin(p)])
     right0 = np.array([math.cos(y), -math.sin(y), 0.0])
@@ -58,7 +60,7 @@ def solve(points, x0):
 def main():
     x0 = [600.0, 1300.0, 900.0, 205.0, 33.0, 0.0, 30.0]
     x, err = solve(FIXED, x0)
-    # cocokkan puncak bebas ke menara OSM
+    # match the free tops to OSM minarets
     tops3d = [(m[0][0], m[0][1], m[1] + 2.0) for m in MINARETS]
     proj = project(x, tops3d)
     pts = list(FIXED)
@@ -66,16 +68,16 @@ def main():
         i = int(np.argmin(np.linalg.norm(proj - np.array(q), axis=1)))
         d = float(np.linalg.norm(proj[i] - np.array(q)))
         if d < 40:
-            pts.append((f'Menara OSM {MINARETS[i][0]} {MINARETS[i][1]} m', tops3d[i], q))
+            pts.append((f'OSM minaret {MINARETS[i][0]} {MINARETS[i][1]} m', tops3d[i], q))
     for _ in range(2):
         x, err = solve(pts, x)
     cx, cy, cz, yaw, pitch, roll, f = x
     dist = math.hypot(cx, cy); brg = (math.degrees(math.atan2(cx, cy)) + 360) % 360
-    print(f'kamera: x {cx:.0f} y {cy:.0f} z {cz:.0f} m  (bearing dari Ka\'bah {brg:.1f}°, jarak datar {dist:.0f} m, tinggi {cz:.0f} m di atas mataf)')
-    print(f'pandang: bearing {yaw % 360:.1f}°, menunduk {pitch:.1f}°, roll {roll:.2f}°, lensa {f:.1f} mm (sensor 36 mm)')
+    print(f'camera: x {cx:.0f} y {cy:.0f} z {cz:.0f} m  (bearing from Ka\'bah {brg:.1f}°, horizontal distance {dist:.0f} m, height {cz:.0f} m above mataf)')
+    print(f'view: bearing {yaw % 360:.1f}°, pitched down {pitch:.1f}°, roll {roll:.2f}°, lens {f:.1f} mm (sensor 36 mm)')
     for (n, _, q), e in zip(pts, err):
-        print(f'  {n:42s} piksel {q}  galat {math.hypot(*e):5.1f} px')
-    print(f'galat rata-rata {np.mean(np.linalg.norm(err, axis=1)):.1f} px dari {len(pts)} titik')
+        print(f'  {n:42s} pixel {q}  error {math.hypot(*e):5.1f} px')
+    print(f'mean error {np.mean(np.linalg.norm(err, axis=1)):.1f} px over {len(pts)} points')
     out = dict(cam=[cx, cy, cz], yaw=yaw % 360, pitch=pitch, roll=roll, lens_mm=f, sensor_mm=SENSOR,
                image=[W, H], points=[(n, list(p), list(q)) for n, p, q in pts],
                rms_px=float(np.sqrt(np.mean(np.sum(err ** 2, 1)))))

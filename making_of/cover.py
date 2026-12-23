@@ -1,11 +1,11 @@
 """YouTube covers, 1920x1080. python making_of/cover.py OUT_DIR
-Uses the owner's graded clips (KLIP, 4K frames) and the clay layer of the same shot (LAPIS)."""
+Uses frames of the graded film (CLIPS, 4K, as in film.py) and the clay layer of the same shot (LAYERS; kabah = the Ka'bah shot)."""
 import glob, json, os, sys, numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
-KLIP = os.environ.get('KLIP', R + '/cache/bk/klip4k/klip'); LAPIS = os.environ.get('LAPIS', R + '/cache/bk/lapis4k'); W, H = 3840, 2160
+CLIPS = os.environ.get('CLIPS', R + '/cache/bk/klip4k/klip'); LAYERS = os.environ.get('LAYERS', R + '/cache/bk/lapis4k'); W, H = 3840, 2160
 font = lambda name, px: ImageFont.truetype(f'/usr/share/fonts/opentype/inter/InterDisplay-{name}.otf', px)
-def clip(i, n): return Image.open(f'{KLIP}{i}/{n:04d}.jpg').convert('RGB')
+def clip(i, n): return Image.open(f'{CLIPS}{i}/{n:04d}.jpg').convert('RGB')
 def frame(im, zoom, cx, cy, tx, ty):
     """Scale by zoom and put source point (cx, cy) at (tx, ty), all as fractions of the frame."""
     w, h = round(W * zoom), round(H * zoom); o = Image.new('RGB', (W, H)); im = im.resize((w, h), Image.LANCZOS)
@@ -42,7 +42,7 @@ def dusk():
     t, px = '1,400 YEARS IN 85 SECONDS', 128; f = font('Bold', px); track = (w - 14 - f.getlength(t) - .06 * px * t.count(' ')) / (len(t) - 1) / px   # same width as the title
     text(o, t, x1, 700, 'Bold', px, 'rs', track=track, glow=.8); return o
 def clay(f):
-    d = sorted((int(p[-9:-5]), json.load(open(p))['p97']) for p in glob.glob(f'{LAPIS}/kabah_*.json')); g = np.asarray(Image.open(f'{LAPIS}/kabah_{f:04d}_g.jpg').convert('L'), np.float32) / 255
+    d = sorted((int(p[-9:-5]), json.load(open(p))['p97']) for p in glob.glob(f'{LAYERS}/kabah_*.json')); g = np.asarray(Image.open(f'{LAYERS}/kabah_{f:04d}_g.jpg').convert('L'), np.float32) / 255
     x, y = np.array(d).T; g = g ** 2 / .6 * dict(d)[f] / np.polyval(np.polyfit(x, y, 1), f); g = np.clip(g * .82, 0, 1) ** (1 / 2.2); return Image.fromarray((g[..., None] * np.array([1, .985, .955], np.float32) * 255).round().astype(np.uint8))
 def making():
     n = int(os.environ.get('N', 50)); a, b = clay(624 + n), clip(3, n); z = (1.0, .5, .5, .5, .5); o = split(frame(a, *z), frame(b, *z), .62, .47)
