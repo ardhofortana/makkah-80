@@ -100,3 +100,13 @@ S('gemuruh', 'Deep low rumble swelling up slowly then fading, the ground trembli
 S('hentak', 'Single deep soft cinematic boom, heavy sub bass impact with long tail.', 4, 4, _)
 S('desau', 'Large airy whoosh sweeping past slowly, wide and deep, wind-like.', 5, 6, _)
 S('naik', 'Airy low wind swell rising slowly in intensity, no melody.', 6, 3, _)
+
+# ---- film proses 30 detik (breakdown/suara.py)
+L('pensil_gores', 'Graphite pencil sketching fast on textured drawing paper, many short confident strokes, scratchy paper grain, continuous.', 6, 2, _c)
+L('pensil_arsir', 'Rapid back and forth pencil hatching and shading on rough paper, continuous rhythm.', 5, 2, _c)
+S('kertas_taruh', 'One printed photograph sliding and landing on a wooden desk, light paper slap.', 1, 6)
+L('peta_garis', 'Fine pen plotter drawing thin lines quickly, delicate mechanical ticking and light servo movement, continuous.', 6, 2, _c)
+S('wus_halus', 'Smooth airy cinematic whoosh passing by, clean soft wind sweep, one single pass.', 2, 5)
+S('jala_kaca', 'Delicate glassy crackle spreading outward, tiny crystal ticks like thin wires snapping into place, no melody.', 3, 3)
+S('balok_taruh', 'Several smooth wooden building blocks set down one after another on a table, clean solid knocks.', 3, 3)
+S('dentum_lembut', 'One deep soft low boom with a short warm tail.', 3, 2)
