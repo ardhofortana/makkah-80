@@ -25,7 +25,7 @@ Dirakit sesudah medan dasar (build_animatic.terrain_objs) dan sebelum modul lain
    sumur Zamzam, rumah early (tata letak greybox.early dengan seed yang sama), garis dinding Umar-al-Walid, atau
    kapling hijaz yang sudah berdiri. Setiap titik menyimpan 'f_out' (frame hilang); node menghapus titik bila frame
    adegan >= f_out. f_out = lantai halaman yang menutup titik itu (mataf/lantai kedua/pita dtk 30,5-30,7, kerikil
-   Abbasiyah per petak greybox.halaman.t_gravel), tapak masjid Abbasiyah di luar halaman
+   Abbasiyah per petak greybox.courtyard.t_gravel), tapak masjid Abbasiyah di luar halaman
    (al-Mansur/al-Mahdi/Ziyadah/Bab Ibrahim), kapling hijaz yang tumbuh kemudian (+0,5 dtk, rumah naik dari bawah
    tanah), paling lambat dtk 55.
 3. `medan_detail`, `bukit_bulbul_detail`, `bukit_omar_detail`: menggantikan medan_dekat, medan_jauh, bukit_bulbul, dan
@@ -209,7 +209,7 @@ class _Ctx:
 
     def __init__(self):
         t0 = time.time()
-        from greybox import early as E, kaaba as KB, halaman as HL, crowd as CR
+        from greybox import early as E, kaaba as KB, courtyard as HL, crowd as CR
         rng = random.Random(E.SEED)                       # urutan panggilan sama dengan early.build
         self.E = E
         self.L = E.Layout(rng)
@@ -257,7 +257,7 @@ class _Ctx:
         self.gravel_t = tab
 
     def local_k(self, x, y):
-        """Koordinat sumbu masjid relatif Ka'bah (greybox.halaman.Lc)."""
+        """Koordinat sumbu masjid relatif Ka'bah (greybox.courtyard.Lc)."""
         r = math.radians(plan.ROT)
         return x * math.cos(r) + y * math.sin(r), -x * math.sin(r) + y * math.cos(r)
 

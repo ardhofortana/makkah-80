@@ -5,7 +5,7 @@ Jadwal per titik dari lib/citytime (trad_in, trad_out); rumah tidak pernah berad
 (lib/plan revisi 20 Des 2026: OUTER memanjang timur-barat, Ziyadah di utara, Bab Ibrahim di barat). Di dalam 110 m
 rumah baru muncul setelah modul early selesai (dtk 26), hanya di luar tapak masjid.
 
-Dinding luar masjid = dinding rumah di sekelilingnya (docs/riset/masjid_utsmani.md, "Dinding luar"; foto 1880):
+Dinding luar masjid = dinding rumah di sekelilingnya (docs/research/E_ottoman_mosque.md, "Dinding luar"; foto 1880):
 deret rumah 3-5 lantai menempel ke tapak (celah WALL_GAP 0,5 m), terputus hanya di lorong depan tiap pintu
 plan.GATES (pelataran selebar pintu lalu gang 4,5-6 m, 16-24 m; pintu timur sampai jalan Mas'a), tapak menara
 plan.MINARETS_OTT, dan jalan Mas'a. Geometri tepi masjid ini juga dipakai greybox.early.

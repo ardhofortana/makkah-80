@@ -124,7 +124,7 @@ Kaki marmer miring (*syadzarwan*) adalah benda terpisah di tiga sisi; sisi Hijr 
 | Al-Walid | ±709 | +1.725 m² | Tiang marmer menggantikan kayu, mosaik di lengkung (dibuat abstrak), atap jati | 0 | B |
 | Abbasiyah | 754–785 | ±**196 × 142 m**, ±28.000 m², sumbu panjang **timur–barat** (revisi 20 Des 2026; model: tapak sama dengan Utsmani, 188 × 132 m) | Arkade 3 baris di atas tiang marmer, atap datar, Ka'bah di tengah | 1 (al-Mansur, barat), lalu +3 bermahkota bergerigi (al-Mahdi) | B |
 | Tambahan abad ke-9–10 | 894–918 | ±30.000 m² | Halaman tambahan di utara (Dar al-Nadwa) dan barat (Bab Ibrahim) | 4 → 7 bertahap | B |
-| Utsmani | 1571–1577 | Dinding luar ±192 × 132 m (Archnet), halaman ±164 × 108 m (Ali Bey), sumbu panjang **timur–barat**; model 188 × 132 m dan halaman 160 × 108 m. **19 pintu, 39 lengkung** (Burckhardt, Burton; lihat `docs/riset/masjid_utsmani.md`) | Arkade **4 baris di timur, 3 di sisi lain**. Lengkung runcing. **152 kubah** kecil putih berkapur, satu di atas setiap petak. 450–555 tiang (marmer dan batu setempat). Sebagian dinding dan menara bergaris kuning, merah, dan biru. Halaman lebih rendah dari jalan kota | **7** pada abad ke-19, tinggi ±35–45 m (C) | A untuk kubah dan menara, B lainnya |
+| Utsmani | 1571–1577 | Dinding luar ±192 × 132 m (Archnet), halaman ±164 × 108 m (Ali Bey), sumbu panjang **timur–barat**; model 188 × 132 m dan halaman 160 × 108 m. **19 pintu, 39 lengkung** (Burckhardt, Burton; lihat `docs/research/E_ottoman_mosque.md`) | Arkade **4 baris di timur, 3 di sisi lain**. Lengkung runcing. **152 kubah** kecil putih berkapur, satu di atas setiap petak. 450–555 tiang (marmer dan batu setempat). Sebagian dinding dan menara bergaris kuning, merah, dan biru. Halaman lebih rendah dari jalan kota | **7** pada abad ke-19, tinggi ±35–45 m (C) | A untuk kubah dan menara, B lainnya |
 | Saudi pertama | 1955–1973 | 160.168 m² | Galeri 3 lantai (basemen, dasar, satu) di **luar** serambi Utsmani yang dipertahankan, lengkung 5 m bergaya sama. Mas'a 394 × 20 m, 2 lantai | 7 × **89 m** (B; sumber lain 4 atau 2) | B |
 | Raja Fahd | 1988–1993 | +76.000 m², plaza ±86.000 m² | Sayap barat daya antara Bab al-Malik Abdulaziz dan Bab al-Umrah. Basemen setinggi 4,30 m, lantai dasar 9,80 m, lantai satu, atap. 3 kubah | +2 (89 atau 96 m) | B |
 | Perluasan ketiga | 2011–2020-an | Bangunan utara 320.000 m² + halaman 175.000 m² | Gedung utara 5–6 lantai ibadah, Gerbang Raja Abdullah. Mas'a 394 × **40 m**, 4 lantai. Mataf diperluas 20 m ke zona serambi lama ("Riwaq Saudi") | 13 menara kini, 98–**137 m** | B |
@@ -182,7 +182,7 @@ Kaki marmer miring (*syadzarwan*) adalah benda terpisah di tiga sisi; sisi Hijr 
 
 **Muncul dan hilang** (revisi 21 Des 2026): figur tidak pernah tumbuh dari lantai atau tenggelam ke lantai; ukurannya selalu penuh. Figur baru muncul satu per satu dengan opasitas naik halus selama 1 dtk (bayangannya ikut), dan yang pergi memudar 1 dtk. Figur baru hanya boleh mulai muncul bila selama 1 dtk itu ia di luar bingkai atau kecil di layar (tinggi tubuh < 4% tinggi bingkai, artinya kamera jauh). Bila jumlah harus dikurangi, yang dipilih untuk pergi juga yang tidak tampak besar. Kepergian struktural (lingkar tawaf menyempit ke elips tiang lampu, tapak bangunan) dimajukan sampai 6 dtk ke saat kamera jauh bila ada; bila tidak ada, figur memudar pada waktunya. Ujung lajur pejalan hanya memudar. Figur yang sudah ada di detik 0 tidak memudar. Lihat `source/greybox/crowd.py` (Lensa, bahan_pudar).
 
-**Busana dan jarak kamera** (revisi 22 Des 2026): kain figur disimulasikan (`source/detail/figures_kain.py`, bake di `cache/bake/crowd/`, sekitar 30 menit CPU bila diulang). 32 varian berbobot zaman; pergantian busana terjadi selagi kamera jauh (dtk 18,5-25,5; 33,5-40,5; 50,5-56,5; 57,5-61). Selama kamera rendah tidak ada tubuh lebih dekat dari 9 m ke lensa. Payung 13-17 % pada siang hari, nol sejak dtk 74.
+**Busana dan jarak kamera** (revisi 22 Des 2026): kain figur disimulasikan (`source/detail/figures_cloth.py`, bake di `cache/bake/crowd/`, sekitar 30 menit CPU bila diulang). 32 varian berbobot zaman; pergantian busana terjadi selagi kamera jauh (dtk 18,5-25,5; 33,5-40,5; 50,5-56,5; 57,5-61). Selama kamera rendah tidak ada tubuh lebih dekat dari 9 m ke lensa. Payung 13-17 % pada siang hari, nol sejak dtk 74.
 
 **Parameter gerak** (B ✱ dari studi tawaf; C untuk tabel turunan):
 
@@ -332,9 +332,9 @@ Aturan bunyi:
 - Pantulan menguat di bawah serambi dan melunak di bawah langit terbuka.
 - Dari dekat terdengar langkah per orang; saat menjauh, hanya desiran kolektif.
 
-Efek dibuat dengan ElevenLabs (`audio/efek.py`, 289 berkas), disusun di `audio/adegan.py`, dicampur `audio/campur.py` menjadi stereo
+Efek dibuat dengan ElevenLabs (`audio/effects.py`, 289 berkas), disusun di `audio/arrangement.py`, dicampur `audio/mix.py` menjadi stereo
 48 kHz. Sejak 22 Des 2026, atas permintaan pengguna: keramaian, dengung rendah, dan suara kota dibuat berlapis; keramaian hanya gumam
-yang melebur (bus ZIKIR: gumam zikir samar, 2-8 lapis dan sedikit dikaburkan, tanpa kata yang terbaca; kerasnya dihitung dari jarak kamera ke tiap jamaah dan jumlahnya lewat `audio/gambar.py`; bunyi rumah berdiri dtk 17-45 memakai jadwal tiap rumah), langkah kaki selalu di bawah keramaian. `audio/periksa.py` memeriksa keras, bagian
+yang melebur (bus ZIKIR: gumam zikir samar, 2-8 lapis dan sedikit dikaburkan, tanpa kata yang terbaca; kerasnya dihitung dari jarak kamera ke tiap jamaah dan jumlahnya lewat `audio/scene_data.py`; bunyi rumah berdiri dtk 17-45 memakai jadwal tiap rumah), langkah kaki selalu di bawah keramaian. `audio/check_effects.py` memeriksa keras, bagian
 hening, dan bunyi mirip ucapan.
 
 ## 13. Aturan yang diperiksa kode
@@ -419,7 +419,7 @@ Agen builder dan agen reviewer selalu terpisah.
 | 4 | Tinggi Ka'bah 13,1 atau 14 m; tinggi Hajar Aswad | Gelombang 1 | Saudipedia, situs resmi Dua Masjid Suci |
 | 5 | Ukuran kiswah dan sabuk; cara kiswah diikat | Gelombang 1 | Saudipedia "Al-Kaaba's Kiswa", Arab News |
 | 6 | Bangunan Zamzam dan Maqam masa Utsmani; tiang lampu | Gelombang 2 | Saudipedia, Burton, Snouck Hurgronje, foto 1880 |
-| 7 | Ukuran halaman Utsmani, tinggi menara, jumlah pintu (**pintu dan denah selesai 20 Des 2026**, `docs/riset/masjid_utsmani.md`; tinggi menara dan jumlah baris kubah masih C) | Gelombang 2 | Fotogrametri foto Sadiq Bey, Burton Appendix II, Burckhardt |
+| 7 | Ukuran halaman Utsmani, tinggi menara, jumlah pintu (**pintu dan denah selesai 20 Des 2026**, `docs/research/E_ottoman_mosque.md`; tinggi menara dan jumlah baris kubah masih C) | Gelombang 2 | Fotogrametri foto Sadiq Bey, Burton Appendix II, Burckhardt |
 | 8 | Lebar gang, kepadatan rumah 1880 | Gelombang 2 | Foto 1880, survei militer Utsmani 1880 (Albarqawi) |
 | 9 | Tinggi hotel modern, cakupan tinggi bangunan di OSM | Gelombang 3 | OSM, CTBUH Skyscraper Center |
 | 10 | Haze dan jarak pandang | Tahap 3 | Data meteorologi Saudi, foto acuan |

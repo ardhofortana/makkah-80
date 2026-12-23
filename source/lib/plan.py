@@ -30,7 +30,7 @@ UTSMAN_646 = dict(rx=39, ry=35, t=10.2)        # serambi kayu satu baris di sisi
 ZUBAIR_684 = dict(rx=43, ry=39, t=12.5)
 WALID_709 = dict(rx=46, ry=42, t=20.0)         # tiang marmer
 # ---------------------------------------------------------------------------------------------------------------
-# Masjid Abbasiyah-Utsmani, revisi 20 Des 2026 (docs/riset/masjid_utsmani.md): sumbu panjang TIMUR-BARAT.
+# Masjid Abbasiyah-Utsmani, revisi 20 Des 2026 (docs/research/E_ottoman_mosque.md): sumbu panjang TIMUR-BARAT.
 # Halaman (muka serambi) 160 x 108 m (Ali Bey 164 x 108; Burckhardt 219 langkah), dinding luar 188 x 132 m
 # (Archnet 192 x 132; Burckhardt 250 x 200 langkah). Pengikat posisi:
 #   - pojok tenggara luar di x 102,4, tepat di barat jalur Mas'a (x 104-124); Bab Ali membuka ke jalan Mas'a,
@@ -96,7 +96,7 @@ MINARETS_OTT = [
 MATAF_OTT = dict(rx=22.0, ry=20.0, poles=32, pave2=6.0, band=13.5)
 CAUSEWAYS = ['salam', 'ali', 'safa', 'wada', 'ibrahim', 'umrah', 'ziyadah']   # kunci GATES yang dituju jalur batu
 # Bangunan halaman: (x, y) adegan, lebar, dalam (m), arah sumbu lebar sebagai azimut (derajat dari utara searah jarum jam;
-# halaman.py memakai 90 - rot), muncul, hilang. Footprint akhir (termasuk geseran kecil): greybox.halaman.footprints()
+# courtyard.py memakai 90 - rot), muncul, hilang. Footprint akhir (termasuk geseran kecil): greybox.courtyard.footprints()
 COURT_BLDG = dict(
     hanafi=dict(xy=(-16.8, 24.9), w=11.2, d=6.0, rot=56.3, t_in=35.5, t_out=53.5),   # terbesar, 2 lantai, 12 tiang
     maliki=dict(xy=(-19.9, -13.4), w=4.0, d=4.0, rot=56.3, t_in=35.7, t_out=53.5),   # paviliun 4 tiang, atap runcing

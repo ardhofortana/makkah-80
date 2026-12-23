@@ -1,7 +1,7 @@
 """Pustaka figur jamaah (tahap 5): varian busana per zaman, kepala polos, hiasan kepala, barang bawaan, LOD, bahan.
 
 Isi:
-    - badan, tangan, telapak, dan KAIN HASIL SIMULASI datang dari detail/figures_kain.py (RESEP; satu bake npz per resep di
+    - badan, tangan, telapak, dan KAIN HASIL SIMULASI datang dari detail/figures_cloth.py (RESEP; satu bake npz per resep di
       cache/bake/crowd/, dibuat otomatis oleh proses anak bila belum ada),
     - VARIAN: satu baris per busana lengkap = resep + bahan tiap lapis + hiasan kepala + barang + bobot per zaman
       (indeks zaman = greybox.crowd.ZAMAN: 0 abad ke-7, 1 abad ke-8..16, 2 Utsmani/1880, 3 1950-an..70-an, 4 kini),
@@ -19,7 +19,7 @@ Sumbu lokal: +X arah hadap, +Y kiri, +Z atas, asal di tanah di bawah panggul; ti
 import hashlib, json, math, os, time
 import numpy as np
 import bpy
-from detail import figures_kain as FK
+from detail import figures_cloth as FK
 
 H_MODEL = 1.70
 NW, NI = FK.NW, FK.NI

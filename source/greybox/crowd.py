@@ -39,7 +39,7 @@ Zaman busana (tahap 5, atribut 'zaman'): pisah_zaman memecah jendela hidup di ba
     lama pergi, orang lain dengan busana zaman berikut datang; satu orang tidak pernah berganti busana. detail/figures.py
     memilih varian dari zaman + kelas kain ('cloth').
 
-Masa Utsmani (denah berputar, revisi 20 Des 2026; lib/plan.py, greybox/halaman.py):
+Masa Utsmani (denah berputar, revisi 20 Des 2026; lib/plan.py, greybox/courtyard.py):
     - Tawaf di dalam elips tiang lampu mataf (plan.MATAF_OTT, sumbu masjid, pusat Ka'bah; pusat figur <= 0,5 m di dalam
       garis tiang) selama dtk T_E0-T_E1. Penyempitnya celah Hijr - garis tiang di barat laut (+-3,3 m): Field._choose
       memilih peluruhan dorongan Hijr W (dikunci di modifier) dan lingkar split Maqam/Zamzam supaya lingkar terbanyak
@@ -53,7 +53,7 @@ Masa Utsmani (denah berputar, revisi 20 Des 2026; lib/plan.py, greybox/halaman.p
       disembunyikan tapak bangunan) menjadi kelompok 'menunggu' = figur berdiri tambahan di halaman (target kelompok
       diam pelataran + selisih), jadi jumlah total per bingkai tetap = atlas. Saat lingkar luar kembali (dtk 57-59)
       kelompok diam yang berlebih dimatikan acak, lebih sering di dekat tepi tawaf.
-    - Tapak bangunan halaman dari greybox.halaman.footprints() (waktu persis): rintangan Maqam dan Zamzam (jalan pintas
+    - Tapak bangunan halaman dari greybox.courtyard.footprints() (waktu persis): rintangan Maqam dan Zamzam (jalan pintas
       radial, jarak bebas badan 0,6 m; di Maqam lingkar menyingkir pelan sejak T_GESER, kembali sesudah tenggelam habis),
       figur berdiri berjarak bebas badan >= 0,6 m selama bangunan berdiri, node group menghapus titik (z < 3 m) di
       dalam tapak + HIDE_M (pengaman, terutama tangga beroda dan mimbar yang berdiri di lingkar tawaf).
@@ -111,15 +111,15 @@ V_DENSE = ([7, 10, 20, 30, 40, 60], [0.25, 0.33, 0.6, 0.8, 1.05, 1.15])
 V_FREE = 1.15
 PATHS = [15, 45, 100, 150, 200, 245, 290, 335]   # bearing jalur pelataran ke pintu sebelum Utsmani (menghindari kamera dtk 0-4)
 # masa Utsmani: tawaf di dalam elips tiang lampu mataf (plan.MATAF_OTT; tiang POLE_OFF di luar tepi mataf)
-POLE_OFF = 0.35                        # greybox.halaman.POLE_OFF
+POLE_OFF = 0.35                        # greybox.courtyard.POLE_OFF
 ELL = (plan.MATAF_OTT['rx'] - 0.15, plan.MATAF_OTT['ry'] - 0.15)   # batas pusat figur tawaf (0,5 m di dalam garis tiang)
 T_E0, T_E1 = 30.6, 57.0                # tiang lampu muncul (halaman T_POLE_IN) .. tiang dan Zamzam hilang
 T_SELA0 = 20.0                         # titik sela lingkar yang muat di elips boleh lahir sejak kamera jauh (dtk 19,5-26)
 W_MUAT = 4.0                           # bobot lahir lingkar yang muat di elips, T_SELA0 .. T_E0 - 1
-T_POLE_IN, T_POLE_OUT = 30.6, 56.5     # greybox.halaman (tiang tenggelam 56,5-57)
+T_POLE_IN, T_POLE_OUT = 30.6, 56.5     # greybox.courtyard (tiang tenggelam 56,5-57)
 W_OTT = (20.0, 23.0, 26.0, 30.0, 34.0)  # calon peluruhan dorongan Hijr selama elips berlaku (Field._choose; W_FALL di luar)
 GAP_MIN = 0.42                         # jarak radial terkecil antarlingkar tawaf di dalam elips (lebar badan 0,45 m)
-H_DIN, H_DOUT = 0.8, 0.6               # bangunan halaman tumbuh / tenggelam (greybox.halaman D_IN, D_OUT)
+H_DIN, H_DOUT = 0.8, 0.6               # bangunan halaman tumbuh / tenggelam (greybox.courtyard D_IN, D_OUT)
 CLR_BLDG, HIDE_M = 0.6, 0.3            # jarak bebas badan figur berdiri ke tapak bangunan; pengaman node group
 PORT_Z = 0.3                           # lantai serambi Utsmani (greybox.arcades OT floor)
 WALL_T, ANNEX_AISLE = 1.2, 4.4         # tebal dinding luar, lorong serambi halaman tambahan (greybox.arcades)
@@ -136,13 +136,13 @@ def _tab(tab, t):
 
 def atlas():
     d = json.load(open(os.path.join(osm.ROOT, 'refs', 'atlas', 'atlas_data.json')))
-    return d['jamaah']
+    return d['crowd']
 
 
 def target(col):
-    """Jumlah figur per bingkai (k = 0..NF-1) untuk kolom atlas 'tawaf' | 'pelataran' | 'galeri'."""
-    j = atlas(); ci = j['kolom'].index(col)
-    ts = [r[0] for r in j['baris']]; vs = [r[ci] for r in j['baris']]
+    """Jumlah figur per bingkai (k = 0..NF-1) untuk kolom atlas 'tawaf' | 'courtyard' | 'gallery'."""
+    j = atlas(); ci = j['columns'].index(col)
+    ts = [r[0] for r in j['rows']]; vs = [r[ci] for r in j['rows']]
     return np.rint(np.interp(np.arange(NF) / FPS, ts, vs)).astype(int)
 
 
@@ -209,21 +209,21 @@ def boundary_table():
     return np.append(Bs, Bs[0])
 
 
-# ---------------------------------------------------------------- tapak bangunan halaman (greybox.halaman)
+# ---------------------------------------------------------------- tapak bangunan halaman (greybox.courtyard)
 
 _FP = None
 
 
 def footprints():
-    """{nama: (poligon xy dunia, t_in, t_out)} bangunan halaman Utsmani dari greybox.halaman (waktu persis: tumbuh
+    """{nama: (poligon xy dunia, t_in, t_out)} bangunan halaman Utsmani dari greybox.courtyard (waktu persis: tumbuh
     H_DIN mulai t_in, tenggelam H_DOUT sesudah t_out), termasuk bangunan Maqam Ibrahim."""
     global _FP
     if _FP is None:
         try:
-            from greybox import halaman
-            raw = halaman.footprints()
+            from greybox import courtyard
+            raw = courtyard.footprints()
         except Exception as e:             # cadangan bila modul halaman rusak: tapak plan.COURT_BLDG (rot = bearing)
-            print(f'[crowd] PERINGATAN: greybox.halaman tidak bisa dimuat ({e}); tapak dari plan.COURT_BLDG', flush=True)
+            print(f'[crowd] PERINGATAN: greybox.courtyard tidak bisa dimuat ({e}); tapak dari plan.COURT_BLDG', flush=True)
             raw = {k: (geo.rect(d['xy'][0], d['xy'][1], d['w'], d['d'], 90.0 - d['rot']), d['t_in'], d['t_out'])
                    for k, d in plan.COURT_BLDG.items()}
             mq = _centroid(osm.way_xy(473301379)); a0 = math.radians(90.0 - 56.3)
@@ -310,7 +310,7 @@ def _ell_r(theta, rx, ry):
 
 def obstacles(fp=None):
     """Rintangan di mataf: (nama, pusat, kunci jari-jari (detik, m)). Bangunan Maqam Utsmani dan bangunan Zamzam dari
-    greybox.halaman.footprints() (waktu persis, tumbuh H_DIN, tenggelam H_DOUT): jari-jari = jarak sudut terjauh
+    greybox.courtyard.footprints() (waktu persis, tumbuh H_DIN, tenggelam H_DOUT): jari-jari = jarak sudut terjauh
     + 0,85 m (jarak bebas badan 0,6 m). Sebelum/sesudah bangunan Maqam: batu Maqam (OSM 473301379) / maqam_kini."""
     fp = fp or footprints()
     mpoly, ma, mb = fp['maqam_ibrahim']; mq = _centroid(mpoly); Rm = max(math.dist(mq, p) for p in mpoly) + 0.85
@@ -1022,9 +1022,9 @@ def gate_lanes(rng, F, fp):
     tapaknya. Zaman: Abbasiyah (lantai 0, sampai sektornya dibangun ulang), Utsmani (lantai serambi PORT_Z, sampai dinding
     luar tenggelam), lalu dari muka galeri Saudi pertama (bekas dinding) sampai dtk 55."""
     try:
-        from greybox import halaman
-        cways = [poly for _, poly, _ in halaman.causeway_polys()]
-        t_cw = (halaman.T_OTT + 0.4, halaman.T_FLOOR_OUT)
+        from greybox import courtyard
+        cways = [poly for _, poly, _ in courtyard.causeway_polys()]
+        t_cw = (courtyard.T_OTT + 0.4, courtyard.T_FLOOR_OUT)
     except Exception:
         cways, t_cw = [], (0.0, 0.0)
     ul, vl = _grid_lines()
@@ -1142,7 +1142,7 @@ def _court_cands(rng, F, fp, walk_lanes):
 
 
 def pelataran(rng, F, fp, over, lensa, rects=()):
-    tgt = target('pelataran')
+    tgt = target('courtyard')
 
     # --- sai: lajur lurus satu arah di Mas'a, sejak dtk 52 (lebar 40 m sejak dtk 66)
     ms = plan.MASA
@@ -1390,7 +1390,7 @@ def galeri(rng, lensa):
     x, y, z, a, d = (q[jauh] for q in (x, y, z, a, d))
     rr = np.hypot(x, y)
     fa = _to_k(a); xg = xyz_diam(np.stack([x, y, z], 1)); fd = lensa.akhir(xg, fa, _to_k(d))       # semuanya lahir sesudah batas zaman terakhir
-    born, kb, kd, short = greedy(fa, fd, target('galeri'), lambda k, i: 1.0 + 2.0 * np.exp(-np.maximum(rr[i] - 70.0, 0) / 30.0), rng,
+    born, kb, kd, short = greedy(fa, fd, target('gallery'), lambda k, i: 1.0 + 2.0 * np.exp(-np.maximum(rr[i] - 70.0, 0) / 30.0), rng,
                                  exclude=lensa.lahir(xg))
     s = np.flatnonzero(born); n = len(s); tb, td = _times(kb[s], kd[s]); hs, ws = _body_attrs(n, rng)
     Pp = np.stack([x[s], y[s], z[s]], 1)

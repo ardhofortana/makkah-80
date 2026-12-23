@@ -4,7 +4,7 @@
 #   W=1920 SPP=128 RANGE=1-481 bash ~/makkah/makkah-80/server/render_film.sh
 # Memakai adegan yang sama dengan render babak 1 (cache/babak1.blend: semua modul; detail babak 1, jamaah, merpati);
 # dirakit dulu bila belum ada. Bisa diulang atau dilanjutkan: frame yang sudah dirender atau dikomposit dilewati.
-# KIRIM_KE=hasil/final W=3840 SPP=256 OUT=~/makkah/final RANGE=1-960 ...   # tiap 2 detik film langsung dikirim ke R2 (segmen.py)
+# KIRIM_KE=hasil/final W=3840 SPP=256 OUT=~/makkah/final RANGE=1-960 ...   # tiap 2 detik film langsung dikirim ke R2 (upload_segments.py)
 # NP=2: dua proses render sekaligus di satu GPU; selagi satu menyiapkan frame di CPU, yang lain memakai GPU.
 # Hasil: ~/makkah/film_pratinjau/film_pratinjau.mp4, film_pratinjau_tinjauan.mp4 (kode waktu), lembar_kontak.jpg,
 # laporan.txt.
@@ -31,8 +31,8 @@ note "Pratinjau film, mulai $(date -u '+%Y-%m-%d %H:%M UTC'), commit $(git rev-p
 
 say "2/5 Adegan"
 BLEND=${BLEND:-cache/babak1.blend}
-MODS=terrain_detail,kaaba,kiswah,early,physika_fx,arcades,halaman,hijaz,saudi,abraj,city,debu_kota,crowd,pigeons
-DET=${DET:-terrain_detail,kaaba,kiswah,early,physika_fx,arcades,halaman,hijaz,saudi,abraj,city,debu_kota,crowd,pigeons}
+MODS=terrain_detail,kaaba,kiswah,early,physika_fx,arcades,courtyard,hijaz,saudi,abraj,city,city_dust,crowd,pigeons
+DET=${DET:-terrain_detail,kaaba,kiswah,early,physika_fx,arcades,courtyard,hijaz,saudi,abraj,city,city_dust,crowd,pigeons}
 if [ ! -f "$BLEND" ] || [ -n "${REBUILD:-}" ]; then
   t0=$SECONDS
   "$BLENDER" -b --python source/build_animatic.py -- --modules "$MODS" --detail "$DET" \
@@ -63,14 +63,14 @@ for k in $(seq 0 $((NW - 1))); do
 done
 seg=""; rm -f "$DONE.komposit"
 if [ -n "${KIRIM_KE:-}" ]; then
-  "$PYTHON" server/segmen.py "$OUT" "$A" "$B" "$KIRIM_KE" --done "$DONE" >"$LOG/segmen.log" 2>&1 & seg=$!
+  "$PYTHON" server/upload_segments.py "$OUT" "$A" "$B" "$KIRIM_KE" --done "$DONE" >"$LOG/segmen.log" 2>&1 & seg=$!
 fi
 nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv,noheader,nounits -l 5 >"$LOG/gpu.csv" 2>/dev/null & smi=$!
 t0=$SECONDS
 rc=1
 for try in 1 2 3; do          # 1.921 render dalam satu proses: bila Blender berhenti di tengah, lanjutkan dari frame berikutnya
   rc=0; bp=()
-  for k in $(seq 0 $((NP - 1))); do      # NP proses: bagian berurutan, batasnya di kelipatan 48 frame (potongan segmen.py)
+  for k in $(seq 0 $((NP - 1))); do      # NP proses: bagian berurutan, batasnya di kelipatan 48 frame (potongan upload_segments.py)
     Tk=$("$PYTHON" -c "
 A, B, n, k = $A, $B, $NP, $k
 c = [A] + [f for f in range(1 + 48 * ((A - 1) // 48 + 1), B + 1, 48)]      # awal tiap potongan

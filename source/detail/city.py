@@ -763,7 +763,7 @@ def build(scene):
 
 def ekstra_orbit(scene):
     """Isi kota yang baru masuk bingkai saat kamera mengorbit ke kiri (dtk 80-85, tepi kanan bergeser dari azimut 253 ke 268).
-    Dipanggil oleh source/perpanjang.py pada adegan yang sudah jadi: tata letak dihitung ulang dengan benih yang sama (jadi
+    Dipanggil oleh source/extend_ending.py pada adegan yang sudah jadi: tata letak dihitung ulang dengan benih yang sama (jadi
     bangunan dan jalan yang ada tidak berubah), lalu hanya yang belum pernah tampak sampai dtk 80 yang ditambahkan, dengan
     benih sendiri: isi atap, lampu jalan, lalu lintas, mobil parkir, permukiman jauh, dan lampu cakrawala."""
     T0 = time.time(); lap = lambda s: print(f'[city-orbit] {s}; {time.time() - T0:.0f} dtk', flush=True)

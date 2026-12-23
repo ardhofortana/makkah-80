@@ -72,13 +72,13 @@ Tahap 4 hanya mendetailkan babak 1. Tahap 5 mendetailkan semua yang tampak sampa
 
 | Gelombang | Berkas (satu pemilik per berkas) | Rentang |
 |---|---|---|
-| 1 | `kaaba.py`; `kiswah.py`; `early.py` + `early_parts.py`; `arcades.py` (baru); `crowd.py` + `figures.py` + `figures_kain.py` | dtk 0-66 |
-| 2 | `halaman.py`, `hijaz.py`, `terrain_detail.py`, `saudi.py` (semua perluasan Saudi) | dtk 20-80 |
+| 1 | `kaaba.py`; `kiswah.py`; `early.py` + `early_parts.py`; `arcades.py` (baru); `crowd.py` + `figures.py` + `figures_cloth.py` | dtk 0-66 |
+| 2 | `courtyard.py`, `hijaz.py`, `terrain_detail.py`, `saudi.py` (semua perluasan Saudi) | dtk 20-80 |
 | 3 | `abraj.py`, `city.py` (kota modern, jalan, lalu lintas, lampu malam) | dtk 60-80 |
 
-`debu_kota.py` (tanpa padanan kotak abu-abu) menambah debu pembongkaran dan pembangunan di dtk 19,5-71. Ia membaca jadwal
+`city_dust.py` (tanpa padanan kotak abu-abu) menambah debu pembongkaran dan pembangunan di dtk 19,5-71. Ia membaca jadwal
 dari objek yang sudah dirakit, jadi perubahan jadwal, denah, atau kamera mengubah hash bake-nya (bake ulang ±2 menit di
-4 CPU; perbarui nama berkas di `server/siapkan.sh`).
+4 CPU; perbarui nama berkas di `server/prepare.sh`).
 
 Batas kepemilikan lantai di gelombang 2: **halaman** memegang semua lantai di dalam `plan.COURT` untuk dtk >= 22, termasuk
 pergantian ke marmer di sekitar dtk 55 dan lantai mataf modern sampai tepi bukaan mataf `saudi`. **terrain_detail**

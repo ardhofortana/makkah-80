@@ -9,7 +9,7 @@ itu milik modul hijaz. Rumah yang hilang pada saat yang sama digabung menjadi sa
 ini tanpa rumah (modul arcades membangun masjid Abbasiyah, hijaz mengambil alih kota dtk 26-27).
 
 Pembongkaran untuk masjid Abbasiyah (geometri tepi masjid dari greybox.hijaz: mosque_rects, gate_alleys,
-minaret_rects): rumah yang memotong tapak al-Mansur (barat ATAU utara Ka'bah) atau lorong pintu/tapak menara di
+minaret_rects): rumah yang memotong tapak al-Mansur (barat ATAU utara Ka'bah) atau lorong gateway/tapak menara di
 bagian itu habis tepat pada plan.ABBASID['t_mansur'] (mulai tenggelam 20,8-21,4, dari dalam ke luar); bagian
 al-Mahdi (tenggara) habis pada t_mahdi; Ziyadah pada t-nya (25,4-26,0), Bab Ibrahim 25,9-26,5. Rumah lain tetap
 sampai 25,9-26,5, saat hijaz menumbuhkan rumah di dalam 110 m.

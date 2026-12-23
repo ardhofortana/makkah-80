@@ -8,7 +8,7 @@ from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 from lib import era, geo
 from lib import camera as camlib
-from detail import physika_debu
+from detail import physika_dust
 
 NAME = 'physika_fx'
 VERSION = 'pfx-3'
@@ -68,7 +68,7 @@ EARLY_SINK = (14, 0.8)         # keping yang akan ditembus dinding Umar: mulai 1
 DUST_FADE = (9.9, 11.8)        # kepadatan debu memudar (dtk): puncak ~9,6-9,9, menipis jelas di 10,5
 DUST_LINEAR = (0.60, 0.46, 0.31)  # albedo linear: debu halus pasir/tanah liat lebih terang dari tanahnya (palet 'sand')
 DUST_NOISE = dict(scale=0.17, detail=4.5, rough=0.58, distort=0.9, rise=1.2, band=(0.34, 0.68), floor=0.12, peak=1.75)
-DUST_STEP = 0.5                # m, langkah ray-marching volume debu (satu volume gabungan, lihat physika_debu.py)
+DUST_STEP = 0.5                # m, langkah ray-marching volume debu (satu volume gabungan, lihat physika_dust.py)
 DUST_MASK = (2.0, 7.0)          # m dari zona Ka'bah/Hijr/Maqam: debu 0 di dalam, penuh di luar
 F_END_SIM = 12.4               # akhir rentang bake (dtk)
 VMAX, WMAX = 0.42, 22.0       # batas gerak keping per frame (m, derajat), lihat gentle()
@@ -826,19 +826,19 @@ def _create(scene, d, houses, P, meta, names, loc, rot, frames, F0, meshes, coll
                     p = Vector(L[fi]); dx = max(lo.x - p.x, 0, p.x - hi.x); dy = max(lo.y - p.y, 0, p.y - hi.y)
                     min_kab = min(min_kab, math.hypot(dx, dy) - rad)
 
-    # ---- debu: 23 rekaman physika digabung jadi satu volume dunia yang lembut (physika_debu.py). Angin, pudar, dan
+    # ---- debu: 23 rekaman physika digabung jadi satu volume dunia yang lembut (physika_dust.py). Angin, pudar, dan
     # masker Ka'bah/Hijr/Maqam sudah ada di dalam grid.
     vols = []
     prot_zone = merge_boxes(prot)
     if any(i.get('first') for i in meta.get('dust', {}).values()):
         f_off = F(DUST_FADE[1]) + 1
-        dg, f_a, f_b = physika_debu.gabung(d, meta, prot_zone, DUST_MASK, dust_fade, (W[0] * 0.55, W[1] * 0.55), f_off,
+        dg, f_a, f_b = physika_dust.gabung(d, meta, prot_zone, DUST_MASK, dust_fade, (W[0] * 0.55, W[1] * 0.55), f_off,
                                            os.path.dirname(os.path.abspath(d)))
         vd = bpy.data.volumes.new('pfx_debu_gabung')
         vd.filepath = os.path.join(dg, 'debu_%04d.vdb' % f_a); vd.is_sequence = True
         vd.frame_start = f_a; vd.frame_duration = f_b - f_a + 1; vd.frame_offset = f_a - 1; vd.sequence_mode = 'CLIP'
         vd.render.precision = 'HALF'
-        vd.render.space = 'WORLD'; vd.render.step_size = DUST_STEP; vd.render.clipping = physika_debu.P['potong']
+        vd.render.space = 'WORLD'; vd.render.step_size = DUST_STEP; vd.render.clipping = physika_dust.P['potong']
         vo = bpy.data.objects.new('pfx_debu_gabung', vd); coll.objects.link(vo)
         vd.materials.append(dust_material())
         a, slot = new_action(vo)

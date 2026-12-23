@@ -2,7 +2,7 @@
 
 Dipakai pipeline/look/sky.py horizon_fill: pita langit di bawah cakrawala diisi warna ini juga saat cakrawala belum masuk
 bingkai (dtk 70-72,5 kamera masih menunduk; warna tepat di atas cakrawala tidak ada di gambar).
-    blender -b --factory-startup --python source/sky_strip.py       -> pipeline/look/langit_kaki.npz  (kira-kira 1 menit)
+    blender -b --factory-startup --python source/sky_strip.py       -> pipeline/look/horizon_sky.npz  (kira-kira 1 menit)
 Jalankan lagi bila world_and_sun() di build_animatic.py atau jadwal matahari di lib/sun.py berubah.
 """
 import os, sys, math, tempfile
@@ -29,6 +29,6 @@ for t in ts:
     s.frame_set(era.frame(float(t))); bpy.ops.render.render(write_still=True)
     i = bpy.data.images.load(p, check_existing=False); i.colorspace_settings.name = 'Non-Color'
     a = np.array(i.pixels[:], np.float32).reshape(i.size[1], i.size[0], 4)[..., :3].mean(0); bpy.data.images.remove(i); rows.append(a)
-out = os.path.join(HERE, '..', 'pipeline', 'look', 'langit_kaki.npz')
+out = os.path.join(HERE, '..', 'pipeline', 'look', 'horizon_sky.npz')
 np.savez_compressed(out, t=ts.astype(np.float32), az=(-180 + (np.arange(W) + 0.5) * 360 / W).astype(np.float32), rgb=np.array(rows, np.float32), el=np.float32(EL))
 print('[langit] tersimpan', out, np.array(rows).shape, flush=True)

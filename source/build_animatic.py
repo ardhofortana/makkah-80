@@ -4,8 +4,8 @@
         [--detail kaaba,early,...] [--mats final] [--render final]
 
 --detail: modul yang diambil dari source/detail/<nama>.py (versi kualitas final) bila berkasnya ada; modul lain
-dari source/greybox/. Modul yang hanya ada di detail (mis. terrain_detail, physika_fx, debu_kota) ikut dirakit bila disebut di
---modules. debu_kota membaca kejadian dari objek yang sudah ada, jadi disebut sesudah saudi dan city. --mats final: bahan detail (lib/mats.py MODE). --render final: preset render final (lib/render.py).
+dari source/greybox/. Modul yang hanya ada di detail (mis. terrain_detail, physika_fx, city_dust) ikut dirakit bila disebut di
+--modules. city_dust membaca kejadian dari objek yang sudah ada, jadi disebut sesudah saudi dan city. --mats final: bahan detail (lib/mats.py MODE). --render final: preset render final (lib/render.py).
 
 Urutan: kosongkan adegan -> render -> langit dan matahari -> kamera -> medan -> modul source/greybox/*.py.
 Setiap modul punya fungsi build(scene) dan menaruh objeknya di koleksi bernama sama.
@@ -20,7 +20,7 @@ from lib import era, sun, camera, render, terrain, geo
 from lib.mats import M
 
 ROOT = os.path.dirname(HERE)
-ALL_MODULES = ['kaaba', 'kiswah', 'early', 'arcades', 'halaman', 'hijaz', 'saudi', 'abraj', 'city', 'crowd', 'pigeons']
+ALL_MODULES = ['kaaba', 'kiswah', 'early', 'arcades', 'courtyard', 'hijaz', 'saudi', 'abraj', 'city', 'crowd', 'pigeons']
 
 def args():
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []

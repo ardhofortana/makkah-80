@@ -180,10 +180,10 @@ BENCH_SPP=128 bash ~/makkah-80/server/setup.sh
 
 ## Pekerja otomatis (tanpa SSH dari sesi cloud)
 
-Sesi cloud tidak bisa SSH ke server GPU. Gantinya: `pekerja.py` di server mengambil tugas dari dan mengirim hasil ke bucket
-R2 `makkah-80` lewat satu Cloudflare Worker (`pintu/worker.js`). Server membuat tokennya sendiri dan hanya mendaftarkan
-sha256-nya; pintu terkunci sampai pemimpin build mengizinkan kodenya (`pintu/admin.py izin KODE`). Server hanya bisa menulis
+Sesi cloud tidak bisa SSH ke server GPU. Gantinya: `worker.py` di server mengambil tugas dari dan mengirim hasil ke bucket
+R2 `makkah-80` lewat satu Cloudflare Worker (`gateway/worker.js`). Server membuat tokennya sendiri dan hanya mendaftarkan
+sha256-nya; pintu terkunci sampai pemimpin build mengizinkan kodenya (`gateway/admin.py izin KODE`). Server hanya bisa menulis
 ke `hasil/` dan `berkas/bake/`. Alamat Worker diberikan lewat variabel `PINTU`, tidak disimpan di repo.
-VM disewa dan dimatikan dengan `sewa.py` (saldo, daftar, pilihan, sewa, matikan). VM baru memasang pekerjanya sendiri lewat
-cloud-init. Tugas pertamanya `siapkan.sh`: memasang perangkat lunak dan mengambil hasil bake dari R2.
+VM disewa dan dimatikan dengan `cloudrift.py` (saldo, daftar, pilihan, sewa, matikan). VM baru memasang pekerjanya sendiri lewat
+cloud-init. Tugas pertamanya `prepare.sh`: memasang perangkat lunak dan mengambil hasil bake dari R2.
 Setelah film selesai: hapus Worker `makkah-80-pintu` dan cabut izinnya.

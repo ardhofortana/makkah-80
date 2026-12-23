@@ -57,7 +57,7 @@ Medan: DEM dengan tapak Haram kini rata; bukit Bulbul turun 63–65 dan Jabal Om
 
 | # | Hal | Rencana |
 |---|---|---|
-| 1 | ~~Jumlah kubah dan denah Utsmani~~ **Selesai v4:** denah timur–barat, petak 4,44 × 4,5 m (36 × 24 per muka). Semua lorong berkubah (426 + 43 di tambahan; 152 Mekah = baris depan). Jumlah baris kubah tetap C | `docs/riset/masjid_utsmani.md` |
+| 1 | ~~Jumlah kubah dan denah Utsmani~~ **Selesai v4:** denah timur–barat, petak 4,44 × 4,5 m (36 × 24 per muka). Semua lorong berkubah (426 + 43 di tambahan; 152 Mekah = baris depan). Jumlah baris kubah tetap C | `docs/research/E_ottoman_mosque.md` |
 | 2 | Di mataf Utsmani (dtk 31–57) tawaf kini di dalam elips tiang lampu (22 × 20 m): kapasitas ±1.950 figur, kelebihan menurut atlas berdiri di halaman; 272–339 pasang figur berdempet < 0,30 m | Penghindaran menyamping di solver jamaah, gelombang 4 |
 | 3 | Mas'a dimodelkan lurus utara–selatan (x = 114 m); di OSM miring ±6° | Ikuti garis OSM, gelombang 3 |
 | 4 | Lantai galeri jamaah diasumsikan 10 dan 20 m, belum dicocokkan dengan lantai galeri Saudi | Gelombang 4 |

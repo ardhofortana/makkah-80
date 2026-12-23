@@ -10,7 +10,7 @@ adalah atribut muka mesh, jadi variasinya menerus dari rumah ke rumah:
     hj_kaki   tinggi tanah pada koordinat v
     tepi      (titik) 1 di tepi lantai atap, 0 di tengah: debu dan air mengumpul di kaki parapet
 UV dalam meter: u sepanjang dinding, v = tinggi terhadap lantai atap (0), jadi rangka kayu dan pola jendela jauh
-sejajar dengan lantai rumah. Rujukan bentuk: foto Sadiq Bey 1880 (refs/img/arsip).
+sejajar dengan lantai rumah. Rujukan bentuk: foto Sadiq Bey 1880 (refs/img/archive).
 
 Purwarupa: sumbu x sepanjang dinding, +y ke luar, asal di tengah bawah bukaan pada muka dinding. Isi atap memakai lagi
 pembuat dari early_parts (naungan, jemuran, tikar, tungku, gentong, tangga) supaya kedua zaman seragam.

@@ -1,6 +1,6 @@
 """Arkade masjid kotak abu-abu (dtk 22-67): masjid Abbasiyah, halaman tambahan Ziyadah dan Bab Ibrahim, pembangunan
 ulang Utsmani dengan kubah kecil, 19 pintu (39 lengkung), menara 1 -> 4 -> 7 (BRIEF bagian 2, 4, 5, 7, 10, 13;
-docs/riset/masjid_utsmani.md).
+docs/research/E_ottoman_mosque.md).
 
 Denah hanya dari lib/plan.py (revisi 20 Des 2026, sumbu panjang TIMUR-BARAT, denah tidak simetris): COURT (muka
 serambi = tepi halaman), OUTER (muka luar dinding), ROWS (baris tiang: 4 di timur, 3 di sisi lain), BAY_U/BAY_V

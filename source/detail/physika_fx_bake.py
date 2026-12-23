@@ -5,7 +5,7 @@
 DIR = cache/bake/physika_fx/<hash>/ berisi input.blend (rumah, perabot, penabrak) dan params.json dari build.
 Langkah:
   1. Rumah: semua cangkang digabung (boolean Manifold), dilubangi (rongga dalam dinding tebal, terbuka ke bawah,
-     menjauhi ceruk pintu/jendela), dipotong jadi kaki dinding (tetap) + badan atas.
+     menjauhi ceruk gateway/jendela), dipotong jadi kaki dinding (tetap) + badan atas.
   2. Badan atas dipecah Voronoi di dalam bahan saja (titik sel di dinding/atap) dengan boolean Manifold per sel;
      pulau yang terpisah menjadi kepingan sendiri. (v.fracture physika menolak cangkang berongga ini:
      "disconnected cell", jadi pemotongan dilakukan di sini dengan pustaka Manifold yang sama.) Ikatan = Fixed

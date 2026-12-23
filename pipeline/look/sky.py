@@ -59,11 +59,11 @@ def horizon_tint(d, sun_alt, sun_az, p):
 _KAKI = None
 
 def kaki_langit(d, t, k, sun_alt, sun_az, p):
-    """Radiance langit per kolom gambar tepat di atas cakrawala (elevasi fill_alt) pada detik t, dari langit_kaki.npz
+    """Radiance langit per kolom gambar tepat di atas cakrawala (elevasi fill_alt) pada detik t, dari horizon_sky.npz
     (source/sky_strip.py): langit Blender x k + cahaya senja, sama dengan langit yang tampak di komposit."""
     global _KAKI
     if _KAKI is None:
-        f = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'langit_kaki.npz')
+        f = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'horizon_sky.npz')
         z = np.load(f) if os.path.exists(f) else None
         _KAKI = {} if z is None else {n: z[n] for n in ('t', 'az', 'rgb')}
     if not _KAKI: return None

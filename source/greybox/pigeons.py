@@ -71,10 +71,10 @@ FLIGHTS = {
 
 
 def schedule():
-    d = json.load(open(os.path.join(os.path.dirname(__file__), '..', '..', 'refs', 'atlas', 'atlas_data.json')))['merpati']
-    c = d['kolom']
-    return [dict(name=r[c.index('kelompok')], t0=float(r[c.index('mulai')]), t1=float(r[c.index('selesai')]),
-                 n=int(r[c.index('ekor')])) for r in d['baris']]
+    d = json.load(open(os.path.join(os.path.dirname(__file__), '..', '..', 'refs', 'atlas', 'atlas_data.json')))['pigeons']
+    c = d['columns']
+    return [dict(name=r[c.index('flock')], t0=float(r[c.index('start')]), t1=float(r[c.index('end')]),
+                 n=int(r[c.index('birds')])) for r in d['rows']]
 
 
 # ---------------------------------------------------------------- kamera
