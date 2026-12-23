@@ -69,8 +69,9 @@ def label(o, s):
     i = max(k for k, q in enumerate(JADWAL) if s >= q[0]); t0, judul, ket = JADWAL[i]; t1 = JADWAL[i + 1][0] if i + 1 < len(JADWAL) else 30
     akhir = 1 - antara(s, 25.75, 26.15); kertas = float(np.clip(antara(s, 5.95, 6.35) - antara(s, 8.75, 9.15), 0, 1))
     kuat = {7: .86}.get(i, .70) * akhir
+    kuat *= 1 - antara(s, 5.66, 5.86) + antara(s, 6.30, 6.60) - antara(s, 8.76, 8.96) + antara(s, 9.40, 9.70)   # tanpa teduh selama sapuan kertas
     if akhir <= 0: return o
-    dasar = f32(.945, .925, .885) * kertas; o += (dasar - o) * teduh() * (kuat + .18 * kertas); w = 1 - kertas * (1 - f32(.13, .125, .14))
+    dasar = f32(.945, .925, .885) * kertas; o += (dasar - o) * teduh() * (kuat + .18 * kertas * antara(s, 6.30, 6.60)); w = 1 - kertas * (1 - f32(.13, .125, .14))
     if judul:
         a = antara(s, t0 + .05, t0 + .40) * (1 - antara(s, t1 - .22, t1 - .02)); dy = (1 - antara(s, t0 + .05, t0 + .55)) * 14
         tulisan(o, judul, 'InterDisplay-SemiBold', 58, 82 * U, (910 + dy) * U, w, a, .45 * (1 - kertas))
