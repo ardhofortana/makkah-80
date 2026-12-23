@@ -97,8 +97,8 @@ Tambahan setelah render final berjalan. Kamera mengorbit 15° ke kiri mengelilin
 | 7 | Rakit per babak, review 4K per potongan dengan daftar penilaian A/B dari atlas | Daftar kesalahan dan perbaikannya | **Selesai** |
 | 8 | Draft gerak 80 detik di 1280 px | Video draft. **Persetujuan kedua** | **Disetujui** |
 | 9 | Render final 4K, grade sambil berjalan, verifikasi semua frame | 1.920 frame | **Selesai.** 2.041 frame 3840×2160 di RTX 4090; semua sambungan diperiksa |
-| 10 | Foley dan mix, gabung dengan video | Master video | **Selesai.** Foley 254 bunyi berlapis, dipasang lewat `pipeline/potong_akhir.sh`; tinjauan akhir pengguna menunggu |
-| 11 | Film breakdown ±30 detik: riset → sketsa → kotak abu-abu → detail → cahaya → simulasi → grade → final, pada bidikan pahlawan yang sama | Video breakdown | Berikutnya. Bahan di [`arsip/`](../arsip/README.md) |
+| 10 | Foley dan mix, gabung dengan video | Master video | **Selesai.** Foley 254 bunyi berlapis, dipasang lewat `pipeline/potong_akhir.sh`; disetujui |
+| 11 | Film breakdown ±30 detik: riset → sketsa → kotak abu-abu → detail → cahaya → simulasi → grade → final, pada bidikan pahlawan yang sama | Video breakdown | **Selesai.** 30 detik, 4K, teks Inggris, efek suara saja; memakai tiga klip grading pemilik proyek. Kode di [`breakdown/`](../breakdown/README.md), bahan di [`arsip/`](../arsip/README.md) |
 
 **Gelombang modul (tahap 5):**
 1. Material; medan dan batuan; Ka'bah per zaman (denah Quraisy, Ibnu Zubair dengan dua pintu, al-Hajjaj; mizab, Hijr, Maqam, Zamzam); kiswah.
