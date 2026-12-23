@@ -1,6 +1,6 @@
 # Makkah 80
 
-Film 3D 80 detik tentang perkembangan Makkah, dari sekitar 630 M sampai Makkah modern saat senja. 4K 16:9, 24 fps, dirender dengan Blender Cycles di GPU CloudRift.
+Film 3D 85 detik tentang perkembangan Makkah, dari sekitar 630 M sampai Makkah modern saat senja. 4K 16:9, 24 fps, dirender dengan Blender Cycles di GPU CloudRift.
 
 | Folder | Isi |
 |---|---|
@@ -11,4 +11,4 @@ Film 3D 80 detik tentang perkembangan Makkah, dari sekitar 630 M sampai Makkah m
 
 Metode dari [cinematic-city-blender](https://github.com/Prithvi-Web/cinematic-city-blender) dan [physika](https://github.com/voyager-so/physika).
 
-Status: tahap 0 (server), tahap 1 (riset, BRIEF), tahap 2 (animatic kotak abu-abu, `docs/ANIMATIC.md`), dan tahap 3 (cahaya dan tampilan per babak, `docs/LOOK.md`) selesai. Tahap 3 menunggu tinjauan sebelum tahap 4 (uji potongan 4K di GPU).
+Status: film 85 detik selesai dirender dalam 4K dan sudah digabung dengan foley (tahap 0–10). Berikutnya film breakdown proses (tahap 11).

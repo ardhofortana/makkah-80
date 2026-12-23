@@ -46,3 +46,4 @@ git clone --branch arsip-media --single-branch https://github.com/ardhofortana/m
 Commit tahap lain: setup server `2d316ce`, BRIEF dan foto senja HD `44f3480`.
 
 - `tahap4_pratinjau_film/pratinjau_film_v1_kontak.jpg`: 16 frame dari pratinjau pertama seluruh film di GPU (1280 px, 22 Desember 2026). Detik 10-80 masih kotak abu-abu.
+- `tahap9_final/`: 12 frame dari film final 85 detik dan frame terakhirnya dalam 4K (23 Desember 2026).

@@ -1,6 +1,6 @@
-# Rencana produksi: Makkah, 80 detik
+# Rencana produksi: Makkah, 85 detik
 
-Film 3D 80 detik tentang perubahan ruang di sekitar Ka'bah, dari sekitar 630 M sampai Makkah modern saat senja. Dirender dengan Blender Cycles di GPU sewaan CloudRift.
+Film 3D 85 detik (80 detik + orbit penutup 5 detik) tentang perubahan ruang di sekitar Ka'bah, dari sekitar 630 M sampai Makkah modern saat senja. Dirender dengan Blender Cycles di GPU sewaan CloudRift.
 
 Naskahnya adalah atlas acuan "Makkah: Atlas Sejarah dan Acuan 80 Detik" (8 babak, timing kain, jumlah jamaah, jadwal merpati, catatan suara, aturan penggambaran). Film ini membangun ulang V6.1 dari atlas dengan metode **cinematic-city-blender**, dan memakai **physika** untuk batu, runtuhan, serpih, dan debu.
 
@@ -79,6 +79,10 @@ Jamaah bertambah dari 387 figur sampai 32.000. Tujuh kawanan merpati, total 67 e
 
 **Suara.** Foley per babak dari catatan suara atlas: telapak di tanah padat, desis dan jatuhnya kain, kayu, batu bergeser, logam, fondasi, lalu lintas jauh, angin, kepakan. Titik sinkron diambil dari data adegan: waktu kain, tumbukan dan runtuhan physika, lintasan merpati. Efek dibuat dengan ElevenLabs (sudah terhubung) dan dicampur di ffmpeg menjadi stereo 48 kHz. Tanpa musik dan tanpa hentakan di akhir.
 
+## Orbit penutup, dtk 80–85
+
+Tambahan setelah render final berjalan. Kamera mengorbit 15° ke kiri mengelilingi titik bidik akhir dengan awal dan henti halus (`source/lib/camera.py`), senja melambat supaya langit tetap hangat, dan kawanan burung menjauh ke arah barat daya. Adegan 80 detik tidak dirakit ulang: `source/perpanjang.py` memperpanjang kuncinya dan mengisi sisi kota yang baru terlihat. Hasil ada di segmen 040–042.
+
 ## Tahapan dan gerbang
 
 | # | Tahap | Hasil | Status |
@@ -88,13 +92,13 @@ Jamaah bertambah dari 387 figur sampai 32.000. Tujuh kawanan merpati, total 67 e
 | 2 | Animatic kotak abu-abu 80 detik: medan, massa tiap zaman, kamera, matahari | Video 960 px. **Persetujuan pertama** | **Disetujui** (v4: kamera dtk 42–49,5 dinaikkan, kamera akhir dengan langit lebih lapang, masjid Utsmani timur–barat dengan 19 pintu; catatan di [`docs/ANIMATIC.md`](ANIMATIC.md)) |
 | 3 | Cahaya dan tampilan per babak, masih kotak abu-abu | 8 still | **Disetujui** ([`docs/LOOK.md`](LOOK.md)) |
 | 4 | Uji potongan penuh: babak 1 kualitas final + still senja dtk 78,5 dalam 4K | Bukti di dua ujung, ukuran memori GPU dan biaya agen | **Selesai.** Render 4K pertama di RTX 4090: beauty 21 dtk/frame, memori GPU puncak 3,4 GB dari 24 GB, komposit di CPU berjalan bersamaan, babak 1 ±$0,9. Ditemukan dan diperbaiki: garis terang di punggung bukit pada 4K, bake debu physika final melewati batas 512 MiB sehingga runtuhan tidak tampil, jamaah tumbuh dari tanah (kini memudar dan lahir di luar pandangan dekat). Film mulai saat matahari terbit. Render ulang babak 1: 241 frame, 39 dtk/frame dengan debu, memori GPU puncak 5,1 GB, ±$1,6. Pratinjau seluruh film 1280 px: 1.921 frame, 5,5 dtk/frame, memori puncak 4,6 GB; peta matahari 3,7 jam (kini dihitung tiap 6 frame) |
-| 5 | Build semua modul dalam 3 gelombang, banyak agen paralel | Still tiap gelombang | **Berjalan.** Gelombang 1: serambi awal, serambi Abbasiyah dan Utsmani, Ka'bah, dan kiswah selesai; jamaah menyusul |
-| 6 | Transisi: mesin era, simulasi kain, bake physika dengan debu | Klip transisi | |
-| 7 | Rakit per babak, review 4K per potongan dengan daftar penilaian A/B dari atlas | Daftar kesalahan dan perbaikannya | |
-| 8 | Draft gerak 80 detik di 1280 px | Video draft. **Persetujuan kedua** | |
-| 9 | Render final 4K, grade sambil berjalan, verifikasi semua frame | 1.920 frame | |
-| 10 | Foley dan mix, gabung dengan video | Master video | |
-| 11 | Film breakdown ±30 detik: riset → sketsa → kotak abu-abu → detail → cahaya → simulasi → grade → final, pada bidikan pahlawan yang sama | Video breakdown | Bahan dikumpulkan tiap tahap di [`arsip/`](../arsip/README.md) |
+| 5 | Build semua modul dalam 3 gelombang, banyak agen paralel | Still tiap gelombang | **Selesai.** 14 modul detail, 3 gelombang |
+| 6 | Transisi: mesin era, simulasi kain, bake physika dengan debu | Klip transisi | **Selesai.** Kain, runtuhan physika dtk 8–11, debu pembongkaran dtk 19–71 |
+| 7 | Rakit per babak, review 4K per potongan dengan daftar penilaian A/B dari atlas | Daftar kesalahan dan perbaikannya | **Selesai** |
+| 8 | Draft gerak 80 detik di 1280 px | Video draft. **Persetujuan kedua** | **Disetujui** |
+| 9 | Render final 4K, grade sambil berjalan, verifikasi semua frame | 1.920 frame | **Selesai.** 2.041 frame 3840×2160 di RTX 4090; semua sambungan diperiksa |
+| 10 | Foley dan mix, gabung dengan video | Master video | **Selesai.** Foley 254 bunyi berlapis, dipasang lewat `pipeline/potong_akhir.sh`; tinjauan akhir pengguna menunggu |
+| 11 | Film breakdown ±30 detik: riset → sketsa → kotak abu-abu → detail → cahaya → simulasi → grade → final, pada bidikan pahlawan yang sama | Video breakdown | Berikutnya. Bahan di [`arsip/`](../arsip/README.md) |
 
 **Gelombang modul (tahap 5):**
 1. Material; medan dan batuan; Ka'bah per zaman (denah Quraisy, Ibnu Zubair dengan dua pintu, al-Hajjaj; mizab, Hijr, Maqam, Zamzam); kiswah.
