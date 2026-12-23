@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Sisi pemimpin build: kelola bucket R2 makkah-80 lewat API Cloudflare (kredensial disuntikkan proxy sesi; butuh CF_ID).
-  admin.py daftar | izin KODE8 | cabut KODE8 | tugas NAMA URUT.sh SKRIP | ls AWALAN | ambil KUNCI BERKAS | taruh BERKAS KUNCI | hapus KUNCI"""
+  admin.py daftar | izin KODE8 | cabut KODE8 | tugas NAMA URUT.sh SKRIP | ls AWALAN | ambil KUNCI BERKAS | taruh BERKAS KUNCI | hapus KUNCI
+  admin.py tautan FOLDER/ HARI   # tautan unduh sementara; cetak jalur /unduh/<rahasia>/ (jangan masukkan ke repo)
+  admin.py tutup                 # cabut semua tautan unduh"""
 import json, os, sys, urllib.parse, urllib.request
 A = f'https://api.cloudflare.com/client/v4/accounts/{os.environ["CF_ID"]}/r2/buckets/makkah-80/objects'
 def api(cara, kunci='', data=None, q=''):
@@ -23,3 +25,11 @@ elif a[0] == 'ls':
 elif a[0] == 'ambil': d = api('GET', a[1]); open(a[2], 'wb').write(d); print(a[2], len(d))
 elif a[0] == 'taruh': api('PUT', a[2], open(a[1], 'rb').read()); print('ok', a[2])
 elif a[0] == 'hapus': api('DELETE', a[1]); print('dihapus', a[1])
+elif a[0] == 'tautan':
+    import datetime, hashlib, secrets
+    assert a[1].startswith('hasil/') and a[1].endswith('/'), 'hanya folder di hasil/'
+    r = secrets.token_urlsafe(32); s = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=float(a[2]))
+    api('PUT', '_unduh/' + hashlib.sha256(r.encode()).hexdigest(), json.dumps(dict(folder=a[1], sampai=s.isoformat(timespec='seconds').replace('+00:00', 'Z'))).encode())
+    print(f'/unduh/{r}/', 'sampai', s.isoformat(timespec='minutes'))
+elif a[0] == 'tutup':
+    for o in ls('_unduh/'): api('DELETE', o['key']); print('ditutup', o['key'][7:15])
